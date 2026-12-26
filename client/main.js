@@ -8,9 +8,11 @@ import { Game } from './game.js';
 import { Replay } from './replay.js';
 import { Net } from './net.js';
 import { Input, defaultBinds } from './input.js';
-import { Touch, phone, staged } from './touch.js';
+import { Touch, phone, staged, targetFrom } from './touch.js';
+import { shotSpread } from '../shared/kick.js';
+import { REASONS, SECOND } from '../shared/referee.js';
 import { sound, unlock, setVolume, crowd, bake, listen, setVenue, background, testSound, debugAudio } from './audio.js';
-import { L, clamp } from '../shared/core.js';
+import { L, clamp, wrap } from '../shared/core.js';
 
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const store = { get(k, d) { try { return localStorage.getItem('ka_' + k) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('ka_' + k, v); } catch { /* egal */ } } };
@@ -36,9 +38,9 @@ function ground(i) { i = LOOKS[i] ? i : 0; world.setVenue(i); setVenue(LOOKS[i].
 function begin(o) {
   touch.hide(false);
   replay.stop(); demo = null; game = new Game({ ...o, send: (k, d) => net.send(k, d) }); game.kits = o.kits || [0, 2]; input.reset(); hudOld = {}; resultAt = 0; playT = 0;
-  ground(o.venue); world.setup(o.roster, o.me, o.mode === 'duel', game.kits); show('game'); $('#duel').style.display = o.mode === 'duel' ? 'flex' : 'none'; $('#role').textContent = ''; $('#big').textContent = ''; $('#banner').classList.remove('on');
+  ground(o.venue); world.setup(o.roster, o.me, o.mode === 'duel', game.kits); show('game'); $('#duel').style.display = o.mode === 'duel' ? 'flex' : 'none'; $('#role').textContent = ''; $('#big').textContent = ''; $('#banner').classList.remove('on'); $('#cardBox').className = '';
   const duo = o.roster.length === 2; for (const t of [0, 1]) { const e = $('#n' + t), c = getKit(game.kits[t]).jersey; e.textContent = duo ? o.roster.find(r => r.team === t).name : teamName(t); e.style.background = css(c); e.style.color = ink(c); }
-  refreshKeys(); $('#keys').style.opacity = 1; if (touch.active && innerHeight > innerWidth) say('Quer gehalten siehst du mehr vom Platz.');
+  refreshKeys(); $('#keys').style.opacity = 1; const tips = +store.get('tips', 0); if (touch.active && o.mode !== 'duel' && tips < 4) { store.set('tips', tips + 1); say('Zielen: „Schuss“ halten, in die gewünschte Richtung ziehen, loslassen.'); } else if (touch.active && innerHeight > innerWidth) say('Quer gehalten siehst du mehr vom Platz.');
   if (o.mode === 'duel') $('#keys').textContent = '';
 }
 function solo(mode) {
@@ -76,9 +78,12 @@ function onEvent([type, who, a, b], v) {
   if (!loud) return;
   if (type === 'miss') { sound.miss(); banner('KEIN TOR', 1700, p?.name || ''); } else if (type === 'golden') { sound.whistle(); banner('GOLDEN GOAL', 2200, 'Das nächste Tor entscheidet'); } else if (type === 'sudden') banner('SUDDEN DEATH', 2000);
   else if (type === 'foul') { sound.foul(); banner('FOUL', 1500, p?.name || ''); }
-  else if (type === 'card') {
-    sound.card(); const e = $('#cardBox'), c = ['', '#ffd400', '#e11d2e', '#ff9f43'][a]; e.querySelector('i').style.background = c; e.querySelector('b').textContent = ['', 'Gelbe Karte', b ? 'Gelb-Rote Karte' : 'Rote Karte', 'Verwarnung'][a]; e.querySelector('span').textContent = p.name + (a === 2 ? ' fehlt bis zum nächsten Tor' : ''); e.classList.add('on'); setTimeout(() => e.classList.remove('on'), 2800);
-    if (a < 3) world.setCard(who, c);
+  else if (type === 'back') { if (v.s.ph !== 'end') banner(who === game.me ? 'DU BIST ZURÜCK' : 'WIEDER DABEI', 1700, who === game.me ? 'Platzverweis abgelaufen' : p?.name || ''); }
+  else if (type === 'card' && p) {
+    sound.card(); $('#banner').classList.remove('on'); const e = $('#cardBox'), second = b >= SECOND, why = REASONS[b % SECOND] || '';
+    e.className = ''; void e.offsetWidth; e.className = 'on ' + ['', 'yellow', second ? 'red second' : 'red', 'warn'][a]; e.querySelector('b').textContent = ['', 'Gelbe Karte', second ? 'Gelb-Rote Karte' : 'Rote Karte', 'Verwarnung'][a];
+    const n = e.querySelector('span'); n.textContent = who === game.me ? `${p.name} (du)` : p.name; n.style.borderColor = css(getKit(game.kits[p.team]).jersey); e.querySelector('em').textContent = why + (a === 2 ? (why ? ' · ' : '') + 'gesperrt bis zum nächsten Tor' : '');
+    clearTimeout(onEvent.t); onEvent.t = setTimeout(() => e.classList.remove('on'), a === 2 ? 3600 : 2800);
   } else sound[type]?.(a, spot);
 }
 
@@ -87,7 +92,8 @@ function hud(v, dt) {
   text('#s0', s.sc[0]); text('#s1', s.sc[1]); text('#clock', s.d ? (s.d.n < 10 ? `Runde ${Math.floor(s.d.n / 2) + 1}/5` : 'Sudden Death') : s.ot ? 'Golden Goal' : `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`);
   const n = s.ph === 'cd' ? Math.ceil(s.ct) : 0; if (n && hudOld['#big'] !== String(n)) sound.count(); text('#big', n ? String(n) : '');
   let role = ''; touch.hide(staged(v, game.me)); touch.show(s.d ? (s.d.sh === game.me ? 'shooter' : 'keeper') : game.roster.length > 2 ? 'duo' : 'solo');
-  if (s.ph === 'fk') role = s.fk[0] === game.me ? (s.fk[1] ? 'Elfmeter: zielen und schießen' : 'Freistoß: zielen und schießen') : s.fk[1] ? 'Elfmeter' : 'Freistoß'; else if (p?.off) role = 'Platzverweis: zurück nach dem nächsten Tor';
+  if (s.ph === 'fk') role = s.fk[0] === game.me ? (s.fk[1] ? 'Elfmeter: zielen und schießen' : 'Freistoß: zielen und schießen') : s.fk[1] ? 'Elfmeter' : 'Freistoß'; else if (p?.off) role = 'Platzverweis: Du bist nach dem nächsten Tor zurück'; else if (s.ph !== 'foul' && s.ph !== 'end' && !s.d) { const out = v.p.flatMap((q, j) => (q.off ? [game.roster[j].name] : [])); if (out.length) role = `${out.join(' und ')} ${out.length > 1 ? 'fehlen' : 'fehlt'} bis zum nächsten Tor`; }
+  $('#role').classList.toggle('out', s.ph !== 'fk' && !s.d && !!role);
   if (s.d) {
     const mine = s.d.sh === game.me, t = Math.ceil(s.d.t); role = s.d.st === 'prep' ? (mine ? 'Du schießt' : 'Du bist Torwart') : s.d.st === 'aim' ? (mine ? `Schieß! ${t} s` : touch.active ? 'Stick bewegt, „Hechten“ springt (Stick hoch: hoch, runter: flach)' : `${input.keyName(input.binds.keys.left.find(Boolean))}/${input.keyName(input.binds.keys.right.find(Boolean))} bewegen, ${input.label('shoot')} hechtet (${input.keyName(input.binds.keys.up.find(Boolean))} hoch, ${input.keyName(input.binds.keys.down.find(Boolean))} flach)`) : '';
     const key = JSON.stringify(s.d.res) + s.d.sh; if (hudOld.duel !== key) { hudOld.duel = key; $('#duel').innerHTML = [0, 1].map(t => { const j = game.roster.findIndex(r => (r.team ? 1 : 0) === t), res = s.d.res[j], from = Math.max(0, res.length - (res.length >= 5 ? 4 : 5)); return '<div>' + Array.from({ length: 5 }, (_, i) => { const r = res[from + i]; return `<i class="${r === 1 ? 'g' : r === 0 ? 'x' : i + from === res.length && s.d.sh === j ? 'now' : ''}"></i>`; }).join('') + '</div>'; }).join(''); }
@@ -96,6 +102,14 @@ function hud(v, dt) {
   if (playT > 14) $('#keys').style.opacity = 0; const slow = game.silence > 0.7; text('#ping', game.solo ? '' : slow ? 'Verbindung stockt …' : `${net.ping} ms`); $('#ping').classList.toggle('bad', slow || net.ping > 180);
   if (s.ph === 'end' && !resultAt) { resultAt = performance.now() + 2200; if (m) banner(m.team === (s.sc[0] > s.sc[1] ? 0 : 1) ? 'SIEG!' : 'ABPFIFF', 2000); }
   if (resultAt && performance.now() > resultAt && screen === 'game') finish(s);
+}
+
+/** Zielpunkt beim Ziehen vom Schussknopf. Ausgangspunkt ist der Ball, solange er in Reichweite liegt. */
+function along(pull, pw) {
+  const v = game?.cur, p = v?.p[game.me]; if (!p) return null;
+  const near = Math.hypot(v.b.x - p.x, v.b.z - p.z) < 2.6, o = near ? v.b : p, t = targetFrom(o, ...world.ground(pull.x, pull.y), me().team ? -L : L, pw), run = Math.hypot(p.vx, p.vz);
+  const press = v.p.some((q, j) => !q.off && game.roster[j].team !== me().team && Math.hypot(q.x - p.x, q.z - p.z) < 1.4) ? 1 : 0;
+  return { ...t, from: { x: o.x, z: o.z }, pw, spread: shotSpread(pw, run, Math.abs(wrap(Math.atan2(t.dx, t.dz) - p.ry)), press, near && v.b.y > 1.35) };
 }
 
 function cameraFor(v) {
@@ -112,7 +126,7 @@ function frame(now) {
   try {
     let tap = false; const run = screen === 'kit' ? null : game || demo, cam = cameraFor(game?.cur), stop = paused && game?.solo;
     if (game && screen === 'game' && !paused) {
-      const ph = game.cur?.ph, r = input.read(dt, cam.fwd, ph === 'play' || ph === 'fk' || ph === 'duel', () => world.pick(input.mouse.x, input.mouse.y, game.cur?.duel ? L : cam.dir * L)); aim = r.target; tap = r.tap;
+      const ph = game.cur?.ph, r = input.read(dt, cam.fwd, ph === 'play' || ph === 'fk' || ph === 'duel', () => world.pick(input.mouse.x, input.mouse.y, game.cur?.duel ? L : cam.dir * L), along); aim = r.target; tap = r.tap;
     } else input.menu($$('#pause.on button, .screen.on button:not(:disabled)').filter(b => b.offsetParent), () => { if (screen === 'options') closeOptions(); else if (screen === 'kit') act.kitDone(); });
     const idle = { ...input.state, x: 0, z: 0, s: 0 }, v = stop ? game.cur : run?.update(dt, () => (screen === 'game' && !paused ? input.state : idle));
     if (v && !stop) for (const e of run.events) onEvent(e, v);

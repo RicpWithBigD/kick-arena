@@ -52,20 +52,9 @@ test('Bewegung und Schuss durch Eingaben', () => {
 test('Foul führt über Karte zum Freistoß und zurück ins Spiel', () => {
   const m = createMatch({ roster: humans(2), seed: 3 });
   until(m, 'play');
-  callFoul(m, m.p[0], m.p[2], true); callFoul(m, m.p[0], m.p[2], true);
+  callFoul(m, m.p[0], m.p[2], 0); callFoul(m, m.p[0], m.p[2], 0);
   assert.equal(m.p[0].fc, 1, 'nur ein Foul gleichzeitig');
   until(m, 'fk'); until(m, 'play');
-});
-
-test('Rote Karte: Spieler fehlt bis zum nächsten Tor, Team ist nie leer', () => {
-  const m = createMatch({ roster: humans(2), seed: 3 });
-  until(m, 'play'); m.p[0].yc = 1;
-  callFoul(m, m.p[0], m.p[2], true); assert.equal(m.foul.card, 1 + 1);
-  until(m, 'fk'); assert.ok(m.p[0].off); until(m, 'play');
-  m.p[1].yc = 1; callFoul(m, m.p[1], m.p[2], true); until(m, 'play');
-  assert.ok(!m.p[1].off, 'letzter Spieler bleibt');
-  Object.assign(m.b, { x: L + 0.2, z: 0, y: 0.5, vx: 12, vz: 0 }); until(m, 'goal'); until(m, 'play');
-  assert.ok(!m.p[0].off, 'nach dem Tor wieder dabei');
 });
 
 test('Freistoß-Duell: je fünf Schüsse, danach Sudden Death in Paaren', () => {

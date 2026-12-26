@@ -32,7 +32,7 @@ function kickoff(m) {
   const size = m.p.length / 2, seen = [0, 0];
   for (const p of m.p) {
     const k = seen[p.team]++, s = p.team ? 1 : -1;
-    if (p.off && p.back <= m.round) { p.off = 0; p.yc = 0; }
+    if (p.off && p.back <= m.round) { p.off = p.yc = p.fc = p.wn = 0; m.emit('back', m.p.indexOf(p)); }      // Strafe verbüßt, neuer Anfang
     if (p.off) resetPlayer(p, s * 5, 20, Math.PI); else resetPlayer(p, s * (k ? 13 : 8), size === 1 ? 0 : k ? -5 : 5, p.team ? -Math.PI / 2 : Math.PI / 2);
   }
   placeBall(m.b, 0, 0); m.g.forEach(resetKeeper); m.shot = null;
@@ -83,6 +83,7 @@ function catchUp(m, p) {
 
 function startAct(m, p, started) {
   p.act = started === 'tackle' ? ACT.TACKLE : ACT.TRICK; p.actT = started === 'tackle' ? 0.55 : 0.38;
+  if (started === 'tackle') p.tkD = Math.hypot(m.b.x - p.x, m.b.z - p.z);      // war der Ball beim Absprung überhaupt erreichbar? (referee.js)
   if (started === 'trick') { trickOnBall(m, p); m.emit('trick', m.p.indexOf(p)); }
 }
 
@@ -124,7 +125,7 @@ function stepPlayers(m, dt) {
     if (started) startAct(m, p, started);
   }
   for (const k of m.order) if (!m.p[k].off) { actions(m, m.p[k], m.p[k].i, m.p[k] === kicker); }
-  if (m.ph === 'play') for (const k of m.order) resolveTackle(m, m.p[k], (p, q, behind) => callFoul(m, p, q, behind));
+  if (m.ph === 'play') for (const k of m.order) resolveTackle(m, m.p[k], (p, q, angle) => callFoul(m, p, q, angle));
   separate(m);
 }
 
@@ -209,7 +210,7 @@ export function snapshot(m, exact = false) {
     b: [b.x, b.y, b.z, b.vx, b.vy, b.vz].map(r2),
     p: m.p.map(p => [r2(p.x), r2(p.z), r2(p.ry), r2(p.vx), r2(p.vz), p.act, p.off, p.yc, p.rc, r2(p.st), p.bot]),
     g: m.g.map(g => [r2(g.x), r2(g.y), r2(g.z), g.act, g.dz, g.off, r2(g.py)]),
-    r: [r2(m.rf.x), r2(m.rf.z), r2(m.rf.ry), m.rf.act], fc: m.ph === 'foul' ? m.foul.card : 0,
+    r: [r2(m.rf.x), r2(m.rf.z), r2(m.rf.ry), m.rf.act], fc: m.ph === 'foul' ? m.foul.card : 0, fw: m.ph === 'foul' ? m.foul.by : -1,
     fk: m.ph === 'fk' ? [m.fk.k, m.fk.pen] : 0, d: m.duel ? packDuel(m.duel) : 0,
     s: m.ph === 'end' ? { shots: m.stats.shots, saves: m.stats.saves, fouls: m.stats.fouls, poss: m.stats.poss.map(Math.round) } : 0 };
 }

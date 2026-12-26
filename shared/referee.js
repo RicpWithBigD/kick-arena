@@ -7,19 +7,37 @@ import { aimAtGoal, LEVELS } from './bot.js';
 export const createRef = () => ({ x: 0, z: -W + 3, ry: 0, act: 0 });
 const CARD = { NONE: 0, YELLOW: 1, RED: 2, WARNING: 3 };
 
-export function callFoul(m, p, q, behind) {
-  if (m.ph !== 'play' || p.off || q.off) return;
+/** Gründe, wie sie die Anzeige nennt. Reihenfolge ist Teil des Netzwerkformats. */
+export const REASONS = ['', 'Grätsche von hinten', 'Ohne Chance auf den Ball', 'Notbremse', 'Foul im Strafraum', 'Wiederholtes Foul'];
+export const SECOND = 10;                                    // im Kartenereignis zum Grund addiert: zweite Gelbe
+
+/**
+ * Schwere eines Fouls, ohne Zufall. Punkte für die Szene:
+ * von hinten 2 (schräg von hinten 1) · Ball beim Absprung schon unerreichbar 2 · Notbremse 2 · im Strafraum 1
+ * Ab 4 Punkten Rot. Sonst zählen frühere Fouls mit (je 1, höchstens 2): ab 2 Gelb, bei 1 Verwarnung, bei 0 nur Freistoß.
+ * angle: Winkel zwischen beiden Laufrichtungen (0 = genau von hinten)
+ */
+export function judge(m, p, q, angle, pen) {
+  const dir = q.team ? -1 : 1, me = m.p.indexOf(q), goal = o => Math.hypot(dir * L - o.x, o.z);
+  const chance = !pen && (m.b.own === me || m.touch === me) && Math.hypot(m.b.x - q.x, m.b.z - q.z) < 2.2 && goal(q) < 16 && q.vx * dir > 2.5 &&
+    !m.p.some(o => o !== p && o.team === p.team && !o.off && goal(o) < goal(q));      // läuft mit Ball aufs Tor zu, nur noch der Torwart davor
+  const parts = [[1, angle < 0.6 ? 2 : angle < 1.1 ? 1 : 0], [2, p.tkD > 5 ? 2 : 0], [3, chance ? 2 : 0], [4, pen ? 1 : 0]];
+  const scene = parts.reduce((s, a) => s + a[1], 0), before = Math.min(2, p.fc), sum = scene + before;
+  const card = scene >= 4 ? CARD.RED : sum >= 2 ? CARD.YELLOW : sum ? CARD.WARNING : CARD.NONE;
+  const top = [...parts, [5, before]].sort((a, b) => b[1] - a[1])[0];
+  return { card, reason: top[1] ? top[0] : 0 };
+}
+
+export function callFoul(m, p, q, angle = Math.PI) {
+  if (m.ph !== 'play' || p.off || q.off) return;              // schützt auch vor doppelten Karten: Nach dem Pfiff ist die Phase 'foul'
   const attack = p.team ? 1 : -1;                            // Tor, das der Foulende verteidigt
   const pen = Math.sign(q.x) === attack && Math.abs(q.x) > L - 9 && Math.abs(q.z) < 9;
+  let { card, reason } = judge(m, p, q, angle, pen), second = 0;
   p.fc++;
-  const severity = (behind ? 2 : 0) + (pen ? 1 : 0) + (Math.hypot(m.b.x - q.x, m.b.z - q.z) > 4 ? 1 : 0) + Math.min(3, p.fc - 1) + (p.yc ? 1 : 0);
-  let card = severity >= 8 ? CARD.RED : severity >= 3 ? CARD.YELLOW : severity >= 1 ? CARD.WARNING : CARD.NONE, second = 0;
-  if (card === CARD.WARNING && p.wn >= 2) card = CARD.YELLOW;
-  if (card === CARD.YELLOW && p.yc) { card = CARD.RED; second = 1; }
-  if (card === CARD.RED && m.p.filter(o => o.team === p.team && !o.off).length <= 1) { card = CARD.YELLOW; second = 0; }   // niemand steht ganz ohne Spieler da
-  if (card === CARD.WARNING) p.wn++; else if (card === CARD.YELLOW) p.yc++; else if (card === CARD.RED) p.rc++;
+  if (card === CARD.YELLOW) { p.yc++; if (p.yc > 1) { card = CARD.RED; second = 1; } }
+  if (card === CARD.RED) p.rc++; else if (card === CARD.WARNING) p.wn++;
   m.ph = 'foul';
-  m.foul = { step: 0, t: 0, near: 0, card, second, by: m.p.indexOf(p), on: m.p.indexOf(q), x: q.x, z: q.z, pen: pen ? 1 : 0 };
+  m.foul = { step: 0, t: 0, near: 0, card, second, reason, by: m.p.indexOf(p), on: m.p.indexOf(q), x: q.x, z: q.z, pen: pen ? 1 : 0 };
   Object.assign(m.b, { vx: 0, vy: 0, vz: 0, spin: 0, own: -1 });
   m.p.forEach(o => { o.tk = o.trk = 0; o.want = null; o.has = 0; });
   m.emit('foul', m.foul.by);
@@ -32,14 +50,14 @@ export function stepFoul(m, dt) {
   m.p.forEach(o => { if (o.stun > 0) o.stun -= dt; if (!(o === p && f.step === 4)) o.vx = o.vz = 0; });
   if (f.step === 0 && f.t > 0.7) next(f.card ? 1 : 3);
   else if (f.step === 1) { if (f.near || f.t > 5) next(f.card === CARD.WARNING ? 3 : 2); }
-  else if (f.step === 2) { if (f.t > 0.8) { next(3); m.emit('card', f.by, f.card, f.second); } }
+  else if (f.step === 2) { if (f.t > 0.8) { next(3); m.emit('card', f.by, f.card, f.reason + (f.second ? SECOND : 0)); } }
   else if (f.step === 3) {
-    if (f.card === CARD.WARNING && !f.told) { f.told = 1; m.emit('card', f.by, f.card, 0); }
+    if (f.card === CARD.WARNING && !f.told) { f.told = 1; m.emit('card', f.by, f.card, f.reason); }
     if (f.t > (f.card === CARD.NONE ? 0.9 : f.card === CARD.WARNING ? 1.4 : 1.9)) next(f.card === CARD.RED ? 4 : 5);
   } else if (f.step === 4) {
     const dx = (p.team ? 5 : -5) - p.x, dz = W + 2 - p.z, d = Math.hypot(dx, dz);
     if (d > 0.3 && f.t < 8) { const v = 6.8; p.off = 1; p.vx = dx / d * v; p.vz = dz / d * v; p.x += p.vx * dt; p.z += p.vz * dt; p.ry += wrap(Math.atan2(dx, dz) - p.ry) * Math.min(1, dt * 10); }
-    else { p.vx = p.vz = 0; p.off = 1; p.back = m.round + 1; next(5); }
+    else { p.vx = p.vz = 0; p.off = 1; p.back = m.round + 1; next(5); }      // eine Runde = bis zum nächsten Tor
   } else if (f.step === 5 && f.t > 0.3) setPiece(m);
   if (f.card && f.step >= 1 && f.step < 4) p.ry += wrap(Math.atan2(m.rf.x - p.x, m.rf.z - p.z) - p.ry) * Math.min(1, dt * 6);
 }

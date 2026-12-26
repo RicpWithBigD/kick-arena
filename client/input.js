@@ -29,7 +29,7 @@ export function cleanBinds(raw) {
 export class Input {
   constructor(canvas, binds) {
     this.binds = cleanBinds(binds); this.layout = null; this.touch = null; this.capture = null; this.held = {}; this.swallow = 0;
-    this.keys = {}; this.hits = {}; this.was = {}; this.state = emptyInput(); this.charge = 0; this.mouse = { x: 0, y: 0, used: 0 }; this.pan = { x: 0, y: 0 }; this.onMenu = null; this.pads = {}; this.focus = 0;
+    this.keys = {}; this.hits = {}; this.was = {}; this.state = emptyInput(); this.charge = 0; this.mouse = { x: 0, y: 0, used: 0 }; this.pan = { x: 0, y: 0 }; this.onMenu = null; this.pads = {}; this.focus = 0; this.lock = null;
     addEventListener('keydown', e => {
       if (this.capture) { e.preventDefault(); if (!e.repeat) this.caught(e.code); return; }
       if (/^(INPUT|SELECT)$/.test(e.target.tagName)) return;
@@ -95,10 +95,10 @@ export class Input {
   get padType() { const g = this.pad(); return !g ? '' : /054c|dualsense|dualshock|playstation|wireless controller/i.test(g.id) ? 'ps' : 'xb'; }
 
   /** Neues Match: Zähler zurücksetzen, damit alte Tastendrücke nicht nachwirken. */
-  reset() { this.touch?.clear(); this.state = emptyInput(); this.charge = 0; this.hits = {}; this.was = { shoot: 1, pass: 1, tackle: 1, trick: 1 }; }
+  reset() { this.touch?.clear(); this.state = emptyInput(); this.charge = 0; this.lock = null; this.hits = {}; this.was = { shoot: 1, pass: 1, tackle: 1, trick: 1 }; }
 
-  /** fwd: Blickrichtung der Kamera als [x, z]; aim(): Zielpunkt der Maus */
-  read(dt, fwd, active, aim) {
+  /** fwd: Blickrichtung der Kamera als [x, z]; aim(): Zielpunkt der Maus; along(Zug, Kraft): Zielpunkt beim Ziehen vom Schussknopf */
+  read(dt, fwd, active, aim, along) {
     const k = { ...this.keys }, g = this.pad(), s = this.state;
     for (const c in this.hits) k[c] = 1; this.hits = {};                    // ganz kurze Tastendrücke zählen auch bei niedriger Bildrate
     const finger = this.touch?.active ? this.touch.frame() : null;
@@ -119,11 +119,14 @@ export class Input {
     if (!active) { x = y = 0; }
     const right = [-fwd[1], fwd[0]];
     s.x = fwd[0] * y + right[0] * x; s.z = fwd[1] * y + right[1] * x; s.s = sprint && active ? 1 : 0; s.rq = ask && active ? 1 : 0;
-    const target = byMouse ? aim() : finger && active ? this.touch.aim : null; s.m = target ? 1 : 0; if (target) { s.tx = target.x; s.ty = target.y; s.tz = target.z; }
+    const pull = finger && active && along ? this.touch.pull : null, target = byMouse ? aim() : pull ? along(pull, Math.max(0.2, this.charge)) : finger && active ? this.touch.aim : null;
+    // Nach einem gezogenen Schuss bleibt das Ziel kurz stehen: Sonst ginge es verloren, wenn genau diese Eingabe nicht gesendet wird.
+    if (!active || pull || byMouse || now.pass || (now.shoot && !this.was.shoot) || (this.lock && (this.lock.t -= dt) <= 0)) this.lock = null;
+    const point = target || this.lock?.p; s.m = point ? 1 : 0; if (point) { s.tx = point.x; s.ty = point.y; s.tz = point.z; }
     const hit = n => now[n] && !this.was[n] && active, tap = (now.shoot && !this.was.shoot) || !!finger?.skip;            // tap: auch außerhalb des Spiels, z. B. zum Überspringen der Wiederholung
     if (!active) this.charge = 0;
     else if (now.shoot && !(this.was.shoot && !this.charge)) this.charge = Math.min(1, this.charge + dt / 0.9);
-    else if (this.was.shoot && this.charge) { s.sh++; s.pw = Math.max(0.2, this.charge); s.fs = curve ? (x < -0.25 ? -1 : x > 0.25 ? 1 : (target ? Math.sign(this.mouse.x) || 1 : 1)) : 0; this.charge = 0; if (finger) this.touch.fired(); }
+    else if (this.was.shoot && this.charge) { s.sh++; s.pw = Math.max(0.2, this.charge); s.fs = curve ? (x < -0.25 ? -1 : x > 0.25 ? 1 : (target ? Math.sign(this.mouse.x) || 1 : 1)) : 0; this.charge = 0; if (pull) this.lock = { p: target, t: 0.3 }; if (finger) this.touch.fired(); }
     if (hit('pass')) s.p++; if (hit('tackle')) s.t++; if (hit('trick')) s.k++;
     this.was = now;
     return { target, tap, usesPad: padUsed };

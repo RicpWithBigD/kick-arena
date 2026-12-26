@@ -1,6 +1,6 @@
 # Projektstand (26.12.2026, Version 3.0.0)
 
-Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 71 %** (Schätzung, kein Messwert).
+Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 73 %** (Schätzung, kein Messwert).
 
 ## Fertig und getestet
 - Gemeinsame Spiellogik für Server und Browser, reproduzierbar über Startwert
@@ -11,7 +11,10 @@ Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 71 %** (Schätz
 - Schlechte Leitung (`npm run netcheck`): verspätete Eingaben werden nachgerechnet, tote Verbindungen nach etwa 5 bis 7 s ersetzt, Torereignisse gehen bei verstopfter Leitung nicht verloren
 - Zweikämpfe: Der Server prüft Grätschen an der Stelle, die der Spieler gesehen hat, höchstens 250 ms zurück
 - Freistoß-Duell: je 5 Schüsse, Sudden Death, Mauer, Mensch oder Bot als Torwart
-- Fouls, Karten, Freistoß, Elfmeter, Golden Goal, Ausdauer, drei Bot-Stufen
+- Karten nach festen Punkten ohne Zufall (`judge()` in `shared/referee.js`): von hinten 2 (schräg 1), Ball beim Absprung über 5 m weg 2, Notbremse 2, Strafraum 1. Ab 4 direkt Rot; sonst zählen frühere Fouls mit (höchstens 2): ab 2 Gelb, bei 1 Verwarnung. Zweite Gelbe = Gelb-Rot. Sperre bis zum nächsten Tor, auch im 1 gegen 1; danach beginnt der Spieler ohne Vorbelastung
+- Kartentafel mit Name und Grund, Ring um den Bestraften, Kamera bleibt bei Kartenszenen dort, Hinweis auf Sperre und Rückkehr (`test/cards.test.js`)
+- Freies Zielen am Handy: Schuss halten und ziehen, Pfeil auf dem Rasen zeigt Richtung, Kraft und Streuung; Antippen zielt wie bisher über den Stick (`test/aim.test.js`)
+- Freistoß, Elfmeter, Golden Goal, Ausdauer, drei Bot-Stufen
 - Halbrealistische Grafik: vier anatomische Spielermodelle (CC0, MakeHuman) mit Gesichtern, Händen, Trikots und Torwarthandschuhen; Rasen, Stadion, Zuschauer, Flutlicht mit Doppelschatten, TV-Kamera, drei Qualitätsstufen
 - Torinszenierung: Jubelkamera mit vier Jubelarten, danach Zeitlupen-Wiederholung (`client/replay.js`), überspringbar mit der Schusstaste; nicht im Duell; auch online über eine künstlich schlechte Leitung geprüft
 - Leichte Figuren (ca. 14.000 statt 57.000 Dreiecke) auf Stufe Niedrig immer, auf Mittel ab etwa 8 m Abstand; bei dauerhaft unter 42 Bildern/s sinkt die Auflösung schrittweise
@@ -31,6 +34,8 @@ Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 71 %** (Schätz
 - Controller, Klang, Spielgefühl durch Menschen, Partien zwischen echten Menschen über das Internet (nur mit simulierten Spielern geprüft), schwächere PCs
 
 ## Bekannte Lücken
+- Freies Zielen und neue Kartenanzeige noch nicht auf einem echten Smartphone geprüft
+- 1 gegen 1: Nach einem Platzverweis steht nur noch der Torwart da; wer führt, könnte bis zum Abpfiff auf Zeit spielen, statt das Tor zu schießen, das die Sperre beendet
 - Handy: Öffnen und Spielen auf einem echten Gerät bestätigt. Ton, neue Anordnung und Bildrate nach der Überarbeitung nur in der Nachbildung am PC geprüft, Safari/iPhone gar nicht
 - Hochkant ist der Bildausschnitt schmal, im Match können Knöpfe die eigene Figur verdecken (im Duell durch eigene Kamera gelöst)
 - Handy-Überarbeitung 2 noch nicht am echten Gerät geprüft. In der Nachbildung nachgeholt und in Ordnung: Ton im Match (48 kHz, Spitze 0,81, keine Aussetzer, jede Schleife einmal), Online-Tor mit ausweichender Bedienung, Desktop (Menü, Umkleide, 2 gegen 2, Tor, Duell), Figur in der Umkleide vollständig in sieben Größen
@@ -48,6 +53,7 @@ Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 71 %** (Schätz
 7. Ausbau: Tastenbelegung, Trikots, Klänge, Stadien und Touch fertig. Offen: Aussehen des Spielers wählbar
 
 ## Entscheidungen
+- 26.12.2026: „Eine Runde“ Platzverweis bleibt wie in der ersten Fassung: bis zum nächsten Tor. Der Schutz des letzten Feldspielers ist entfallen, weil er Rot im 1 gegen 1 immer in Gelb verwandelte.
 - 26.12.2026: Hosting bei Railway (keine Karte nötig, WebSockets ohne Zeitlimit). Vergleich in `docs/DEPLOYMENT.md`.
 - 26.12.2026: Three.js/Node.js bleiben. Vollständige Neuschreibung in Module statt Textausschneiden aus `index.html`.
 - 26.12.2026: Banden-Arena ohne Aus und Ecken, passend zu kurzen, schnellen Matches.

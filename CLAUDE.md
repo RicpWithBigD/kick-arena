@@ -10,7 +10,7 @@ Aktueller Stand, offene Punkte und Fahrplan: `docs/STATUS.md` (nach jeder Phase 
 - Qualität vor Tempo. Three.js bleibt; Engine-Wechsel nur mit nachgewiesenem Vorteil.
 
 ## Git
-- Nur auf `develop` arbeiten. `main` nie verändern. Hochladen auf den GitHub-Branch `develop` hat der Besitzer nur für das Deployment erlaubt, alles andere nur mit Zustimmung (Push-Adresse ist absichtlich ungültig gesetzt).
+- `develop` ist der Produktiv-Branch: Railway veröffentlicht jeden Stand, der auf GitHub dorthin gelangt. Neues auf eigenem Branch (`feature/…`) entwickeln, Zusammenführen und Hochladen nur mit Zustimmung des Besitzers. `main` nie verändern (Push-Adresse ist absichtlich ungültig gesetzt).
 - Git ist nicht systemweit installiert: portable Version unter `.tools/git/cmd/git.exe` (nicht eingecheckt).
 - Autor ist die GitHub-noreply-Adresse, damit keine private Mail veröffentlicht wird.
 
@@ -33,6 +33,8 @@ Aktueller Stand, offene Punkte und Fahrplan: `docs/STATUS.md` (nach jeder Phase 
 - Aktionen (`sh`, `p`, `t`, `k`) sind hochzählende Zähler, keine An/Aus-Werte.
 - Im Duell schießen beide auf das rechte Tor: `attackDir(m, p)` statt Teamfarbe verwenden.
 - Fehlende Eingaben überbrückt der Server und rechnet sie in `catchUp()` (`shared/match.js`) nach. Neue Bewegungswerte gehören deshalb in `SELF` (`shared/player.js`).
+- Karten entscheidet allein `judge()` (`shared/referee.js`) aus der Szene, ohne Zufall. Neue Gründe hinten an `REASONS` anhängen (Netzwerkformat).
+- Zielhilfe am Handy und Schuss teilen sich `shotSpread()` (`shared/kick.js`) und das Ziel `tx/ty/tz`: Pfeil und Flugrichtung dürfen nie getrennt berechnet werden.
 - Netzwerkeingaben immer durch `cleanInput()` schicken.
 - Neue Ereignisse: `m.emit(...)` in `shared/`, Anzeige in `onEvent()` und Klang in `audio.js`.
 - Stil: halbrealistisch, nah an TV-Fußball (Entscheidung des Besitzers). Keine echten Vereins- oder Markenzeichen.

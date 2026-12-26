@@ -32,7 +32,7 @@ Ein einziger Node-Prozess liefert die Spieldateien, hält die WebSocket-Verbindu
 4. Unter „Settings“, „Networking“: „Generate Domain“. Das ist die öffentliche Adresse.
 
 ## Aktualisieren und neu starten
-- **Aktualisieren:** Neuen Stand auf den Branch `develop` hochladen. Railway baut und startet ihn selbst, die Adresse bleibt gleich. Am besten, wenn niemand spielt.
+- **Aktualisieren:** Neues auf einem eigenen Branch entwickeln, nach Zustimmung in `develop` übernehmen und `develop` hochladen. Railway baut und startet ihn selbst, die Adresse bleibt gleich. Am besten, wenn niemand spielt.
 - **Neu starten:** im Dienst unter „Deployments“ beim aktiven Eintrag im Menü „Restart“.
 - **Zurück zur alten Fassung:** unter „Deployments“ beim älteren Eintrag „Rollback“ bzw. „Redeploy“.
 - **Fehlersuche:** „Deployments“, „View logs“. Dort stehen Start, Matches und Fehler. `https://ADRESSE/health` muss `ok` zeigen, `/health?json` zeigt die Auslastung ohne persönliche Daten.

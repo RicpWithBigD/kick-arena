@@ -69,6 +69,10 @@ export class World {
     this.aim.add(new THREE.Mesh(new THREE.RingGeometry(0.3, 0.37, 40), am), new THREE.Mesh(new THREE.CircleGeometry(0.06, 16), am)); this.aim.children.forEach(m => { m.renderOrder = 4; }); this.scene.add(this.aim);
     this.marker = new THREE.Group(); const mm = new THREE.MeshBasicMaterial({ color: 0xffd23e, transparent: true, opacity: 0.8, depthWrite: false, toneMapped: false });
     const ring = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.58, 48), mm), tip = new THREE.Mesh(new THREE.CircleGeometry(0.17, 3), mm); ring.rotation.x = tip.rotation.x = -Math.PI / 2; tip.rotation.z = -Math.PI / 2; tip.position.z = 0.78; this.marker.add(ring, tip); this.marker.position.y = 0.02; this.scene.add(this.marker);
+    // Richtungspfeil beim Zielen am Handy und Ring unter dem Spieler, der eine Karte bekommt
+    const wm = new THREE.MeshBasicMaterial({ color: 0xffd23e, transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthTest: false, depthWrite: false, toneMapped: false }), wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(21), 3).setUsage(THREE.DynamicDrawUsage)); wg.setIndex([0, 1, 2, 1, 3, 2, 4, 5, 6]);
+    this.way = new THREE.Mesh(wg, wm); this.way.frustumCulled = false; this.way.renderOrder = 3; this.way.visible = false; this.scene.add(this.way);
+    this.guilty = new THREE.Mesh(new THREE.RingGeometry(0.62, 0.82, 48), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, depthWrite: false, toneMapped: false })); this.guilty.rotation.x = -Math.PI / 2; this.guilty.position.y = 0.025; this.guilty.visible = false; this.scene.add(this.guilty);
     this.look = new THREE.Vector3(); this.want = new THREE.Vector3(); this.tmp = new THREE.Vector3(); this.ray = new THREE.Raycaster(); this.shake = 0; this.players = []; this.keepers = []; this.wall = []; this.ref = null; this.time = 0; this.turn = 0.35; this.held = false; this.old = []; this.oldAge = 0;
     if (quality !== 'low' && !this.auto) {
       this.composer = new EffectComposer(r, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
@@ -138,10 +142,20 @@ export class World {
     const on = kit !== null; for (const o of [this.ball, this.shade]) o.visible = !on;
     if (!on) { this.snapCam = true; return; }
     for (const f of [...this.players, ...this.keepers, ...this.wall, this.ref]) if (f) f.root.visible = false;
-    this.marker.visible = false; this.model = new Figure(getKit(kit), String(number), look); this.model.full = null; this.scene.add(this.model.root);
+    this.marker.visible = this.guilty.visible = this.way.visible = false; this.model = new Figure(getKit(kit), String(number), look); this.model.full = null; this.scene.add(this.model.root);
   }
 
-  setCard(j, color) { const f = this.players[j]; if (f) f.tag.draw(j === this.me ? 'DU' : f.name, color); }
+  /** Karten am Namensschild folgen dem Spielstand, nicht dem Ereignis: So stimmen sie auch nach einem Wiedereinstieg. */
+  cards(v) {
+    if (v.duel || (v.ph === 'foul' && v.r?.act !== ACT.REF_CARD && !v.p[v.s?.fw]?.off)) return;      // erst zeigen, wenn der Schiedsrichter sie zeigt
+    v.p.forEach((p, j) => { const f = this.players[j], c = p.off ? '#e11d2e' : p.yc ? '#ffd400' : ''; if (f && (f.card || '') !== c) { f.card = c; f.tag.draw(j === this.me ? 'DU' : f.name, c); } });
+  }
+
+  /** Zug auf dem Bildschirm (x rechts, y oben) in eine Richtung auf dem Rasen übersetzen: Der Pfeil zeigt dorthin, wohin der Daumen zieht. */
+  ground(x, y) {
+    const d = this.camera.getWorldDirection(this.tmp), h = Math.hypot(d.x, d.z) || 1, fx = d.x / h, fz = d.z / h, k = y / Math.max(0.3, Math.abs(d.y));
+    return [fx * k - fz * x, fz * k + fx * x];
+  }
 
   /** Zielpunkt unter dem Mauszeiger: Torebene, sonst Rasen. */
   pick(nx, ny, attackX) {
@@ -169,7 +183,8 @@ export class World {
     const b = v.b;
     v.p.forEach((p, j) => { const f = this.players[j]; f.root.visible = p.off !== 2; if (f.root.visible) f.update({ ...p, y: 0 }, dt, b); f.tag.visible = !this.closeup && !(v.duel && j === this.me); });
     v.g.forEach((g, j) => { const f = this.keepers[j]; f.root.visible = !g.off; if (!g.off) f.update({ x: g.x, y: g.y, z: g.z, ry: g.x > 0 ? -Math.PI / 2 : Math.PI / 2, vx: 0, vz: 0, act: g.act, dz: g.dz, goalie: 1 }, dt, b); });
-    if (v.r) { this.ref.root.visible = !v.duel; this.ref.update({ ...v.r, y: 0 }, dt, b); this.card.visible = v.r.act === ACT.REF_CARD || v.r.act === ACT.REF_POCKET; this.card.material.color.set(v.fc === 2 ? 0xe11d2e : 0xffd400); }
+    if (v.r) { this.ref.root.visible = !v.duel; this.ref.update({ ...v.r, y: 0 }, dt, b); this.card.visible = v.r.act === ACT.REF_CARD || v.r.act === ACT.REF_POCKET; this.card.material.color.set(v.fc === 2 ? 0xe11d2e : 0xffd400); this.card.scale.setScalar(this.card.scale.x + ((v.r.act === ACT.REF_CARD ? 2.6 : 1) - this.card.scale.x) * Math.min(1, dt * 9)); }
+    this.cards(v); const by = v.ph === 'foul' && v.fc ? v.p[v.s?.fw] : null, g = this.guilty; g.visible = !!by; if (by) { g.position.x = by.x; g.position.z = by.z; g.scale.setScalar(1 + Math.sin(this.time * 7) * 0.08); if (v.r.act === ACT.REF_CARD || v.r.act === ACT.REF_WARN || by.off) g.material.color.set(['', '#ffd400', '#e11d2e', '#ff9f43'][v.fc]); else g.material.color.set(0xffffff); }
     if (v.duel) this.wall.forEach((f, i) => { const w = v.duel.w[i]; f.update({ x: w[0], z: w[1], y: 0, ry: Math.atan2(v.duel.bx - w[0], v.duel.bz - w[1]), vx: 0, vz: 0, act: WALL }, dt, b); });
     const prev = this.ball.position, dx = b.x - prev.x, dz = b.z - prev.z, d = Math.hypot(dx, dz);
     if (d > 0.0005 && d < 3) { this.tmp.set(dz / d, 0, -dx / d); this.ball.rotateOnWorldAxis(this.tmp, d / BR); }
@@ -177,7 +192,14 @@ export class World {
     const me = v.p[this.me]; this.marker.visible = !!me && !me.off && !v.duel && !this.closeup; if (me) { this.marker.position.x = me.x; this.marker.position.z = me.z; this.marker.rotation.y = me.ry; }
   }
 
-  showAim(a) { this.aim.visible = !!a; if (!a) return; const up = a.y > 0.3; this.aim.position.set(a.x, up ? a.y : 0.03, a.z); this.aim.rotation.set(up ? 0 : -Math.PI / 2, up ? Math.PI / 2 : 0, 0); this.aim.scale.setScalar((up ? 0.85 : 1.2) * (1 + Math.sin(this.time * 6) * 0.06)); }
+  /** a.from gesetzt: am Handy frei gezielt. Der Pfeil liegt genau auf der Schussrichtung, wird mit der Kraft länger und zeigt vorn die mögliche Streuung. */
+  showAim(a) {
+    const w = this.way, o = a?.from; w.visible = !!o;
+    if (o) {
+      const len = 3.2 + a.pw * 5.5, n = 0.13, f = n + len * Math.tan(a.spread * 1.5), h = f + 0.34, at = (i, s, side) => w.geometry.attributes.position.setXYZ(i, o.x + a.dx * s - a.dz * side, 0.04, o.z + a.dz * s + a.dx * side);
+      at(0, 0.45, n); at(1, 0.45, -n); at(2, len, f); at(3, len, -f); at(4, len, h); at(5, len, -h); at(6, len + 1.1 + f, 0); w.geometry.attributes.position.needsUpdate = true; w.material.color.set(a.pw > 0.82 ? 0xff7a2e : 0xffd23e);
+    }
+    this.aim.visible = !!a && !(o && a.y < 0.3); if (!a) return; const up = a.y > 0.3; this.aim.position.set(a.x, up ? a.y : 0.03, a.z); this.aim.rotation.set(up ? 0 : -Math.PI / 2, up ? Math.PI / 2 : 0, 0); this.aim.scale.setScalar((up ? 0.85 : 1.2) * (1 + Math.sin(this.time * 6) * 0.06)); }
 
   effects(dt, v) {
     if (v) {
@@ -241,8 +263,9 @@ export class World {
       if (this.camera.aspect < 0.8) { const q = o * 0.3, far = back + 2.6; w.set(d.bx - Math.sin(a) * far - Math.cos(a) * q, 3.8, d.bz - Math.cos(a) * far + Math.sin(a) * q); l.set(L, -2.4 + fly * 1.6, 0); } }      // hochkant: Ball und Schütze stehen über den Knöpfen
     else if (cam.mode === 'keeper') { w.set(L + GD + 1.9, 3.8, v.g[1].z * 0.35); l.set(v.duel.bx, 0.6, v.duel.bz * 0.6); fov = 52; }
     else {
-      const me = v.p[this.me], b = v.b, p = me && !me.off ? me : b, gap = Math.hypot(p.x - b.x, p.z - b.z), cx = p.x * 0.58 + b.x * 0.42, cz = p.z * 0.58 + b.z * 0.42, zoom = clamp(gap / 16, 0, 1);
+      const by = v.ph === 'foul' && v.fc && v.r ? v.p[v.s?.fw] : null, me = v.p[this.me], b = by ? v.r : v.b, p = by || (me && !me.off ? me : b), gap = Math.hypot(p.x - b.x, p.z - b.z), cx = p.x * 0.58 + b.x * 0.42, cz = p.z * 0.58 + b.z * 0.42, zoom = clamp(gap / 16, 0, 1);
       if (cam.mode === 'tv') { w.set(clamp(cx * 0.62, -L + 10, L - 10) + cam.panX * 6, 10.4, W + 9.2); l.set(cx * 0.95, 0.4, cz * 0.62 - 0.6); fov = 27 + zoom * 9 - clamp((cz + W) / (2 * W), 0, 1) * -5; ease = 3; }
+      else if (by) { const far = 8.5 + zoom * 8; w.set(clamp(cx - cam.dir * far, -L - 5.5, L + 5.5), 4.6 + zoom * 3, clamp(cz * 0.95, -W - 1, W + 1)); l.set(cx + cam.dir * 3, 2.2, cz); ease = 3; }      // Kartenszene: Bestrafter und Schiedsrichter unter der Kartentafel
       else { w.set(clamp(cx - cam.dir * (11.5 + zoom * 6.5), -L - 5.5, L + 5.5), 6.6 + zoom * 3.6 + cam.panY * 3, clamp(cz * 0.88 + cam.panX * cam.dir * 6, -W - 1, W + 1)); l.set(cx + cam.dir * 5.5, 0.7, cz * 0.94); }
     }
     if (this.snapCam) { this.camera.position.copy(w); this.look.copy(l); this.camera.fov = fov + 0.1; if (cam.stage) { this.camera.fov = fov; this.camera.updateProjectionMatrix(); } this.snapCam = false; }

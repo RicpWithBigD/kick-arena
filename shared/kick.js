@@ -20,6 +20,9 @@ function release(m, p, vx, vy, vz, spin, kind) {
 /** Flugzeit über Distanz d bei Startgeschwindigkeit v inklusive Luftwiderstand. */
 export const flightTime = (d, v) => -Math.log(1 - Math.min(0.9, d * AIR_DRAG / v)) / AIR_DRAG;
 
+/** Streuung eines Schusses (Bogenmaß): Vollgas, Sprint, Gegnerdruck und Schüsse aus der Drehung sind ungenauer. Die Zielhilfe am Handy zeigt denselben Wert. */
+export const shotSpread = (pw, run, twist, pressure = 0, head = false) => 0.012 + Math.max(0, pw - 0.82) * 0.16 + Math.max(0, run - 6.5) * 0.007 + pressure * 0.02 + Math.max(0, twist - 0.7) * 0.03 + (head ? 0.04 : 0);
+
 export function shoot(m, p, i) {
   const b = m.b, r = m.rng, dir = attackDir(m, p), pw = clamp(i.pw, 0.15, 1), head = b.y > 1.35;
   let tx = i.tx, ty = i.ty, tz = i.tz;
@@ -35,8 +38,7 @@ export function shoot(m, p, i) {
   let angle = Math.atan2(tx - b.x, tz - b.z), speed = (12 + pw * 19) * (head ? 0.62 : 1);
   const pressure = m.p.some(q => q.team !== p.team && !q.off && Math.hypot(q.x - p.x, q.z - p.z) < 1.4) ? 1 : 0;
   const twist = Math.abs(wrap(angle - p.ry)), run = Math.hypot(p.vx, p.vz);
-  // Streuung: Vollgas, Sprint, Gegnerdruck und Schüsse aus der Drehung sind ungenauer.
-  const wobble = 0.012 + Math.max(0, pw - 0.82) * 0.16 + Math.max(0, run - 6.5) * 0.007 + pressure * 0.02 + Math.max(0, twist - 0.7) * 0.03 + (head ? 0.04 : 0);
+  const wobble = shotSpread(pw, run, twist, pressure, head);
   if (twist > 1.9) speed *= 0.75;
   const T = Math.max(0.12, flightTime(dist, speed));
   const spin = i.fs ? i.fs * (0.3 + pw * 0.35) : 0;
@@ -130,7 +132,7 @@ export function seenBy(m, p) {
   return h[k];
 }
 
-/** Laufende Grätsche prüfen. Ruft foul(p, q, vonHinten) auf, wenn nur der Gegner getroffen wurde. */
+/** Laufende Grätsche prüfen. Ruft foul(p, q, Winkel) auf, wenn nur der Gegner getroffen wurde. */
 export function resolveTackle(m, p, foul) {
   if (p.tk <= 0 || p.tkHit) return;
   const b = m.b, then = seenBy(m, p), at = q => { const o = then?.p[m.p.indexOf(q)]; return o ? Math.hypot(o[0] - p.x, o[1] - p.z) : Math.hypot(q.x - p.x, q.z - p.z); };
@@ -149,7 +151,7 @@ export function resolveTackle(m, p, foul) {
   } else if (rival && at(rival) < 0.95) {
     p.tkHit = 1; rival.stun = 0.95; rival.act = ACT.FALL; rival.actT = 0.95; rival.kcd = 0.8;
     m.emit('tackle', m.p.indexOf(p));
-    foul(p, rival, Math.abs(wrap(p.ry - rival.ry)) < 1.1);
+    foul(p, rival, Math.abs(wrap(p.ry - rival.ry)));
   }
 }
 
