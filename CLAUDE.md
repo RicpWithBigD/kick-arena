@@ -23,7 +23,7 @@ Aktueller Stand, offene Punkte und Fahrplan: `docs/STATUS.md` (nach jeder Phase 
 - `shared/`: Spiellogik, identisch auf Server, im Browser und in Tests. Kein DOM, kein Three.js, kein `Math.random` (nur `m.rng`).
   - `match.js` Ablauf und Snapshots · `player.js` Bewegung · `kick.js` Schuss, Pass, Ballkontrolle, Tackling · `ball.js` Physik · `keeper.js` Torwart · `bot.js` KI · `referee.js` Fouls/Karten/Standards · `duel.js` Freistoß-Duell
 - `server/`: `app.js` HTTP/WebSocket/Takt · `rooms.js` Lobby, Matches, Wiedereinstieg · `static.js` Dateien (nur freigegebene Ordner)
-- `client/`: `main.js` Ablauf und Menüs · `game.js` Vorausberechnung und Glättung · `world.js` Renderer, Licht, Kamera · `stadium.js` · `figure.js` + `sdf.js` Spielermodell und Animation · `input.js` · `audio.js` · `net.js`
+- `client/`: `main.js` Ablauf und Menüs · `game.js` Vorausberechnung und Glättung · `world.js` Renderer, Licht, Kamera · `stadium.js` · `figure.js` Spielermodell und Animation · `replay.js` Jubelkamera und Zeitlupe · `assets/` fertige Modelle, erzeugt mit `tools/build_human.py` (Herkunft: `assets/LIZENZEN.md`) · `input.js` · `audio.js` · `net.js`
 
 ## Regeln, die leicht kaputtgehen
 - `stepPlayer()` darf nur von Spieler und Eingabe abhängen, sonst weicht die Vorausberechnung im Browser vom Server ab (Test vorhanden).
@@ -32,4 +32,6 @@ Aktueller Stand, offene Punkte und Fahrplan: `docs/STATUS.md` (nach jeder Phase 
 - Im Duell schießen beide auf das rechte Tor: `attackDir(m, p)` statt Teamfarbe verwenden.
 - Netzwerkeingaben immer durch `cleanInput()` schicken.
 - Neue Ereignisse: `m.emit(...)` in `shared/`, Anzeige in `onEvent()` und Klang in `audio.js`.
+- Stil: halbrealistisch, nah an TV-Fußball (Entscheidung des Besitzers). Keine echten Vereins- oder Markenzeichen.
+- Knochengewichte der Figuren müssen exakt 255 ergeben, sonst zittern Säume.
 - Neue ausgelieferte Ordner in `server/static.js` freigeben.

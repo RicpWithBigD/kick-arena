@@ -152,7 +152,7 @@ export function stepMatch(m, dt = TICK) {
   if (!goal) return;
   if (m.duel) return duelGoal(m);
   const team = goal - 1, by = m.touch >= 0 ? m.touch : m.shot ? m.shot.by : -1;
-  m.sc[team]++; m.gl = team; m.ph = 'goal'; m.ct = 3.4; m.round++;
+  m.sc[team]++; m.gl = team; m.ph = 'goal'; m.ct = 5.4; m.round++;
   m.p.forEach(p => { p.act = p.team === team ? ACT.CHEER : ACT.SAD; p.actT = 99; p.has = 0; });
   m.g.forEach(g => { g.hold = 0; g.act = g.t === team ? GK.CELEBRATE : GK.DOWN; g.tm = 9; });
   m.b.own = -1;

@@ -44,14 +44,17 @@ export class World {
   constructor(canvas, quality = 'high') {
     this.quality = quality;
     const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: quality === 'low', powerPreference: 'high-performance' });
-    r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.0; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap;
+    r.toneMapping = THREE.NeutralToneMapping; r.toneMappingExposure = 1.04; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap;
     this.scene = new THREE.Scene(); this.scene.fog = new THREE.Fog(0x0a1020, 75, 190);
     this.camera = new THREE.PerspectiveCamera(50, 1, 0.1, 400); this.camera.position.set(-30, 14, 0);
     const env = new THREE.PMREMGenerator(r); this.scene.environment = env.fromScene(new RoomEnvironment(), 0.04).texture; this.scene.environmentIntensity = 0.28; env.dispose();
-    this.scene.add(new THREE.HemisphereLight(0x9db8ff, 0x1c3322, 0.42));
-    const key = new THREE.DirectionalLight(0xfff1dc, 2.7); key.position.set(-24, 42, 26); key.castShadow = true; key.shadow.mapSize.setScalar(quality === 'high' ? 4096 : 2048);
+    this.scene.add(new THREE.HemisphereLight(0xc4d2ee, 0x2c3d24, 0.55));
+    const key = new THREE.DirectionalLight(0xfff6ea, 2.5); key.position.set(-24, 42, 26); key.castShadow = true; key.shadow.mapSize.setScalar(quality === 'high' ? 4096 : 2048);
     Object.assign(key.shadow.camera, { left: -38, right: 38, top: 28, bottom: -28, near: 5, far: 110 }); key.shadow.bias = -0.0004; key.shadow.normalBias = 0.03; this.scene.add(key); this.key = key;
-    for (const [x, z, i] of [[34, -26, 0.95], [30, 28, 0.55]]) { const l = new THREE.DirectionalLight(0xcfe0ff, i); l.position.set(x, 36, z); this.scene.add(l); }
+    for (const [x, z, i] of [[34, -26, 1.7], [30, 28, 0.7]]) {      // Flutlicht aus mehreren Ecken; auf "Hoch" wirft auch das zweite Schatten
+      const l = new THREE.DirectionalLight(0xe6eeff, i); l.position.set(x, 36, z); this.scene.add(l);
+      if (quality === 'high' && i > 1) { l.castShadow = true; l.shadow.mapSize.setScalar(2048); Object.assign(l.shadow.camera, { left: -38, right: 38, top: 28, bottom: -28, near: 5, far: 110 }); l.shadow.bias = -0.0005; l.shadow.normalBias = 0.035; }
+    }
     this.stadium = buildStadium(this.scene, quality);
 
     this.ball = new THREE.Mesh(new THREE.SphereGeometry(BR, 40, 28), new THREE.MeshStandardMaterial({ map: ballTexture(), roughness: 0.38 })); this.ball.castShadow = true; this.scene.add(this.ball);
@@ -64,7 +67,7 @@ export class World {
     this.look = new THREE.Vector3(); this.want = new THREE.Vector3(); this.tmp = new THREE.Vector3(); this.ray = new THREE.Raycaster(); this.shake = 0; this.players = []; this.keepers = []; this.wall = []; this.ref = null; this.time = 0;
     if (quality !== 'low') {
       this.composer = new EffectComposer(r, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
-      this.composer.addPass(new RenderPass(this.scene, this.camera)); this.composer.addPass(new UnrealBloomPass(new THREE.Vector2(256, 256), 0.26, 0.5, 1.9)); this.composer.addPass(new OutputPass());
+      this.composer.addPass(new RenderPass(this.scene, this.camera)); this.composer.addPass(new UnrealBloomPass(new THREE.Vector2(256, 256), 0.16, 0.55, 1.6)); this.composer.addPass(new OutputPass());
     }
     this.resize(); addEventListener('resize', () => this.resize());
   }
@@ -120,6 +123,9 @@ export class World {
   }
 
   render(dt, v, cam) {
+    this.closeup = cam.mode === 'cheer' || cam.mode === 'replay';
+    this.stadium.near.visible = cam.mode !== 'tv';
+    if (cam.mode !== this.mode) { if (this.closeup || this.mode === 'replay' || this.mode === 'cheer') { this.snapCam = true; this.trailPts.length = 0; } this.mode = cam.mode; }
     this.time += dt;
     if (v) this.pose(dt, v);
     this.moveCamera(dt, v, cam); this.effects(dt, v); this.stadium.update(dt);
@@ -128,14 +134,14 @@ export class World {
 
   pose(dt, v) {
     const b = v.b;
-    v.p.forEach((p, j) => { const f = this.players[j]; f.root.visible = p.off !== 2; if (f.root.visible) f.update({ ...p, y: 0 }, dt, b); f.tag.visible = !(v.duel && j === this.me); });
+    v.p.forEach((p, j) => { const f = this.players[j]; f.root.visible = p.off !== 2; if (f.root.visible) f.update({ ...p, y: 0 }, dt, b); f.tag.visible = !this.closeup && !(v.duel && j === this.me); });
     v.g.forEach((g, j) => { const f = this.keepers[j]; f.root.visible = !g.off; if (!g.off) f.update({ x: g.x, y: g.y, z: g.z, ry: g.x > 0 ? -Math.PI / 2 : Math.PI / 2, vx: 0, vz: 0, act: g.act, dz: g.dz, goalie: 1 }, dt, b); });
     if (v.r) { this.ref.root.visible = !v.duel; this.ref.update({ ...v.r, y: 0 }, dt, b); this.card.visible = v.r.act === ACT.REF_CARD || v.r.act === ACT.REF_POCKET; this.card.material.color.set(v.fc === 2 ? 0xe11d2e : 0xffd400); }
     if (v.duel) this.wall.forEach((f, i) => { const w = v.duel.w[i]; f.update({ x: w[0], z: w[1], y: 0, ry: Math.atan2(v.duel.bx - w[0], v.duel.bz - w[1]), vx: 0, vz: 0, act: WALL }, dt, b); });
     const prev = this.ball.position, dx = b.x - prev.x, dz = b.z - prev.z, d = Math.hypot(dx, dz);
     if (d > 0.0005 && d < 3) { this.tmp.set(dz / d, 0, -dx / d); this.ball.rotateOnWorldAxis(this.tmp, d / BR); }
     this.ball.position.set(b.x, b.y, b.z); this.shade.position.set(b.x, 0.012, b.z); this.shade.material.opacity = 0.4 * clamp(1 - b.y / 4, 0.1, 1); this.shade.scale.setScalar(1 + b.y * 0.25);
-    const me = v.p[this.me]; this.marker.visible = !!me && !me.off && !v.duel; if (me) { this.marker.position.x = me.x; this.marker.position.z = me.z; this.marker.rotation.y = me.ry; }
+    const me = v.p[this.me]; this.marker.visible = !!me && !me.off && !v.duel && !this.closeup; if (me) { this.marker.position.x = me.x; this.marker.position.z = me.z; this.marker.rotation.y = me.ry; }
   }
 
   showAim(a) { this.aim.visible = !!a; if (!a) return; const up = a.y > 0.3; this.aim.position.set(a.x, up ? a.y : 0.03, a.z); this.aim.rotation.set(up ? 0 : -Math.PI / 2, up ? Math.PI / 2 : 0, 0); this.aim.scale.setScalar((up ? 0.85 : 1.2) * (1 + Math.sin(this.time * 6) * 0.06)); }
@@ -151,21 +157,23 @@ export class World {
     const c = this.conf; if (c.t <= 0) return;
     c.t -= dt; const o = this.dummy;
     for (let i = 0; i < c.n; i++) { const k = i * 3; c.v[k + 1] -= 9 * dt; for (let a = 0; a < 3; a++) { c.v[k + a] *= Math.exp(-1.1 * dt); c.p[k + a] += c.v[k + a] * dt; } if (c.p[k + 1] < 0.03) { c.p[k + 1] = 0.03; c.v[k] = c.v[k + 1] = c.v[k + 2] = 0; } const air = c.p[k + 1] > 0.05; o.position.set(c.p[k], c.p[k + 1], c.p[k + 2]); o.rotation.set(air ? this.time * (3 + i % 5) + i : -Math.PI / 2, i, air ? this.time * 4 : 0); o.scale.setScalar(Math.min(1, c.t)); o.updateMatrix(); this.confMesh.setMatrixAt(i, o.matrix); }
-    this.confMesh.instanceMatrix.needsUpdate = true; if (c.t <= 0) this.confMesh.visible = false;
+    this.confMesh.instanceMatrix.needsUpdate = true; if (this.mode === 'replay') c.t = 0; if (c.t <= 0) this.confMesh.visible = false;
   }
 
   /** cam: { mode: 'chase'|'tv'|'shooter'|'keeper'|'menu', dir, panX, panY } */
   moveCamera(dt, v, cam) {
     const w = this.want, l = this.tmp; let fov = 50, ease = 4.5;
     if (!v || cam.mode === 'menu') { const a = this.time * 0.05; w.set(Math.cos(a) * 25, 7.5 + Math.sin(this.time * 0.11) * 2.5, Math.sin(a) * 15.5); l.set(v ? v.b.x * 0.35 : 0, 1, v ? v.b.z * 0.35 : 0); ease = 1.5; fov = 46; }
+    else if (cam.mode === 'cheer') { const f = this.players[cam.who], p = f.root.position, a = f.root.rotation.y + 0.55 + cam.t * 0.16; w.set(clamp(p.x + Math.sin(a) * 4.3, -L + 0.6, L - 0.6), 1.55 + cam.t * 0.12, clamp(p.z + Math.cos(a) * 4.3, -W + 0.6, W - 0.6)); l.set(p.x, 1.22, p.z); fov = 36; ease = 9; }
+    else if (cam.mode === 'replay') { const s = cam.side; if (cam.angle) { w.set(s * (L + GD + 1.7), 2.3, 3.2); fov = 48; } else { w.set(s * (L - 7), 2.1, W - 1.2); fov = 34; } l.set(v.b.x, Math.max(0.7, v.b.y * 0.8), v.b.z); ease = 7; }
     else if (cam.mode === 'shooter') { const d = v.duel, a = Math.atan2(L - d.bx, -d.bz), fly = d.st === 'flight' || d.st === 'result' ? 1 : 0; const o = 1.25 * (d.w[1][1] > d.bz * 0.6 ? 1 : -1), back = 5.4 - fly * 1.6; w.set(d.bx - Math.sin(a) * back - Math.cos(a) * o, 2.7, d.bz - Math.cos(a) * back + Math.sin(a) * o); l.set(L, 1.1, 0); fov = 44 - fly * 6; ease = 3; }
     else if (cam.mode === 'keeper') { w.set(L + GD + 1.9, 3.8, v.g[1].z * 0.35); l.set(v.duel.bx, 0.6, v.duel.bz * 0.6); fov = 52; }
     else {
       const me = v.p[this.me], b = v.b, p = me && !me.off ? me : b, gap = Math.hypot(p.x - b.x, p.z - b.z), cx = p.x * 0.58 + b.x * 0.42, cz = p.z * 0.58 + b.z * 0.42, zoom = clamp(gap / 16, 0, 1);
-      if (cam.mode === 'tv') { w.set(clamp(cx * 0.8, -L + 8, L - 8) + cam.panX * 6, 13.5 + zoom * 3, W + 9.5); l.set(cx * 0.92, 0.5, cz * 0.45 - 1); fov = 40 + zoom * 8; }
+      if (cam.mode === 'tv') { w.set(clamp(cx * 0.62, -L + 10, L - 10) + cam.panX * 6, 10.4, W + 9.2); l.set(cx * 0.95, 0.4, cz * 0.62 - 0.6); fov = 27 + zoom * 9 - clamp((cz + W) / (2 * W), 0, 1) * -5; ease = 3; }
       else { w.set(clamp(cx - cam.dir * (11.5 + zoom * 6.5), -L - 5.5, L + 5.5), 6.6 + zoom * 3.6 + cam.panY * 3, clamp(cz * 0.88 + cam.panX * cam.dir * 6, -W - 1, W + 1)); l.set(cx + cam.dir * 5.5, 0.7, cz * 0.94); }
     }
-    if (this.snapCam) { this.camera.position.copy(w); this.look.copy(l); this.snapCam = false; }
+    if (this.snapCam) { this.camera.position.copy(w); this.look.copy(l); this.camera.fov = fov + 0.1; this.snapCam = false; }
     this.camera.position.lerp(w, 1 - Math.exp(-dt * ease)); this.look.lerp(l, 1 - Math.exp(-dt * ease * 1.5));
     this.shake = Math.max(0, this.shake - dt); const s = this.shake * 0.12; this.camera.lookAt(this.look.x + Math.sin(this.time * 47) * s, this.look.y + Math.sin(this.time * 61) * s, this.look.z);
     if (Math.abs(this.camera.fov - fov) > 0.05) { this.camera.fov += (fov - this.camera.fov) * (1 - Math.exp(-dt * 3)); this.camera.updateProjectionMatrix(); }

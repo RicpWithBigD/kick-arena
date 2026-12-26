@@ -152,8 +152,8 @@ export class Figure {
     this.set('hips', 'x', p.hx, k); this.set('hips', 'y', p.hy, k); this.set('hips', 'z', p.hz, k);
     for (const n of ['spine', 'chest']) { this.set(n, 'x', p.sx * 0.5 + (n === 'chest' ? breathe * 0.006 : 0), k); this.set(n, 'y', p.sy * 0.5, k); this.set(n, 'z', p.sz * 0.5, k); }
     this.set('neck', 'x', p.headX * 0.4, k); this.set('neck', 'y', p.headY * 0.4, k * 0.5); this.set('head', 'x', p.headX * 0.6, k); this.set('head', 'y', p.headY * 0.6, k * 0.5);
-    const hx = this.cur.hipsx, lu = this.set('legUL', 'x', p.lUx - p.hx, k) + hx, ll = this.set('legLL', 'x', p.lLx, k), lf = this.set('footL', 'x', p.lF + (p.hipY === null ? flat * -(p.lUx + p.lLx) : 0), k); this.set('legUL', 'z', p.lUz - p.hz, k);
-    const ru = this.set('legUR', 'x', p.rUx - p.hx, k) + hx, rl = this.set('legLR', 'x', p.rLx, k), rf = this.set('footR', 'x', p.rF + (p.hipY === null ? flat * -(p.rUx + p.rLx) : 0), k); this.set('legUR', 'z', p.rUz - p.hz, k);
+    const free = p.hipY === null ? 1 : 0, hx = this.cur.hipsx, lu = this.set('legUL', 'x', p.lUx - p.hx * free, k) + hx, ll = this.set('legLL', 'x', p.lLx, k), lf = this.set('footL', 'x', p.lF + (p.hipY === null ? flat * -(p.lUx + p.lLx) : 0), k); this.set('legUL', 'z', p.lUz - p.hz * free, k);
+    const ru = this.set('legUR', 'x', p.rUx - p.hx * free, k) + hx, rl = this.set('legLR', 'x', p.rLx, k), rf = this.set('footR', 'x', p.rF + (p.hipY === null ? flat * -(p.rUx + p.rLx) : 0), k); this.set('legUR', 'z', p.rUz - p.hz * free, k);
     this.set('armUL', 'x', p.aLx, k); this.set('armUL', 'z', p.aLz, k); this.set('armLL', 'x', p.eL, k); this.set('handL', 'x', p.wL ?? -0.05, k);
     this.set('armUR', 'x', p.aRx, k); this.set('armUR', 'z', p.aRz, k); this.set('armLR', 'x', p.eR, k); this.set('handR', 'x', p.wR ?? -0.05, k);
     // Füße stehen auf dem Rasen: Hüfthöhe folgt aus der Beinstellung, nur Sprung- und Bodenposen geben sie vor
@@ -169,11 +169,18 @@ export class Figure {
       Object.assign(p, { rUx: (0.5 - 2.05 * f) * big * (1 - back * 0.6), rLx: (1 - f) * 1.2 * big + 0.12, rF: 0.5, lUx: 0.12, lLx: 0.28, sx: -0.12 * big, sy: -0.4 * big, aLx: -1.15 * big, aLz: 0.55, eL: -0.35, aRx: 0.9 * big, aRz: -0.4, eR: -0.5 });
       return 34;
     }
-    if (a === ACT.TACKLE) { Object.assign(p, { hipY: 0.27, hx: -0.95, sx: 0.35, sy: 0.3, headX: 0.5, rUx: -0.62, rLx: 0.06, rF: 0.35, lUx: -0.85, lLx: 1.95, aLx: 0.9, aLz: 0.8, eL: -0.3, aRx: -0.5, aRz: -1.1, eR: -0.4 }); return 24; }
+    if (a === ACT.TACKLE) { Object.assign(p, { hipY: 0.27, hx: -0.95, sx: 0.35, sy: 0.3, headX: 0.5, rUx: -0.62, rLx: 0.06, rF: 0.35, lUx: -0.8, lUz: 0.35, lLx: 2.45, aLx: 0.9, aLz: 0.8, eL: -0.3, aRx: -0.5, aRz: -1.1, eR: -0.4 }); return 24; }
     if (a === ACT.FALL) { const up = clamp((t - 0.55) / 0.35, 0, 1); Object.assign(p, { hipY: 0.2 + up * 0.35, hx: 1.42 - up * 0.8, sx: -0.1, headX: -0.5, lUx: -0.1 - up, rUx: 0.12, lLx: 0.5 + up, rLx: 0.3 + up, aLx: -2.3 + up, aRx: -2.5 + up, aLz: 0.4, aRz: -0.4, eL: -0.6, eR: -0.5, lock: 1 }); return 15; }
     if (a === ACT.TRICK) { p.hz = Math.sin(t * 22) * 0.16; p.lUz += Math.sin(t * 24) * 0.25; p.rUz += Math.sin(t * 24) * 0.25; p.sx += 0.15; p.aLz = 0.7; p.aRz = -0.7; return 24; }
     if (a === ACT.HEADER) { const f = Math.min(1, t / 0.12); Object.assign(p, { hipY: 1.22, sx: -0.35 + f * 0.85, headX: -0.3 + f * 0.7, lUx: -0.3, lLx: 0.9, rUx: 0.2, rLx: 0.7, aLx: -0.6, aRx: -0.6, aLz: 0.8, aRz: -0.8, eL: -1.2, eR: -1.2, lock: 1 }); return 26; }
-    if (a === ACT.CHEER) { const j = Math.abs(Math.sin(t * 6)); Object.assign(p, { hipY: 0.94 + j * 0.3, sx: -0.12, headX: -0.25, aLx: -2.85, aRx: -2.85 - j * 0.2, aLz: 0.4, aRz: -0.4, eL: -0.25, eR: -0.25, lUx: -0.15 - j * 0.2, rUx: -0.05, lLx: 0.2 + j * 0.6, rLx: 0.15 + j * 0.7, lock: 1 }); return 15; }
+    if (a === ACT.CHEER) {                                    // vier Jubelarten, je Figur verschieden
+      const j = Math.abs(Math.sin(t * 5.2)), kind = this.variant % 4;
+      if (kind === 0) Object.assign(p, { hipY: 0.95 + j * 0.3, sx: -0.12, headX: -0.25, aLx: -2.75, aRx: -2.75 - j * 0.25, aLz: 0.35, aRz: -0.35, eL: -0.3, eR: -0.3, lUx: -0.15 - j * 0.2, rUx: -0.05, lLx: 0.2 + j * 0.6, rLx: 0.15 + j * 0.7 });
+      else if (kind === 1) { const w = Math.sin(t * 7); Object.assign(p, { sx: 0.12, sz: w * 0.16, aLx: -0.1, aRx: -0.1, aLz: 1.5 + w * 0.22, aRz: -1.5 + w * 0.22, eL: -0.1, eR: -0.1, lUx: -0.25 - Math.max(0, w) * 0.7, lLx: 0.35 + Math.max(0, w) * 1.1, rUx: -0.25 - Math.max(0, -w) * 0.7, rLx: 0.35 + Math.max(0, -w) * 1.1 }); }
+      else if (kind === 2) { const f = Math.max(0, Math.sin(t * 6)); Object.assign(p, { sx: 0.08 + f * 0.12, aRx: -1.9 + f * 1.1, aRz: -0.45, eR: -1.9 + f * 0.5, aLx: -0.5, aLz: 0.4, eL: -1.6, lUx: -0.32, lLx: 0.4, rUx: 0.05, rLx: 0.25 + f * 0.1, headX: -0.1 }); }
+      else Object.assign(p, { sx: -0.2, headX: -0.45, aLx: -2.95, aRx: -2.95, aLz: 0.16, aRz: -0.16, eL: -0.08, eR: -0.08, lUx: -0.06, rUx: 0.02, wL: -0.2, wR: -0.2 });
+      p.lock = 1; return 13;
+    }
     if (a === ACT.SAD) { Object.assign(p, { sx: 0.32, headX: 0.5, aLx: -0.25, aRx: -0.25, aLz: 0.55, aRz: -0.55, eL: -1.3, eR: -1.3, lock: 1 }); return 6; }
     if (a === WALL) { Object.assign(p, { sx: 0.05, aLx: -0.42, aRx: -0.42, aLz: -0.28, aRz: 0.28, eL: -0.5, eR: -0.5, hipY: 0.96, lUz: 0.03, rUz: -0.03 }); return 12; }
     if (a === ACT.REF_CARD) { Object.assign(p, { aRx: -2.95, aRz: -0.08, eR: -0.08, sx: -0.03 }); return 13; }

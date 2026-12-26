@@ -2,6 +2,7 @@
 import { World, TEAM_NAME } from './world.js';
 import { loadFigures } from './figure.js';
 import { Game } from './game.js';
+import { Replay } from './replay.js';
 import { Net } from './net.js';
 import { Input } from './input.js';
 import { sound, unlock, setVolume, crowd } from './audio.js';
@@ -13,7 +14,7 @@ const opt = { volume: +store.get('volume', 0.7), quality: store.get('quality', '
 if (!['low', 'mid', 'high'].includes(opt.quality)) opt.quality = 'high';
 
 let world, game = null, demo = null, screen = 'main', lobby = null, lastSolo = null, paused = false, aim = null, resultAt = 0, hudOld = {}, playT = 0;
-const input = new Input($('#c'));
+const input = new Input($('#c')), replay = new Replay();
 
 const say = t => { const e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(say.t); say.t = setTimeout(() => e.classList.remove('on'), 3200); };
 const text = (id, v) => { if (hudOld[id] !== v) { hudOld[id] = v; $(id).textContent = v; } };
@@ -24,7 +25,7 @@ const me = () => game && game.me >= 0 ? game.roster[game.me] : null;
 
 // ---------- Match ----------
 function begin(o) {
-  demo = null; game = new Game({ ...o, send: (k, d) => net.send(k, d) }); input.reset(); hudOld = {}; resultAt = 0; playT = 0;
+  replay.stop(); demo = null; game = new Game({ ...o, send: (k, d) => net.send(k, d) }); input.reset(); hudOld = {}; resultAt = 0; playT = 0;
   world.setup(o.roster, o.me, o.mode === 'duel'); show('game'); $('#duel').style.display = o.mode === 'duel' ? 'flex' : 'none'; $('#role').textContent = ''; $('#big').textContent = ''; $('#banner').classList.remove('on');
   const duo = o.roster.length === 2; $('#n0').textContent = duo ? o.roster.find(r => !r.team).name : 'BLAU'; $('#n1').textContent = duo ? o.roster.find(r => r.team).name : 'ROT';
   $('#keys').innerHTML = input.help().map(([k, v]) => `<b>${k}</b>${v}`).join(''); $('#keys').style.opacity = 1;
@@ -37,6 +38,7 @@ function solo(mode) {
   begin({ roster, me: 0, mode: mode === 'duel' ? 'duel' : 'match', solo: true, level: opt.level });
 }
 function startDemo() {
+  replay.stop();
   game = null; const roster = [0, 1, 2, 3].map(i => ({ peer: 'd' + i, name: '', team: i < 2 ? 0 : 1, bot: 1 }));
   demo = new Game({ roster, me: -1, mode: 'match', solo: true, level: 2, time: 600 }); world.setup(roster, -1, false); world.players.forEach(f => { f.tag.scale.setScalar(0); });
 }
@@ -56,6 +58,7 @@ function onEvent([type, who, a, b], v) {
   const p = game?.roster[who], loud = game && !paused;
   if (type === 'goal') {
     const team = game?.mode === 'duel' ? p.team : v.s.gl; world.celebrate(team, v.b);
+    if (game && game.mode !== 'duel') { const own = p && p.team === team ? who : v.p.findIndex((q, j) => game.roster[j].team === team && !q.off); if (own >= 0) replay.goal(own, v.b.x > 0 ? 1 : -1); }
     if (loud) { sound.goal(); banner('TOR!', 2600, game.mode === 'duel' ? p.name : a ? `Eigentor von ${p.name}` : p ? p.name : `Team ${TEAM_NAME[team]}`); }
     return;
   }
@@ -104,10 +107,17 @@ function frame(now) {
     const idle = { ...input.state, x: 0, z: 0, s: 0 }, v = stop ? game.cur : run?.update(dt, () => (screen === 'game' && !paused ? input.state : idle));
     if (v && !stop) for (const e of run.events) onEvent(e, v);
     if (demo && demo.cur?.ph === 'end') startDemo();
+    let shot = null;
+    if (game && v && !stop) {
+      replay.record(v, dt); if (replay.on && v.ph !== 'goal') replay.stop();
+      if (replay.on && replay.on.t > 0.6 && screen === 'game' && !paused && (input.state.sh !== replay.on.sh)) { if (replay.on.sh !== undefined) replay.skip(); replay.on.sh = input.state.sh; }
+      shot = replay.view(v, dt);
+    }
+    $('#hud').classList.toggle('scene', !!shot); $('#replay').classList.toggle('on', !!shot?.slow);
     if (game && v && screen === 'game') hud(v, dt);
-    const shooting = game && v && screen === 'game' && aim && (!v.duel || v.duel.sh === game.me); world.showAim(shooting && !paused ? aim : null);
+    const shooting = game && v && screen === 'game' && aim && (!v.duel || v.duel.sh === game.me); world.showAim(shooting && !paused && !shot ? aim : null);
     document.body.style.cursor = screen === 'game' && !paused && aim ? 'none' : '';
-    world.render(dt, v, { ...cam, panX: input.pan.x, panY: input.pan.y }); crowd(world.stadium.mood, !!game);
+    world.render(shot?.dt ?? dt, shot?.v ?? v, shot?.cam ?? { ...cam, panX: input.pan.x, panY: input.pan.y }); crowd(world.stadium.mood, !!game);
     if (game && !game.solo && !net.online && !game.dead && !game.lostAt) { game.lostAt = now; say('Verbindung unterbrochen. Verbinde neu …'); }
     if (game?.lostAt && now - game.lostAt > 40000) { say('Verbindung verloren.'); toMenu(); }
   } catch (e) { console.error(e); if (failed++ < 2) say('Fehler: ' + e.message); }

@@ -58,3 +58,5 @@ input:not([type]), select { font: 16px 'Segoe UI', sans-serif; color: var(--fg);
 #load { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; background: var(--bg); z-index: 10; transition: opacity .5s; } #load.off { opacity: 0; pointer-events: none; } #load p { color: var(--dim); }
 @media (max-width: 560px) { .cards { grid-template-columns: 1fr; } .cards button, section:nth-of-type(2) .cards button { min-height: 0; } #keys { display: none; } #score span { max-width: 84px; padding: 0 8px; } .field { flex-wrap: wrap; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+#replay { position: absolute; left: 26px; bottom: 26px; padding: 8px 16px; font: italic 800 22px var(--display); background: #080d1bcc; border-left: 5px solid #e11d2e; opacity: 0; transition: opacity .2s; } #replay.on { opacity: 1; }
+#hud.scene #keys, #hud.scene #stamina, #hud.scene #role { opacity: 0 !important; } #hud.scene #banner { top: auto; bottom: 11%; }
