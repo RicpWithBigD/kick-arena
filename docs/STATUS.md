@@ -1,10 +1,10 @@
 # Projektstand (26.12.2026, Version 3.0.0)
 
-Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 68 %** (Schätzung, kein Messwert).
+Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 71 %** (Schätzung, kein Messwert).
 
 ## Fertig und getestet
 - Gemeinsame Spiellogik für Server und Browser, reproduzierbar über Startwert
-- Öffentlicher Betrieb vorbereitet (`docs/DEPLOYMENT.md`): Schutz vor Missbrauch, sauberes Beenden, Zustandsprüfung, Einladungslink, private Lobby bleibt bei kurzer Abwesenheit 3 min erhalten. Noch nicht veröffentlicht
+- Öffentlich spielbar unter https://kick-arena-production-98c8f890.up.railway.app (`docs/DEPLOYMENT.md`): Schutz vor Missbrauch, sauberes Beenden, Zustandsprüfung, Einladungslink, private Lobby bleibt bei kurzer Abwesenheit 3 min erhalten
 - Online: Schnellsuche mit automatischem Start, private Lobby, Bots als Auffüllung, Rematch, Wiedereinstieg innerhalb von 45 s
 - Fehler in einem Raum beenden nur diesen Raum
 - Eigene Figur reagiert sofort (Vorausberechnung), andere werden geglättet, die Verzögerung passt sich der Leitung an (75 bis 320 ms)
@@ -28,7 +28,7 @@ Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 68 %** (Schätz
 - Rauschen am Handy: Oberhalb von 1,5 kHz bestanden die Publikumsschleifen fast nur aus künstlichem Atemrauschen. Anteil dort 5 dB (Gemurmel und Jubel, gegenüber den Stimmen) gesenkt, Stimmen gleich laut, Regen weicher; 48 kHz und größerer Tonpuffer gegen Knistern
 
 ## Nicht am echten Gerät bzw. im echten Einsatz geprüft
-- Controller, Klang, Spielgefühl durch Menschen, Partien über das Internet, schwächere PCs
+- Controller, Klang, Spielgefühl durch Menschen, Partien zwischen echten Menschen über das Internet (nur mit simulierten Spielern geprüft), schwächere PCs
 
 ## Bekannte Lücken
 - Handy: Öffnen und Spielen auf einem echten Gerät bestätigt. Ton, neue Anordnung und Bildrate nach der Überarbeitung nur in der Nachbildung am PC geprüft, Safari/iPhone gar nicht

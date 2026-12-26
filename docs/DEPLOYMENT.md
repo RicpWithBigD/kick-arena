@@ -3,7 +3,7 @@
 Stand: 26.12.2026. Preise und Limits aus der offiziellen Dokumentation der Anbieter, sie können sich ändern.
 
 ## Öffentliche Adresse
-**Noch nicht veröffentlicht.** Hier die Adresse eintragen, sobald sie erreichbar und getestet ist.
+https://kick-arena-production-98c8f890.up.railway.app (seit 26.12.2026)
 
 ## Anbieter: Railway
 | | Railway | Render | Fly.io |
@@ -61,4 +61,4 @@ Am Entwicklungs-PC (Ryzen 7 3800X, simulierte Spieler):
 | 6 | 18 | 8,5 % | 55 MB | 14 KB/s |
 | 20 | 60 | 16,8 % | 64 MB | 14 KB/s |
 
-Mietserver sind langsamer. Verlässlich ist nur eine Messung am öffentlichen Server.
+Öffentlicher Server (Railway, 26.12.2026): 4 Matches mit 12 simulierten Spielern brauchten 14,5 % eines Kerns und 91 MB, Ping 29 ms, keine Abbrüche. Ein vollständiges 1 gegen 1 und 2 gegen 2 mit simulierten Spielern liefen gleichzeitig bis zum Abpfiff, samt Abbruch, Rückkehr und Rematch. Im 2 gegen 2 gab es zwei Lücken über 250 ms, die längste 0,9 s, Ursache nicht geklärt.
