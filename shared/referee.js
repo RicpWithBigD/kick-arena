@@ -1,0 +1,89 @@
+// Schiedsrichter: Fouls, Karten, Freistöße und Elfmeter.
+import { L, W, ACT, clamp, wrap } from './core.js';
+import { placeBall } from './ball.js';
+import { resetKeeper } from './keeper.js';
+import { aimAtGoal, LEVELS } from './bot.js';
+
+export const createRef = () => ({ x: 0, z: -W + 3, ry: 0, act: 0 });
+const CARD = { NONE: 0, YELLOW: 1, RED: 2, WARNING: 3 };
+
+export function callFoul(m, p, q, behind) {
+  if (m.ph !== 'play' || p.off || q.off) return;
+  const attack = p.team ? 1 : -1;                            // Tor, das der Foulende verteidigt
+  const pen = Math.sign(q.x) === attack && Math.abs(q.x) > L - 9 && Math.abs(q.z) < 9;
+  p.fc++;
+  const severity = (behind ? 2 : 0) + (pen ? 1 : 0) + (Math.hypot(m.b.x - q.x, m.b.z - q.z) > 4 ? 1 : 0) + Math.min(3, p.fc - 1) + (p.yc ? 1 : 0);
+  let card = severity >= 8 ? CARD.RED : severity >= 3 ? CARD.YELLOW : severity >= 1 ? CARD.WARNING : CARD.NONE, second = 0;
+  if (card === CARD.WARNING && p.wn >= 2) card = CARD.YELLOW;
+  if (card === CARD.YELLOW && p.yc) { card = CARD.RED; second = 1; }
+  if (card === CARD.RED && m.p.filter(o => o.team === p.team && !o.off).length <= 1) { card = CARD.YELLOW; second = 0; }   // niemand steht ganz ohne Spieler da
+  if (card === CARD.WARNING) p.wn++; else if (card === CARD.YELLOW) p.yc++; else if (card === CARD.RED) p.rc++;
+  m.ph = 'foul';
+  m.foul = { step: 0, t: 0, near: 0, card, second, by: m.p.indexOf(p), on: m.p.indexOf(q), x: q.x, z: q.z, pen: pen ? 1 : 0 };
+  Object.assign(m.b, { vx: 0, vy: 0, vz: 0, spin: 0, own: -1 });
+  m.p.forEach(o => { o.tk = o.trk = 0; o.want = null; o.has = 0; });
+  m.emit('foul', m.foul.by);
+}
+
+/** Schritte: 0 Pfiff · 1 hinlaufen · 2 Karte ziehen · 3 zeigen · 4 Platzverweis · 5 Ausführung vorbereiten */
+export function stepFoul(m, dt) {
+  const f = m.foul, p = m.p[f.by], next = s => { f.step = s; f.t = 0; };
+  f.t += dt;
+  m.p.forEach(o => { if (o.stun > 0) o.stun -= dt; if (!(o === p && f.step === 4)) o.vx = o.vz = 0; });
+  if (f.step === 0 && f.t > 0.7) next(f.card ? 1 : 3);
+  else if (f.step === 1) { if (f.near || f.t > 5) next(f.card === CARD.WARNING ? 3 : 2); }
+  else if (f.step === 2) { if (f.t > 0.8) { next(3); m.emit('card', f.by, f.card, f.second); } }
+  else if (f.step === 3) {
+    if (f.card === CARD.WARNING && !f.told) { f.told = 1; m.emit('card', f.by, f.card, 0); }
+    if (f.t > (f.card === CARD.NONE ? 0.9 : f.card === CARD.WARNING ? 1.4 : 1.9)) next(f.card === CARD.RED ? 4 : 5);
+  } else if (f.step === 4) {
+    const dx = (p.team ? 5 : -5) - p.x, dz = W + 2 - p.z, d = Math.hypot(dx, dz);
+    if (d > 0.3 && f.t < 8) { const v = 6.8; p.off = 1; p.vx = dx / d * v; p.vz = dz / d * v; p.x += p.vx * dt; p.z += p.vz * dt; p.ry += wrap(Math.atan2(dx, dz) - p.ry) * Math.min(1, dt * 10); }
+    else { p.vx = p.vz = 0; p.off = 1; p.back = m.round + 1; next(5); }
+  } else if (f.step === 5 && f.t > 0.3) setPiece(m);
+  if (f.card && f.step >= 1 && f.step < 4) p.ry += wrap(Math.atan2(m.rf.x - p.x, m.rf.z - p.z) - p.ry) * Math.min(1, dt * 6);
+}
+
+function setPiece(m) {
+  const f = m.foul, k = m.p[f.on], dir = k.team ? -1 : 1;
+  const bx = f.pen ? dir * (L - 7) : clamp(f.x, -L + 2, L - 2), bz = f.pen ? 0 : clamp(f.z, -W + 2, W - 2);
+  placeBall(m.b, bx, bz);
+  const a = Math.atan2(dir * L - bx, -bz);
+  Object.assign(k, { x: bx - Math.sin(a) * 1.2, z: bz - Math.cos(a) * 1.2, ry: a, vx: 0, vz: 0, stun: 0, kcd: 0, act: 0, want: null });
+  k.last.sh = k.i.sh; k.last.p = k.i.p;
+  let n = 0;
+  for (const q of m.p) {
+    if (q === k || q.off) continue;
+    n++; q.stun = 0; q.act = 0;
+    if (f.pen) { q.x = bx - dir * (4 + n); q.z = (n % 2 ? 1 : -1) * (3 + n * 1.5); }
+    else if (q.team !== k.team) { const dx = q.x - bx, dz = q.z - bz, d = Math.hypot(dx, dz) || 1; if (d < 7) { q.x = bx + dx / d * 7; q.z = bz + dz / d * 7; } }
+    q.x = clamp(q.x, -L + 1, L - 1); q.z = clamp(q.z, -W + 1, W - 1);
+  }
+  if (f.pen) resetKeeper(m.g[1 - k.team]);
+  m.ph = 'fk'; m.ct = 9; m.fk = { k: f.on, pen: f.pen, kicks: m.kicks, t: 0 };
+}
+
+/** Bot-Schütze beim Standard. */
+export function botSetPiece(m, dt) {
+  const k = m.p[m.fk.k];
+  m.fk.t += dt;
+  if (!k.bot || m.fk.t < 1.3 || m.fk.done) return;
+  m.fk.done = 1;
+  const d = Math.hypot((k.team ? -L : L) - k.x, k.z);
+  if (d < 25) aimAtGoal(m, k, LEVELS[m.level], 0.72 + m.rng() * 0.15); else k.i.p++;
+}
+
+export function stepRef(m, dt) {
+  const r = m.rf, f = m.ph === 'foul' ? m.foul : null, p = f && f.card ? m.p[f.by] : null, b = m.b;
+  let tx = clamp(b.x * 0.6, -L + 5, L - 5), tz = b.z > 0 ? -10 : 10, speed = 5.2, ax = b.x, az = b.z;
+  if (r.side === undefined || Math.abs(b.z) > 4) r.side = tz; tz = r.side;
+  if (f) {
+    tx = r.x; tz = r.z;
+    if (f.step === 1 && p) { const dx = p.x - r.x, dz = p.z - r.z, d = Math.hypot(dx, dz) || 1; tx = p.x - dx / d * 2; tz = p.z - dz / d * 2; speed = 10; f.near = Math.hypot(tx - r.x, tz - r.z) < 0.35 ? 1 : 0; }
+    if (p) { ax = p.x; az = p.z; } else { ax = f.x; az = f.z; }
+  }
+  const dx = tx - r.x, dz = tz - r.z, d = Math.hypot(dx, dz), s = Math.min(d, speed * dt);
+  if (d > 0.3) { r.x += dx / d * s; r.z += dz / d * s; }
+  r.ry = wrap(r.ry + wrap(Math.atan2(ax - r.x, az - r.z) - r.ry) * Math.min(1, dt * 8));
+  r.act = !f ? 0 : f.step === 0 ? ACT.REF_WHISTLE : f.step === 2 ? ACT.REF_POCKET : f.step === 3 ? (f.card === 1 || f.card === 2 ? ACT.REF_CARD : f.card === 3 ? ACT.REF_WARN : ACT.REF_POINT) : f.step === 4 ? ACT.REF_POINT : 0;
+}

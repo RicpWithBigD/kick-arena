@@ -1,1 +1,16 @@
-{"name":"kick-arena","version":"2.0.0","private":true,"scripts":{"start":"node server.js"},"engines":{"node":">=18"}}
+{
+  "name": "kick-arena",
+  "version": "3.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/*.test.js",
+    "balance": "node tools/balance.js"
+  },
+  "engines": { "node": ">=20" },
+  "dependencies": {
+    "three": "^0.188.0",
+    "ws": "^8.18.0"
+  }
+}

@@ -1,0 +1,175 @@
+// Match-Simulation. Läuft auf dem Server (online) und im Browser (solo) mit exakt demselben Code.
+// Phasen: cd (Countdown) · play · goal · foul · fk (Standard) · duel (Freistoß-Duell) · end
+import { L, GW, TICK, ACT, GK, BR, createRng } from './core.js';
+import { createBall, placeBall, flyBall, collideArena, goalAt, ballSpeed } from './ball.js';
+import { createPlayer, resetPlayer, stepPlayer, cleanInput, emptyInput, packSelf } from './player.js';
+import { canKick, shoot, pass, controlBall, resolveTackle, trickOnBall } from './kick.js';
+import { createKeeper, resetKeeper, stepKeeper, keeperContact } from './keeper.js';
+import { createRef, callFoul, stepFoul, stepRef, botSetPiece } from './referee.js';
+import { startDuel, stepDuel, duelGoal, wallContact, packDuel } from './duel.js';
+import { thinkBot } from './bot.js';
+
+const MAX_QUEUE = 8;
+
+export function createMatch({ roster, time = 300, mode = 'match', level = 1, seed = (Math.random() * 2 ** 32) >>> 0 }) {
+  const m = { mode, level, rng: createRng(seed), time: 0, tl: time, ph: 'cd', ct: 3, ot: 0, sc: [0, 0], gl: 0, round: 0,
+    p: roster.map(createPlayer), g: [createKeeper(0), createKeeper(1)], b: createBall(), rf: createRef(),
+    order: roster.map((_, i) => i), kicks: 0, touch: -1, shot: null, ownT: 9, foul: null, fk: null, duel: null, events: [], stats: { shots: [0, 0], saves: [0, 0], fouls: [0, 0], poss: [0, 0] } };
+  m.emit = (type, who = -1, a = 0, b = 0) => {
+    m.events.push([type, who, a, b]);
+    if (m.events.length > 60) m.events.shift();
+    const p = m.p[who];
+    if (type === 'shot' && p) m.stats.shots[p.team]++;
+    if (type === 'foul' && p) m.stats.fouls[p.team]++;
+    if ((type === 'save' || type === 'catch') && m.shot) { m.stats.saves[1 - m.p[m.shot.by].team]++; m.shot = null; }
+  };
+  kickoff(m);
+  if (mode === 'duel') startDuel(m);
+  return m;
+}
+
+function kickoff(m) {
+  const size = m.p.length / 2, seen = [0, 0];
+  for (const p of m.p) {
+    const k = seen[p.team]++, s = p.team ? 1 : -1;
+    if (p.off && p.back <= m.round) { p.off = 0; p.yc = 0; }
+    if (p.off) resetPlayer(p, s * 5, 20, Math.PI); else resetPlayer(p, s * (k ? 13 : 8), size === 1 ? 0 : k ? -5 : 5, p.team ? -Math.PI / 2 : Math.PI / 2);
+  }
+  placeBall(m.b, 0, 0); m.g.forEach(resetKeeper); m.shot = null;
+}
+
+export function setInput(m, j, raw) { const p = m.p[j]; if (p && !p.bot) p.i = cleanInput(raw); }
+
+/** Online: Eingaben werden der Reihe nach verarbeitet, genau eine pro Simulationsschritt. */
+export function queueInput(m, j, list) {
+  const p = m.p[j];
+  if (!p || p.bot || !Array.isArray(list)) return;
+  for (const raw of list.slice(-MAX_QUEUE)) {
+    const i = cleanInput(raw), last = p.queue.length ? p.queue[p.queue.length - 1].n : p.ack;
+    if (i.n > last) p.queue.push(i);
+  }
+  while (p.queue.length > MAX_QUEUE) p.queue.shift();
+}
+
+export function setBot(m, j, on) {
+  const p = m.p[j];
+  if (!p) return;
+  p.bot = on ? 1 : 0; p.queue = []; p.ai = {};
+  p.i = { ...emptyInput(), sh: p.last.sh, p: p.last.p, t: p.last.t, k: p.last.k };
+  if (!on) { p.ack = 0; p.last = { sh: 0, p: 0, t: 0, k: 0 }; p.i = emptyInput(); }
+  if (m.duel) { const g = m.g[1], k = 1 - m.duel.sh; g.human = m.p[k].bot ? -1 : k; g.last = 0; }
+}
+
+function actions(m, p, i, kicker) {
+  if (i.sh > p.last.sh) { p.last.sh = i.sh; p.want = { k: 'shot', i: { ...i }, t: 0.28 }; }
+  if (i.p > p.last.p) { p.last.p = i.p; p.want = { k: 'pass', i: { ...i }, t: 0.28 }; }
+  if (!p.want) return;
+  if (!kicker && m.ph !== 'play') { p.want = null; return; }
+  if (canKick(m, p)) { const w = p.want; p.want = null; if (w.k === 'shot') shoot(m, p, w.i); else pass(m, p, w.i); }
+  else if ((p.want.t -= TICK) <= 0) { if (!p.act) { p.act = p.want.k === 'shot' ? ACT.SHOOT : ACT.PASS; p.actT = 0.3; } p.want = null; }
+}
+
+function stepPlayers(m, dt) {
+  const kicker = m.ph === 'fk' ? m.p[m.fk.k] : m.ph === 'duel' && m.duel.st === 'aim' ? m.p[m.duel.sh] : null;
+  // Zufällige Reihenfolge pro Schritt: kein Team hat einen eingebauten Vorteil.
+  for (let a = m.order.length - 1; a > 0; a--) { const c = Math.floor(m.rng() * (a + 1)); [m.order[a], m.order[c]] = [m.order[c], m.order[a]]; }
+  if (m.ph === 'play') for (const k of m.order) { const p = m.p[k]; if (p.bot && !p.off) thinkBot(m, p, dt); }
+  for (const k of m.order) {
+    const p = m.p[k];
+    p.kcd -= dt; p.actT -= dt; if (p.actT <= 0) p.act = 0;
+    if (p.off) continue;
+    const started = stepPlayer(p, p.i, dt, m.ph !== 'play');
+    if (started) { p.act = started === 'tackle' ? ACT.TACKLE : ACT.TRICK; p.actT = started === 'tackle' ? 0.55 : 0.38; if (started === 'trick') { trickOnBall(m, p); m.emit('trick', k); } }
+  }
+  for (const k of m.order) if (!m.p[k].off) { actions(m, m.p[k], m.p[k].i, m.p[k] === kicker); }
+  if (m.ph === 'play') for (const k of m.order) resolveTackle(m, m.p[k], (p, q, behind) => callFoul(m, p, q, behind));
+  separate(m);
+}
+
+function separate(m) {
+  for (let a = 0; a < m.p.length; a++) for (let c = a + 1; c < m.p.length; c++) {
+    const p = m.p[a], q = m.p[c], dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz);
+    if (p.off || q.off || d >= 0.8 || d < 0.001) continue;
+    const k = (0.8 - d) / 2 / d;
+    p.x -= dx * k; p.z -= dz * k; q.x += dx * k; q.z += dz * k;
+  }
+}
+
+/** Ball in kleinen Teilschritten bewegen, damit harte Schüsse nichts durchschlagen. */
+function stepBall(m, dt) {
+  const b = m.b;
+  if (m.g.some(g => g.hold > 0)) return 0;
+  const n = Math.min(6, Math.max(1, Math.ceil(ballSpeed(b) * dt / 0.16)));
+  const hit = (type, v) => { m.kicks++; m.emit(type, -1, Math.round(v)); };
+  for (let k = 0; k < n; k++) {
+    const thump = flyBall(b, dt / n);
+    if (thump > 4) m.emit('bounce', -1, Math.round(thump));
+    if (m.duel) wallContact(m);
+    collideArena(b, hit);
+    if (m.ph !== 'goal') for (const g of m.g) if (keeperContact(m, g)) return 0;
+    const goal = goalAt(b);
+    if (goal && m.ph !== 'goal') return goal;
+  }
+  if (!Number.isFinite(b.x + b.y + b.z + b.vx + b.vy + b.vz) || Math.abs(b.x) > L + 6) placeBall(b, 0, 0);
+  return 0;
+}
+
+export function stepMatch(m, dt = TICK) {
+  if (m.ph === 'end') return;
+  m.time += dt;
+  for (const p of m.p) if (!p.bot && p.queue.length) { p.i = p.queue.shift(); p.ack = p.i.n; }
+  stepRef(m, dt);
+  if (m.ph === 'cd') {
+    for (const p of m.p) { p.last = { sh: p.i.sh, p: p.i.p, t: p.i.t, k: p.i.k }; }
+    m.ct -= dt; if (m.ct <= 0) { m.ph = 'play'; m.emit('whistle', -1); }
+    return;
+  }
+  if (m.ph === 'foul') { m.p.forEach(p => { p.actT -= dt; if (p.actT <= 0) p.act = 0; }); return stepFoul(m, dt); }
+  if (m.ph === 'goal') {
+    m.ct -= dt; stepBall(m, dt);
+    m.p.forEach(p => { if (!p.off) stepPlayer(p, emptyInput(), dt, true); });
+    m.g.forEach(g => { g.y = Math.max(0, g.y - 3 * dt); });
+    if (m.ct <= 0) { if (m.ot) { m.ph = 'end'; m.emit('end', -1); } else { kickoff(m); m.ph = 'cd'; m.ct = 2; } }
+    return;
+  }
+  if (m.ph === 'fk') botSetPiece(m, dt);
+  if (m.ph === 'duel') { stepDuel(m, dt); if (m.ph !== 'duel') return; }
+  stepPlayers(m, dt);
+  if (m.ph === 'foul') return;
+  if (m.ph === 'play') {
+    controlBall(m, dt);
+    if (m.b.own >= 0) m.stats.poss[m.p[m.b.own].team] += dt;
+    m.tl -= dt;
+    if (m.tl <= 0 && !m.ot) {
+      m.tl = 0;
+      if (m.sc[0] !== m.sc[1]) { m.ph = 'end'; m.emit('end', -1); return; }
+      m.ot = 1; m.emit('golden', -1);
+    }
+  }
+  if (m.ph !== 'fk' || m.kicks > m.fk.kicks) m.g.forEach(g => stepKeeper(m, g, dt));
+  const goal = stepBall(m, dt);
+  if (m.ph === 'fk') { m.ct -= dt; if (m.ct <= 0 || m.kicks > m.fk.kicks) m.ph = 'play'; }
+  if (!goal) return;
+  if (m.duel) return duelGoal(m);
+  const team = goal - 1, by = m.touch >= 0 ? m.touch : m.shot ? m.shot.by : -1;
+  m.sc[team]++; m.gl = team; m.ph = 'goal'; m.ct = 3.4; m.round++;
+  m.p.forEach(p => { p.act = p.team === team ? ACT.CHEER : ACT.SAD; p.actT = 99; p.has = 0; });
+  m.g.forEach(g => { g.hold = 0; g.act = g.t === team ? GK.CELEBRATE : GK.DOWN; g.tm = 9; });
+  m.b.own = -1;
+  m.emit('goal', by, m.p[by] && m.p[by].team !== team ? 1 : 0);
+}
+
+const round2 = v => Math.round(v * 100) / 100;
+/** Kompakter Zustand für Anzeige und Netzwerk. Leert die Ereignisliste. */
+export function snapshot(m, exact = false) {
+  const b = m.b, ev = m.events, r2 = exact ? v => v : round2; m.events = [];
+  return { ts: Math.round(m.time * 1000) / 1000, ph: m.ph, ct: r2(m.ct), tl: r2(m.tl), sc: [...m.sc], ot: m.ot, gl: m.gl, ow: b.own, ev,
+    b: [b.x, b.y, b.z, b.vx, b.vy, b.vz].map(r2),
+    p: m.p.map(p => [r2(p.x), r2(p.z), r2(p.ry), r2(p.vx), r2(p.vz), p.act, p.off, p.yc, p.rc, r2(p.st), p.bot]),
+    g: m.g.map(g => [r2(g.x), r2(g.y), r2(g.z), g.act, g.dz, g.off, r2(g.py)]),
+    r: [r2(m.rf.x), r2(m.rf.z), r2(m.rf.ry), m.rf.act], fc: m.ph === 'foul' ? m.foul.card : 0,
+    fk: m.ph === 'fk' ? [m.fk.k, m.fk.pen] : 0, d: m.duel ? packDuel(m.duel) : 0,
+    s: m.ph === 'end' ? { shots: m.stats.shots, saves: m.stats.saves, fouls: m.stats.fouls, poss: m.stats.poss.map(Math.round) } : 0 };
+}
+export const selfState = (m, j) => packSelf(m.p[j]);
+export { GW, BR };
