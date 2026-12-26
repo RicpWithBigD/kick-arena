@@ -25,5 +25,5 @@ globalThis.audiocheck = (() => {
     const d = b.getChannelData(0), n = d.length, w = b.sampleRate * 0.1 | 0, rms = f => { let s = 0; for (let i = 0; i < w; i++) s += f(i) ** 2; return db(s / w); }; let mean = 0, max = 0; for (let i = 1; i < n; i++) { const x = Math.abs(d[i] - d[i - 1]); mean += x / n; max = Math.max(max, x); }
     return { sprung: +Math.abs(d[0] - d[n - 1]).toFixed(4), mittel: +mean.toFixed(4), groesster: +max.toFixed(4), vorher: rms(i => d[n - w + i]), nachher: rms(i => d[i]), sekunden: +b.duration.toFixed(2) };
   }
-  return Object.assign(async a => { const out = { rate: a.ctx?.sampleRate }; for (const k of ['murmur', 'cheer', 'roar', 'chant', 'applause', 'ooh', 'groan', 'boo', 'rain']) if (a.buf[k]) out[k] = { pc: await rate(a.buf[k][0], false), handy: await rate(a.buf[k][0]) }; for (const k of ['murmur', 'cheer', 'rain']) out[k].naht = seam(a.buf[k][0]); return out; }, { rate, seam, power, db });
+  return Object.assign(async a => { const out = { rate: a.ctx?.sampleRate }; for (const k of ['murmur', 'song', 'roar', 'chant', 'applause', 'ooh', 'groan', 'boo', 'rain']) if (a.buf[k]) out[k] = { pc: await rate(a.buf[k][0], false), handy: await rate(a.buf[k][0]) }; for (const k of ['rain']) out[k].naht = seam(a.buf[k][0]); return out; }, { rate, seam, power, db });
 })();

@@ -20,7 +20,7 @@ Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 73 %** (Schätz
 - Leichte Figuren (ca. 14.000 statt 57.000 Dreiecke) auf Stufe Niedrig immer, auf Mittel ab etwa 8 m Abstand; bei dauerhaft unter 42 Bildern/s sinkt die Auflösung schrittweise
 - Freie Tastenbelegung für Tastatur, Maus und Controller (zwei Tasten je Aktion, Tausch bei Doppelbelegung). Strg ist gesperrt, weil Strg+W den Browser-Tab schließt
 - Acht Trikots mit Heim- und Auswärtsfassung, Rückennummer 1 bis 99, Vorschau in 3D. Ähnliche Teams weichen automatisch aus, Torwarte, Schiedsrichter und Fans passen sich an
-- Klang: berechnete Publikumsstimmen, Klatschrhythmen, Trillerpfeife, Stadionhall, Richtung und Entfernung, getrennte Regler. Pegel gemessen, aber noch nicht von Menschen angehört
+- Klang: aufgenommenes Publikum mit Sprechchören und Klatschen, Trillerpfeife, Stadionhall, Richtung und Entfernung, getrennte Regler. Pegel gemessen, aber noch nicht von Menschen angehört
 - Vier Stadien (Flutlicht-Arena, Abendrot, Stadtpark, Regennacht) mit eigenem Licht, Himmel und Klang; in der privaten Lobby wählt der Host, in der Schnellsuche der Zufall
 - Touch-Steuerung: Stick links (weit ziehen = Sprint), Knöpfe rechts passend zum Modus, im Duell sichtbarer Zielpunkt; quer und hochkant
 - Handy-Fassung (nach Test auf echtem Smartphone): Grafikstufe „Automatisch“ mit vier Stufen nach Bildrate, 0,65 statt 2,9 Mio. Dreiecke pro Bild, GPU-Zeit im Labor 1,55 statt 3,8 ms. Ausdauer unter dem Spielstand, Anzeigen in zehn Bildschirmgrößen auf Überlagerung geprüft
@@ -28,14 +28,15 @@ Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 73 %** (Schätz
 - Bedienung am Handy weicht bei Tor, Foul, Abpfiff, eigenem Platzverweis und Duell-Ergebnis aus dem Bild (`staged()` in `client/touch.js`, nur nach Spielzustand, `test/stage.test.js`). Pause und Spielstand bleiben, kurzes Tippen überspringt die Wiederholung
 - Umkleide am Handy mit eigener Anordnung: Figur füllt die freie Fläche, lässt sich mit dem Finger drehen und zeigt beim Ändern der Nummer den Rücken. Hauptmenü und Einstellungen am Handy verdichtet, Tastaturbelegung nur bei verbundenem Controller
 - Alte Figuren werden erst nach dem Zeichnen der neuen freigegeben, das spart am PC etwa 20 ms je Menü- oder Matchwechsel. Achtung beim Messen: Bildlücken von genau 1000 ms im Testfenster sind Drosselung des Browsers, nicht das Spiel
-- Publikum am Handy (`people()` in `client/audio.js`): einzelne rufende Stimmen mit Pausen statt Dauerstimmen, Schleifen 19,5 und 13,3 s, ohne Live-Hall. Der alte Klang war statistisch fast Rauschen, sobald der Lautsprecher den Bass wegließ, und der Hall machte die Tonberechnung siebenmal teurer. Messen mit `tools/audiocheck.js`
+- Publikum ist eine echte Stadionaufnahme (CC BY 4.0, `client/assets/crowd/LIZENZEN.md`), geschnitten mit `tools/build_crowd.py`: zwei Dauerschleifen (33 und 21 s) und acht Reaktionen, 1,6 MB. Das frühere berechnete Publikum war Ursache des Rauschens am Handy und ist entfernt
+- Testansicht `/audiotest`: Publikum einzeln auf drei Wegen (Datei direkt, Browser-Audio, Spielkette), Schleifenübergang, Reaktionen, technische Angaben. Erreichbar über die Einstellungen
 
 ## Nicht am echten Gerät bzw. im echten Einsatz geprüft
 - Controller, Klang, Spielgefühl durch Menschen, Partien zwischen echten Menschen über das Internet (nur mit simulierten Spielern geprüft), schwächere PCs
 
 ## Bekannte Lücken
 - Freies Zielen und neue Kartenanzeige noch nicht auf einem echten Smartphone geprüft
-- Neuer Publikumsklang am Handy: nur gemessen und in der Nachbildung am PC geprüft, noch nicht auf einem echten Smartphone gehört
+- Publikumsaufnahme: gemessen und im Browser am PC geprüft, noch nicht auf einem echten Smartphone gehört. Safari/iPhone ungetestet
 - 1 gegen 1: Nach einem Platzverweis steht nur noch der Torwart da; wer führt, könnte bis zum Abpfiff auf Zeit spielen, statt das Tor zu schießen, das die Sperre beendet
 - Handy: Öffnen und Spielen auf einem echten Gerät bestätigt. Ton, neue Anordnung und Bildrate nach der Überarbeitung nur in der Nachbildung am PC geprüft, Safari/iPhone gar nicht
 - Hochkant ist der Bildausschnitt schmal, im Match können Knöpfe die eigene Figur verdecken (im Duell durch eigene Kamera gelöst)
@@ -60,5 +61,5 @@ Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 73 %** (Schätz
 - 26.12.2026: Banden-Arena ohne Aus und Ecken, passend zu kurzen, schnellen Matches.
 - 26.12.2026: Der Besitzer hat sich für einen halbrealistischen Look nahe an TV-Fußball entschieden (statt Arcade-Look).
 - 26.12.2026: Handys bekommen eine eigene Grafikstufe statt einer kleineren Auflösung, weil die Dreiecke bremsten und nicht die Pixel. Desktop-Grafik bleibt unverändert.
-- 26.12.2026: Klänge werden berechnet statt heruntergeladen: keine Lizenzen, keine Ladezeit. Regen und Stadion ändern nur Optik und Klang, nie die Physik.
+- 26.12.2026: Klänge werden berechnet statt heruntergeladen: keine Lizenzen, keine Ladezeit. Ausnahme seit der Rausch-Analyse: das Publikum, weil berechnete Stimmen auf Handy-Lautsprechern wie Rauschen klangen. Regen und Stadion ändern nur Optik und Klang, nie die Physik.
 - 26.12.2026: Figuren aus MakeHuman-Daten (CC0) statt Eigenbau: echte Anatomie ohne Lizenzkosten, Umwandlung per `tools/build_human.py`.

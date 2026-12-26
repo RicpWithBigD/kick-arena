@@ -1,11 +1,22 @@
-// Alle Geräusche werden beim Laden berechnet (bake), es sind keine Sounddateien und keine Lizenzen nötig.
+// Ball, Körper, Pfeife und Regen werden beim Laden berechnet (bake). Das Publikum ist eine echte Stadionaufnahme (assets/crowd, Lizenz siehe dort).
 // Weg des Tons: Geräusch → Effekte/Publikum → Gesamtlautstärke → Begrenzer. Ein Teil geht zusätzlich durch den Stadionhall.
 import { phone } from './touch.js';
 
-// Handys geben mit 48 kHz aus: gleiche Rate, damit nichts umgerechnet werden muss. AIR: Anteil des Atemrauschens in den Publikumsreaktionen.
-const RATE = phone ? 48000 : 44100, AIR = phone ? 0.15 : 1, buf = {}, vol = { all: 0.7, fx: 1, crowd: 0.8 }, ear = { x: 0, z: 0, rx: 0, rz: 1 };
+// Handys geben mit 48 kHz aus: gleiche Rate, damit nichts umgerechnet werden muss.
+const RATE = phone ? 48000 : 44100, buf = {}, vol = { all: 0.7, fx: 1, crowd: 0.8 }, ear = { x: 0, z: 0, rx: 0, rz: 1 };
 let ctx = null, bus = null, loops = {}, hall = null, baking = null, broken = 0, silent = null, meter = null, venue = { crowd: 1, wet: 0.3, rain: 0 }, chantAt = 0, joyAt = 0;
 const rnd = (a = 1, b = 0) => b + Math.random() * (a - b), pick = l => l[Math.floor(Math.random() * l.length)];
+
+// ---------- Publikum: Aufnahmen ----------
+// CROWD_V erhöhen, wenn sich die Dateien ändern, sonst spielen Browser bis zu einer Stunde die alten.
+export const CROWD_V = 1, CROWD = { murmur: ['murmur'], song: ['song'], roar: ['roar1', 'roar2'], ooh: ['ooh'], groan: ['groan'], boo: ['boo'], applause: ['applause'], chant: ['chant1', 'chant2'] };
+/** Länge der Dauerschleifen in Sekunden. Die Dateien haben an beiden Enden 0,25 s Überhang, weil MP3-Dekoder je nach Browser am Anfang etwas Stille einfügen: So ist der Übergang überall nahtlos. */
+export const LOOPS = { murmur: 33, song: 21 }, LEAD = 0.2;
+export const crowdUrl = file => new URL(`./assets/crowd/${file}.mp3?v=${CROWD_V}`, import.meta.url).href;
+async function recording(file) {
+  const r = await fetch(crowdUrl(file)); if (!r.ok) throw new Error(`${file}: ${r.status}`); const data = await r.arrayBuffer();
+  return new Promise((ok, no) => { const o = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(2, 1, RATE), p = o.decodeAudioData(data, ok, no); p?.catch?.(no); });      // ältere iPhones kennen nur die Rückruf-Form
+}
 
 // ---------- Berechnung der Geräusche ----------
 const offline = (len, draw) => { const o = new OfflineAudioContext(2, Math.ceil(len * RATE), RATE); draw(o); return o.startRendering(); };
@@ -19,43 +30,6 @@ const shape = (g, t, pts) => { g.gain.setValueAtTime(pts[0][1], t + pts[0][0]); 
 function burst(o, to, t, len, type, f, q, v, attack = 0.001) { const s = o.createBufferSource(), g = gain(o); s.buffer = noise(o, len + 0.02); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + attack); g.gain.exponentialRampToValueAtTime(v * 0.001, t + len); chain(s, filt(o, type, f, q), g, to); s.start(t); }
 function thud(o, to, t, f0, f1, len, v) { const s = o.createOscillator(), g = gain(o); s.frequency.setValueAtTime(f0, t); s.frequency.exponentialRampToValueAtTime(f1, t + len * 0.55); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + 0.002); g.gain.exponentialRampToValueAtTime(v * 0.001, t + len); chain(s, g, to); s.start(t); s.stop(t + len); }
 
-const VOWEL = { a: [[730, 5, 1], [1150, 7, 0.6], [2500, 9, 0.22]], o: [[480, 5, 1], [860, 7, 0.45], [2450, 9, 0.1]], u: [[330, 5, 1], [720, 7, 0.28], [2300, 9, 0.05]], e: [[520, 5, 1], [1750, 8, 0.42], [2500, 9, 0.2]] };
-/** Stimmengruppe: n Einzelstimmen mit eigener Tonhöhe, Unruhe und Hüllkurve durch die Resonanzen eines Vokals. */
-function voices(o, to, { n, vowel, len, env, glide = () => 1, spread = 0.9, breath = 0.25, level = 1 }) {
-  for (let k = 0; k < 6; k++) {
-    const mix = gain(o, 1), out = pan(o, rnd(spread, -spread)), size = rnd(1.16, 0.93); out.connect(to);
-    for (const [f, q, v] of VOWEL[vowel]) chain(mix, filt(o, 'bandpass', f * size, q), gain(o, v * level * 3 / Math.sqrt(n)), out);
-    for (let i = k; i < n; i += 6) {
-      const s = o.createOscillator(), g = gain(o), high = Math.random() < 0.25, f = high ? rnd(330, 210) : rnd(210, 105); s.type = 'sawtooth';
-      for (let t = 0; t < len; t += 0.09) s.frequency[t ? 'linearRampToValueAtTime' : 'setValueAtTime'](f * glide(t / len) * rnd(1.035, 0.965), t);
-      env(g, i); chain(s, g, mix); s.start(0); s.stop(len);
-    }
-    const s = o.createBufferSource(), g = gain(o); s.buffer = noise(o, len); env(g, k); chain(s, g, gain(o, breath * AIR * Math.sqrt(n)), mix); s.start(0);
-  }
-}
-/** Publikum fürs Handy: einzelne Menschen, die Silben rufen und Pausen machen, statt vieler Dauerstimmen. Kleine Lautsprecher lassen den Bass weg;
- *  von einem gleichmäßigen Stimmenteppich bleibt dort nur Rauschen übrig. Stimmhöhe ohne Zittern, kein Atemrauschen, nahe und ferne Rufer.
- *  syl: Silbendauer, rest: Pause, run: Silben am Stück (je [von, bis]) */
-function people(o, to, { n, len, syl, rest, run, pitch = 1, bright = 3000 }) {
-  const far = filt(o, 'lowpass', bright, 0.5), wave = gain(o, 0.8); chain(far, wave, to);
-  for (let t = 1; t < len; t += rnd(3.2, 1.4)) wave.gain.setTargetAtTime(rnd(1.15, 0.5), t, 0.5);      // gemeinsames An- und Abschwellen
-  for (let i = 0; i < n; i++) {
-    const s = o.createOscillator(), g = gain(o), out = pan(o, rnd(0.9, -0.9)), near = 0.22 + 0.78 * Math.random() ** 3, size = rnd(1.14, 0.94), base = (Math.random() < 0.3 ? rnd(300, 210) : rnd(190, 115)) * pitch;
-    const form = VOWEL.a.map(([f, q]) => { const b = filt(o, 'bandpass', f * size, q), v = gain(o); chain(s, b, v, g); return [b, v]; }); s.type = 'sawtooth'; chain(g, out, far);
-    for (let t = rnd(rest[1]); t < len;) {
-      const count = Math.round(rnd(run[1], run[0])), mood = rnd(1, 0.45) * near, top = rnd(1.22, 1.04);
-      for (let k = 0; k < count && t < len; k++) {
-        const d = rnd(syl[1], syl[0]), f = base * top * (1 - 0.2 * k / count), up = Math.min(0.09, d * 0.3), vowel = VOWEL[pick(['a', 'a', 'o', 'e'])];
-        form.forEach(([b, v], j) => { b.frequency.setTargetAtTime(vowel[j][0] * size, t, 0.025); v.gain.setTargetAtTime(vowel[j][2], t, 0.025); });
-        s.frequency.setTargetAtTime(f * rnd(1.12, 1.02), t, 0.05); s.frequency.setTargetAtTime(f * 0.94, t + d * 0.45, d * 0.35);
-        g.gain.setTargetAtTime(mood * rnd(1, 0.6), t, up / 3); g.gain.setTargetAtTime(mood * 0.05, t + d * 0.62, d * 0.1); t += d;
-      }
-      g.gain.setTargetAtTime(0, t, 0.05); t += rnd(rest[1], rest[0]);
-    }
-    s.start(0);
-  }
-}
-const clapInto = (o, to, t, v) => burst(o, to, t, rnd(0.05, 0.025), 'bandpass', rnd(1900, 850), rnd(2.2, 1.1), v, 0.0008);
 /** Nahtlose Schleife: Das Ende wird in den Anfang übergeblendet. */
 export function loopable(b, fade) {
   const n = b.length - Math.floor(fade * RATE), f = b.length - n, out = new AudioBuffer({ length: n, numberOfChannels: 2, sampleRate: RATE });
@@ -64,9 +38,6 @@ export function loopable(b, fade) {
 }
 /** Bringt jedes Geräusch auf eine feste Spitze, damit die Mischung planbar bleibt. */
 function level(b, peak) { let m = 0; for (let c = 0; c < b.numberOfChannels; c++) for (const v of b.getChannelData(c)) m = Math.max(m, Math.abs(v)); const k = m ? peak / m : 0; for (let c = 0; c < b.numberOfChannels; c++) { const d = b.getChannelData(c); for (let i = 0; i < d.length; i++) d[i] *= k; } return b; }
-
-/** Dauerschleifen nach Durchschnittslautstärke statt nach Spitze: Lebendiges Gemurmel hat höhere Spitzen und wäre sonst zu leise. */
-function loudness(b, rms) { let s = 0, m = 0; for (let c = 0; c < 2; c++) for (const v of b.getChannelData(c)) { s += v * v; m = Math.max(m, Math.abs(v)); } return level(b, Math.min(1.2, m * rms / Math.sqrt(s / b.length / 2 || 1))); }
 
 /** Rechnet die Geräusche aus. Scheitert eines, wird es einmal wiederholt und sonst übersprungen, der Rest bleibt hörbar.
  *  Auf dem Handy laufen höchstens zwei gleichzeitig, damit das Spiel dabei nicht ruckelt. */
@@ -100,24 +71,8 @@ export function bake() {
         const s = o.createBufferSource(); s.buffer = noise(o, 1.1); chain(s, filt(o, 'bandpass', 3000, 2.5), gain(o, 0.35), t); s.start(); shape(g, 0, [[0, 0], [0.018, 1], [0.9, 0.92], [1.05, 0]]); chain(t, g, d);
       }),
     ]);
-    // Publikum
-    const swell = (a, hold, end) => g => { const d = rnd(0.28); shape(g, 0, [[0, 0], [d, 0], [d + a * rnd(1.4, 0.7), rnd(1, 0.5)], [hold * rnd(1.1, 0.8), rnd(0.9, 0.4)], [end * rnd(1, 0.86), 0]]); };
     await jobs([
-      () => one('roar', 0.95, 5.6, (o, d) => { voices(o, d, { n: 54, vowel: 'a', len: 5.6, env: swell(0.28, 2.3, 5.5), glide: x => 1.12 + Math.sin(Math.min(1, x * 5) * 1.57) * 0.42 - x * 0.3, breath: 0.5 }); voices(o, d, { n: 24, vowel: 'e', len: 5.6, env: swell(0.4, 1.8, 5), glide: x => 1.5 - x * 0.4, level: 0.5 }); for (let i = 0; i < 260; i++) clapInto(o, d, rnd(5.2, 0.9), rnd(0.16, 0.04)); }),
-      () => one('ooh', 0.7, 2.4, (o, d) => voices(o, d, { n: 42, vowel: 'u', len: 2.4, env: swell(0.14, 0.8, 2.3), glide: x => 1.42 - x * 0.62, breath: 0.35 })),
-      () => one('groan', 0.6, 2.6, (o, d) => voices(o, d, { n: 36, vowel: 'o', len: 2.6, env: swell(0.25, 0.9, 2.5), glide: x => 1.05 - x * 0.35, breath: 0.4 })),
-      () => one('boo', 0.6, 3, (o, d) => { voices(o, d, { n: 36, vowel: 'u', len: 3, env: swell(0.35, 1.6, 2.9), glide: x => 0.98 - x * 0.12, breath: 0.2 }); for (let i = 0; i < 5; i++) { const s = o.createOscillator(), g = gain(o), t = rnd(1.4, 0.2), f = rnd(2300, 1700); s.frequency.setValueAtTime(f, t); s.frequency.linearRampToValueAtTime(f * 1.25, t + 0.2); s.frequency.linearRampToValueAtTime(f * 0.8, t + 0.7); shape(g, t, [[0, 0], [0.08, 0.018], [0.5, 0.014], [0.75, 0]]); chain(s, g, pan(o, rnd(0.9, -0.9)), d); s.start(t); s.stop(t + 0.8); } }),
-      () => one('applause', 0.6, 3.4, (o, d) => { for (let i = 0; i < 30; i++) { const p = pan(o, rnd(0.9, -0.9)), f = rnd(0.27, 0.17), v = rnd(0.5, 0.15); p.connect(d); const end = rnd(3.2, 1.6); for (let t = rnd(0.35); t < end; t += f * rnd(1.08, 0.92)) clapInto(o, p, t, v * Math.min(1, (end - t) * 1.5)); } }),
-      () => one('chant', 0.6, 8.2, (o, d, k) => {                    // Klatschrhythmen mit Trommel und Zuruf
-        const beat = [0.46, 0.42][k], hits = [[0, 1, 2, 2.5, 3, 4, 4.5, 5, 5.5, 6, 7], [0, 0.5, 1, 2, 2.5, 3, 4, 4.5, 5, 5.5, 6]][k], shout = [[6, 7], [6]][k];
-        for (let r = 0; r < 2; r++) { const at = r * 8.5 * beat; for (const h of hits) { for (let i = 0; i < 16; i++) clapInto(o, d, Math.max(0, at + h * beat + 0.04 + rnd(0.035, -0.035)), rnd(0.4, 0.12)); thud(o, d, at + h * beat + 0.04, 105, 58, 0.22, 0.75); } }
-        const calls = [0, 1].flatMap(r => shout.map(h => (r * 8.5 + h) * beat));
-        voices(o, d, { n: 30, vowel: 'e', len: 8.2, level: 1.4, breath: 0.15, glide: () => 1.25, env: g => { g.gain.setValueAtTime(0, 0); for (const c of calls) { const t = c + rnd(0.07, 0.01); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(rnd(1, 0.5), t + 0.05); g.gain.linearRampToValueAtTime(0, t + 0.3); } } });
-      }, 2),
-      () => phone ? offline(21, o => people(o, o.destination, { n: 22, len: 21, syl: [0.13, 0.3], rest: [0.5, 2.6], run: [3, 8] })).then(b => { buf.murmur = [loudness(loopable(b, 1.5), 0.1)]; }) :
-        offline(11, o => { const low = filt(o, 'lowpass', 1500, 0.5); low.connect(o.destination); const talk = g => { g.gain.setValueAtTime(rnd(0.4), 0); for (let t = rnd(0.3); t < 11; t += rnd(0.34, 0.12)) g.gain.linearRampToValueAtTime(Math.random() < 0.3 ? 0.02 : rnd(1, 0.15), t); }; for (const vowel of ['a', 'o', 'e']) voices(o, low, { n: 18, vowel, len: 11, env: talk, breath: 0.5 }); }).then(b => { buf.murmur = [level(loopable(b, 1.5), 0.6)]; }),
-      () => phone ? offline(14.5, o => people(o, o.destination, { n: 20, len: 14.5, syl: [0.45, 1.3], rest: [0.35, 1.5], run: [1, 3], pitch: 1.3, bright: 3600 })).then(b => { buf.cheer = [loudness(loopable(b, 1.2), 0.125)]; }) :
-        offline(7.5, o => voices(o, o.destination, { n: 48, vowel: 'a', len: 7.5, env: g => { g.gain.setValueAtTime(rnd(0.8, 0.3), 0); for (let t = rnd(0.5); t < 7.5; t += rnd(0.9, 0.35)) g.gain.linearRampToValueAtTime(rnd(1, 0.3), t); }, glide: () => 1.22, breath: 0.6 })).then(b => { buf.cheer = [level(loopable(b, 1.2), 0.6)]; }),
+      ...Object.entries(CROWD).flatMap(([name, files]) => files.map(f => async () => { const b = await recording(f); (buf[name] ||= []).push(b); })),
       () => offline(6, o => { const s = o.createBufferSource(); s.buffer = noise(o, 6); chain(s, filt(o, 'highpass', 900, 0.4), filt(o, 'lowpass', phone ? 2600 : 6500, 0.4), gain(o, phone ? 0.16 : 0.4), o.destination); s.start(); for (let i = 0; i < 420; i++) { const p = pan(o, rnd(0.95, -0.95)); p.connect(o.destination); burst(o, p, rnd(5.9), 0.012, 'bandpass', rnd(5200, 1600), 3, rnd(0.9, 0.2)); } }).then(b => { buf.rain = [level(loopable(b, 0.8), 0.5)]; }),
       () => offline(2.2, o => { for (const p of [-1, 1]) { const q = pan(o, p); q.connect(o.destination); const s = o.createBufferSource(), g = gain(o), l = filt(o, 'lowpass', 5200); s.buffer = noise(o, 2.2); g.gain.setValueAtTime(0, 0); g.gain.setValueAtTime(0.5, 0.03); g.gain.exponentialRampToValueAtTime(0.0008, 2.1); l.frequency.setValueAtTime(5200, 0); l.frequency.exponentialRampToValueAtTime(700, 1.6); chain(s, l, g, q); s.start(); for (const t of [0.085, 0.14, 0.21, 0.29]) burst(o, q, t + rnd(0.02), 0.03, 'lowpass', 2600, 0.7, 1.4 - t * 3); } }).then(b => { buf.hall = [b]; }),
     ]);
@@ -144,8 +99,7 @@ export function unlock() {
     if (!ctx) {
       ctx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: RATE, latencyHint: phone ? 'balanced' : 'interactive' });      // Handy: etwas größerer Puffer gegen Knistern; der Hall braucht dieselbe Abtastrate wie die berechneten Geräusche
       const lim = ctx.createDynamicsCompressor(); lim.threshold.value = -9; lim.knee.value = 6; lim.ratio.value = 14; lim.attack.value = 0.002; lim.release.value = 0.18;
-      bus = { all: gain(ctx, vol.all), fx: gain(ctx, vol.fx), crowd: gain(ctx, vol.crowd), bed: phone ? gain(ctx, vol.crowd) : null, ui: gain(ctx, 1), wet: gain(ctx, venue.wet), rain: gain(ctx, 0) };
-      if (phone) bus.bed.connect(bus.all); else bus.bed = bus.crowd;      // bed: Dauerschleifen. Am Handy ohne Stadionhall, er würde sonst ununterbrochen rechnen (siebenfache Last) und den Ton aussetzen lassen
+      bus = { all: gain(ctx, vol.all), fx: gain(ctx, vol.fx), crowd: gain(ctx, vol.crowd), ui: gain(ctx, 1), wet: gain(ctx, venue.wet), rain: gain(ctx, 0) };
       for (const k of ['fx', 'crowd', 'ui', 'rain']) bus[k].connect(bus.all);
       if (phone) { const low = filt(ctx, 'lowshelf', 170); low.gain.value = -7; chain(bus.all, low, gain(ctx, 2.1), lim); } else bus.all.connect(lim);      // kleine Lautsprecher: weniger Bass, den sie nicht können, dafür lauter
       meter = ctx.createAnalyser(); meter.fftSize = 2048; chain(lim, ctx.destination); lim.connect(meter);
@@ -155,10 +109,17 @@ export function unlock() {
     if (ctx.state !== 'running') ctx.resume().catch(() => {});
   } catch (e) { console.error('Klang', e); ctx?.close().catch(() => {}); ctx = null; loops = {}; hall = null; }
 }
+/** Startet eine Dauerschleife an der Stelle at (Sekunden). */
+function endless(name, at) { const s = ctx.createBufferSource(), n = LOOPS[name]; s.buffer = buf[name][0]; s.loop = true; if (n) { s.loopStart = LEAD; s.loopEnd = LEAD + n; } s.start(0, (n ? LEAD : 0) + at); return s; }
+/** Für die Testansicht (audiotest.html): spielt einen Publikumsklang einzeln, direct = ohne Lautstärke, Bassfilter und Begrenzer des Spiels. seam: kurz vor dem Schleifenübergang beginnen. Rückgabe: Stopp-Funktion */
+export function probe(name, { direct = false, seam = false, nr = 0 } = {}) {
+  if (!ctx || !buf[name]?.[nr]) return null; let s; if (LOOPS[name]) s = endless(name, seam ? LOOPS[name] - 3 : 0); else { s = ctx.createBufferSource(); s.buffer = buf[name][nr]; s.start(); }
+  s.connect(direct ? ctx.destination : bus.crowd); return () => { try { s.stop(); } catch { /* schon beendet */ } s.disconnect(); };
+}
 function wire() {
-  if (!hall && buf.hall) { hall = ctx.createConvolver(); hall.buffer = buf.hall[0]; chain(bus.fx, bus.wet, hall, bus.all); chain(bus.crowd, gain(ctx, 0.12), hall); }
-  const loop = (name, to) => { const s = ctx.createBufferSource(), g = gain(ctx); s.buffer = buf[name][0]; s.loop = true; chain(s, g, to); s.start(0, rnd(s.buffer.duration)); return g; };
-  for (const [name, to] of [['murmur', bus.bed], ['cheer', bus.bed], ['rain', bus.rain]]) if (buf[name] && !loops[name]) loops[name] = loop(name, to);
+  if (!hall && buf.hall) { hall = ctx.createConvolver(); hall.buffer = buf.hall[0]; chain(bus.fx, bus.wet, hall, bus.all); }      // Publikum nie durch den Hall: Die Aufnahme enthält das Stadion schon, und der Hall würde ununterbrochen rechnen
+  const loop = (name, to) => { const g = gain(ctx); endless(name, rnd(LOOPS[name] || buf[name][0].duration)).connect(g); g.connect(to); return g; };
+  for (const [name, to] of [['murmur', bus.crowd], ['song', bus.crowd], ['rain', bus.rain]]) if (buf[name] && !loops[name]) loops[name] = loop(name, to);
 }
 /** Handy: Ton ruht, solange das Spiel im Hintergrund ist. */
 export function background(hidden) { if (!ctx) return; if (hidden) { ctx.suspend().catch(() => {}); silent?.pause(); } else { ctx.resume().catch(() => {}); if (silent) speaker(); } }
@@ -174,7 +135,7 @@ export async function testSound() {
   return 'Das Spiel gibt Ton aus. Hörst du nichts: Medienlautstärke hochdrehen, Stummschalter und Bluetooth prüfen.' + (broken ? ` (${broken} Klänge fehlen)` : '');
 }
 /** Lautstärken: all = gesamt, fx = Spielgeräusche, crowd = Publikum (0 bis 1) */
-export function setVolume(v) { Object.assign(vol, v); if (bus) for (const k of ['all', 'fx', 'crowd']) for (const g of new Set(k === 'crowd' ? [bus.crowd, bus.bed] : [bus[k]])) g.gain.setTargetAtTime(vol[k], ctx.currentTime, 0.05); }
+export function setVolume(v) { Object.assign(vol, v); if (bus) for (const k of ['all', 'fx', 'crowd']) bus[k].gain.setTargetAtTime(vol[k], ctx.currentTime, 0.05); }
 /** Stadion: crowd = Größe des Publikums, wet = Hallanteil, rain = Regen */
 export function setVenue(v) { venue = { ...venue, ...v }; if (bus) { bus.wet.gain.setTargetAtTime(venue.wet, ctx.currentTime, 0.2); } }
 /** Standort und Blickrichtung der Kamera für Richtung und Entfernung */
@@ -184,7 +145,7 @@ export function listen(x, z, dx, dz) { const l = Math.hypot(dx, dz) || 1; ear.x 
 export function crowd(mood, on, near = 0, live = false) {
   if (!ctx || ctx.state !== 'running') return;
   const t = ctx.currentTime, heat = Math.max(mood, 0.1 + near * 0.24) * venue.crowd, set = (g, v, s) => { if (!g || Math.abs(v - (g.want ?? -1)) < 0.004 && (v || !g.want)) return; g.want = v; g.gain.setTargetAtTime(v, t, s); };      // nur echte Änderungen, nicht 60-mal pro Sekunde
-  set(loops.murmur, on ? (0.3 + heat * 0.35) * venue.crowd : 0.07, 0.4); set(loops.cheer, on ? Math.max(0, heat - 0.14) * 0.85 : 0, heat > 0.5 ? 0.18 : 0.6); set(loops.rain, (on ? 0.32 : 0.12) * venue.rain, 0.5);
+  set(loops.murmur, on ? (0.3 + heat * 0.35) * venue.crowd : 0.07, 0.4); set(loops.song, on ? (0.12 + heat * 0.5) * venue.crowd : 0, heat > 0.5 ? 0.18 : 0.6); set(loops.rain, (on ? 0.32 : 0.12) * venue.rain, 0.5);
   if (!on || !live || mood > 0.3) { chantAt = Math.max(chantAt, t + 5); return; }
   if (t > chantAt) { chantAt = t + rnd(34, 17); play('chant', 0.42 * venue.crowd, { to: 'crowd', rate: rnd(1.04, 0.97) }); }
 }

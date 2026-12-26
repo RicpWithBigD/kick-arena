@@ -48,7 +48,8 @@ Aktueller Stand, offene Punkte und Fahrplan: `docs/STATUS.md` (nach jeder Phase 
 - Neue Anzeigen im Spiel auch für `body.touch` anordnen (quer, hochkant, Safe Area) und auf Überlagerung mit Stick und Knöpfen prüfen.
 - Wann die Handy-Bedienung ausweicht, entscheidet allein `staged()` (`client/touch.js`) aus dem Spielzustand, nie ein Timer. Neue Spielphasen dort und in `test/stage.test.js` eintragen.
 - Umkleide am Handy: `#stage` ist die freie Fläche, die Kamera richtet sich danach (`cam.stage` in `client/world.js`). Auswahl nie darüberlegen.
-- Dauerschleifen am Handy: kein Rauschanteil, deutliche Lautstärkeschwankung (`pulse` über 2, `kurt` über 3,3 in `tools/audiocheck.js`) und nie durch den Live-Hall (`bus.bed`, `client/audio.js`). Kleine Lautsprecher geben gleichmäßige Klänge als Rauschen wieder.
+- Publikum nur aus Aufnahmen (`client/assets/crowd/`), nie berechnen und nie durch den Live-Hall schicken. Nach Änderungen an den Dateien `CROWD_V` erhöhen (Browser-Cache), Urhebernennung in den Einstellungen und auf `/audiotest` behalten (Lizenzpflicht).
+- Dauerschleifen aus MP3 brauchen Überhang und `loopStart`/`loopEnd` (`LOOPS`, `client/audio.js`), sonst knackt es je nach Browser.
 - Ton erst nach Nutzeraktion: neue Startwege über `unlock()`, nie einen eigenen `AudioContext` anlegen.
 - Neue Dateien in `client/` und `shared/` als `modulepreload` in `client/index.html` eintragen (Test vorhanden).
 - Neue ausgelieferte Ordner in `server/static.js` freigeben.

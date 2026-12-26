@@ -64,7 +64,7 @@ input:not([type]), input[type=number], select { font: 16px 'Segoe UI', sans-seri
 #replay { position: absolute; left: 26px; bottom: 26px; padding: 8px 16px; font: italic 800 22px var(--display); background: #080d1bcc; border-left: 5px solid #e11d2e; opacity: 0; transition: opacity .2s; } #replay.on { opacity: 1; }
 #hud.scene #keys, #hud.scene #stamina, #hud.scene #role { opacity: 0 !important; } #hud.scene #banner { top: auto; bottom: 11%; }
 #ping.bad { color: #ffb020; font-weight: 700; }
-.hint { color: var(--dim); font-size: 14px; }
+.hint { color: var(--dim); font-size: 14px; } .credit { color: var(--dim); font-size: 13px; line-height: 1.7; } .credit a { color: var(--go); }
 #binds { display: grid; grid-template-columns: 1.35fr 1fr 1fr 1fr; gap: 6px; align-items: center; font-size: 15px; } #binds b { font: 600 13px var(--display); color: var(--dim); text-align: center; } #binds i { font-style: normal; text-align: center; color: var(--dim); font-size: 14px; }
 #binds button { padding: 8px 6px; font-size: 14px; min-height: 36px; border-radius: 7px; } #binds button.on { background: var(--go); color: #10180a; }
 #kits { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; } #kits button { display: grid; justify-items: center; gap: 4px; padding: 10px 6px 8px; font-size: 14px; } #kits svg { width: 64px; height: 64px; } #kits button.on { background: #2a3a66; border-color: var(--go); box-shadow: 0 0 0 1px var(--go); }
