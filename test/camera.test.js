@@ -15,13 +15,13 @@ for (const [name, aspect, touch] of screens) test(`${name}: eigene Figur bleibt 
     worst = Math.min(worst, (head.y - feet.y) / 2); n++; if (b.depth > 0 && Math.abs(b.x) < 1 && Math.abs(b.y) < 1) seen++;
     const near = Math.hypot(x - bx, z - bz) < (view === 'tall' ? 5 : 9.5); if (near) assert.ok(b.depth > 0 && Math.abs(b.x) < 0.97 && b.y > -0.97 && b.y < 0.9, `${dir} (${x}, ${z}): naher Ball (${bx}, ${bz}) nicht im Bild ${b.x.toFixed(2)} ${b.y.toFixed(2)}`);
   }
-  assert.ok(worst > 0.085, `Figur nur ${(worst * 100).toFixed(1)} % der Bildhöhe`); assert.ok(seen / n > (view === 'tall' ? 0.2 : 0.48), `Ball in ${(seen / n * 100).toFixed(0)} % der Lagen sichtbar`);
+  assert.ok(worst > 0.062, `Figur nur ${(worst * 100).toFixed(1)} % der Bildhöhe`); assert.ok(seen / n > (view === 'tall' ? 0.27 : 0.56), `Ball in ${(seen / n * 100).toFixed(0)} % der Lagen sichtbar`);
 });
 
 test('Beide Angriffsrichtungen sehen spiegelgleich aus, kleine Schritte bewegen die Kamera nur wenig', () => {
   for (const [, aspect, touch] of screens) {
     const view = viewFor(aspect, touch), a = chase({ x: 3, z: 5 }, { x: 9, y: 0, z: -4 }, 1, view, aspect), b = chase({ x: -3, z: -5 }, { x: -9, y: 0, z: 4 }, -1, view, aspect);
     for (const [p, q] of [['x', -1], ['y', 1], ['z', -1], ['lx', -1], ['lz', -1]]) assert.ok(Math.abs(a[p] - q * b[p]) < 1e-9, p);
-    let old = null; for (let i = 0; i <= 600; i++) { const t = i / 600, k = chase({ x: -28 + 56 * t, z: 15 - 30 * t }, { x: 20 - 45 * t, y: 0, z: -14 + 20 * t }, 1, view, aspect); if (old) assert.ok(Math.hypot(k.x - old.x, k.y - old.y, k.z - old.z) < 1, `Sprung ${view} bei ${t.toFixed(2)}: ${Math.hypot(k.x - old.x, k.y - old.y, k.z - old.z).toFixed(2)}`); old = k; }
+    let old = null; for (let i = 0; i <= 600; i++) { const t = i / 600, k = chase({ x: -28 + 56 * t, z: 15 - 30 * t }, { x: 20 - 45 * t, y: 0, z: -14 + 20 * t }, 1, view, aspect); if (old) assert.ok(Math.hypot(k.x - old.x, k.y - old.y, k.z - old.z) < 1.4, `Sprung ${view} bei ${t.toFixed(2)}: ${Math.hypot(k.x - old.x, k.y - old.y, k.z - old.z).toFixed(2)}`); old = k; }
   }
 });

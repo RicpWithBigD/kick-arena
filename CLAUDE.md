@@ -26,7 +26,7 @@ Aktueller Stand, offene Punkte und Fahrplan: `docs/STATUS.md` (nach jeder Phase 
 - `shared/`: Spiellogik, identisch auf Server, im Browser und in Tests. Kein DOM, kein Three.js, kein `Math.random` (nur `m.rng`).
   - `match.js` Ablauf und Snapshots · `player.js` Bewegung · `kick.js` Schuss, Pass, Ballkontrolle, Tackling · `ball.js` Physik · `keeper.js` Torwart · `bot.js` KI · `referee.js` Fouls/Karten/Standards · `duel.js` Freistoß-Duell · `kits.js` Trikots und Kontrast · `venues.js` Stadionliste
 - `server/`: `app.js` HTTP/WebSocket/Takt · `rooms.js` Lobby, Matches, Wiedereinstieg · `static.js` Dateien (nur freigegebene Ordner)
-- `client/`: `main.js` Ablauf und Menüs · `game.js` Vorausberechnung und Glättung · `world.js` Renderer, Licht, Kamera · `stadium.js` Kulisse · `venues.js` Licht, Himmel und Klang je Stadion · `figure.js` Spielermodell und Animation · `replay.js` Jubelkamera und Zeitlupe · `assets/` fertige Modelle, erzeugt mit `tools/build_human.py` (Herkunft: `assets/LIZENZEN.md`) · `input.js` Tastatur, Maus, Controller · `touch.js` Stick und Knöpfe fürs Handy · `audio.js` · `net.js`
+- `client/`: `main.js` Ablauf und Menüs · `game.js` Vorausberechnung und Glättung · `world.js` Renderer, Licht · `camera.js` Spielkamera (reine Rechnung) · `stadium.js` Kulisse · `venues.js` Licht, Himmel und Klang je Stadion · `figure.js` Spielermodell und Animation · `replay.js` Jubelkamera und Zeitlupe · `assets/` fertige Modelle, erzeugt mit `tools/build_human.py` (Herkunft: `assets/LIZENZEN.md`) · `input.js` Tastatur, Maus, Controller · `touch.js` Stick und Knöpfe fürs Handy · `audio.js` · `net.js`
 
 ## Regeln, die leicht kaputtgehen
 - `stepPlayer()` darf nur von Spieler und Eingabe abhängen, sonst weicht die Vorausberechnung im Browser vom Server ab (Test vorhanden).
@@ -40,6 +40,9 @@ Aktueller Stand, offene Punkte und Fahrplan: `docs/STATUS.md` (nach jeder Phase 
 - Karten entscheidet allein `judge()` (`shared/referee.js`) aus der Szene, ohne Zufall. Neue Gründe hinten an `REASONS` anhängen (Netzwerkformat).
 - Zielhilfe am Handy und Schuss teilen sich `shotSpread()` (`shared/kick.js`) und das Ziel `tx/ty/tz`: Pfeil und Flugrichtung dürfen nie getrennt berechnet werden.
 - Netzwerkeingaben immer durch `cleanInput()` schicken.
+- Spielkamera nur über `VIEWS` und `chase()` in `client/camera.js` ändern, danach `test/camera.test.js`. Eigene Figur hat Vorrang vor dem Ball; ist er nicht im Bild, zeigt `#ballDir` zu ihm.
+- Spielstand steht nur in `#score`, Ausdauer nur im Ring unter der Figur. Nichts davon doppelt anzeigen (auch nicht auf der Videowand).
+- Schuss- und Passbewegung läuft in `swing()` (`client/figure.js`) ab dem Ballkontakt und endet unabhängig von der Aktionsdauer. `runUp()` im Duell ist reine Darstellung, die Spiellogik kennt sie nicht.
 - Neue Ereignisse: `m.emit(...)` in `shared/`, Anzeige in `onEvent()` und Klang in `audio.js`.
 - Stil: halbrealistisch, nah an TV-Fußball (Entscheidung des Besitzers). Keine echten Vereins- oder Markenzeichen.
 - Volle und leichte Figur teilen sich die Punkte, nur die Dreiecksliste (`idx`/`idxLow`) unterscheidet sich.
@@ -54,7 +57,7 @@ Aktueller Stand, offene Punkte und Fahrplan: `docs/STATUS.md` (nach jeder Phase 
 - Reihenfolge in `shared/venues.js` und `client/venues.js` muss gleich sein.
 - `AudioContext` und berechnete Klänge brauchen dieselbe Abtastrate (`RATE`), sonst bleibt der Ton stumm.
 - Modusnamen an `#touch` sind CSS-Klassen: nichts wie `team` verwenden, das gestaltet schon die Lobby.
-- Handy-Sonderwege hängen an `phone` (`client/touch.js`), `World.auto`/`TIERS` (`client/world.js`) und den CSS-Klassen `body.phone`/`body.touch`. Desktop-Anordnung und -Grafik dabei nicht verändern.
+- Handy-Sonderwege hängen an `phone`/`isPhone()` (`client/touch.js`), `World.auto`/`TIERS` (`client/world.js`) und den CSS-Klassen `body.phone`/`body.touch`. Desktop-Anordnung und -Grafik dabei nicht verändern.
 - Neue Anzeigen im Spiel auch für `body.touch` anordnen (quer, hochkant, Safe Area) und auf Überlagerung mit Stick und Knöpfen prüfen.
 - Wann die Handy-Bedienung ausweicht, entscheidet allein `staged()` (`client/touch.js`) aus dem Spielzustand, nie ein Timer. Neue Spielphasen dort und in `test/stage.test.js` eintragen.
 - Umkleide am Handy: `#stage` ist die freie Fläche, die Kamera richtet sich danach (`cam.stage` in `client/world.js`). Auswahl nie darüberlegen.

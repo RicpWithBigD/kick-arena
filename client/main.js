@@ -92,7 +92,7 @@ function onEvent([type, who, a, b], v) {
 
 function hud(v, dt) {
   const s = v.s, m = me(), sec = Math.max(0, Math.ceil(s.tl)), p = v.p[game.me]; playT += dt;
-  text('#s0', s.sc[0], 1.5); text('#s1', s.sc[1], 1.5); $('#clock').classList.toggle('hot', !s.d && s.ph === 'play' && (s.ot || s.tl < 30)); text('#clock', s.d ? (s.d.n < 10 ? `Runde ${Math.floor(s.d.n / 2) + 1}/5` : 'Sudden Death') : s.ot ? 'Golden Goal' : `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`);
+  text('#s0', s.sc[0], 1.5); text('#s1', s.sc[1], 1.5); $('#clock').classList.toggle('hot', !s.d && s.ph === 'play' && (s.ot || s.tl < 30)); text('#clock', s.d ? (s.d.n < 10 ? (innerWidth < innerHeight ? '' : 'Runde ') + `${Math.floor(s.d.n / 2) + 1}/5` : 'Sudden Death') : s.ot ? 'Golden Goal' : `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`);
   world.stadium.board(s.ph === 'goal' && !s.d ? { n: teamName(s.gl), c: css(getKit(game.kits[s.gl]).jersey) } : null);
   const n = s.ph === 'cd' ? Math.ceil(s.ct) : 0; if (n && hudOld['#big'] !== String(n)) sound.count(); text('#big', n ? String(n) : '', 1.7);
   let role = ''; touch.hide(staged(v, game.me)); touch.show(s.d ? (s.d.sh === game.me ? 'shooter' : 'keeper') : game.roster.length > 2 ? 'duo' : 'solo');

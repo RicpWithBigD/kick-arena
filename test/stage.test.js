@@ -31,3 +31,13 @@ test('Ausblenden löst gedrückte Knöpfe, ein aufliegender Daumen steuert danac
   assert.equal(t.frame().shoot, undefined); assert.ok(t.x > 0.9); t.hide(false); assert.equal(t.finger, 1); assert.equal(t.frame().shoot, undefined);
   t.press('shoot'); assert.equal(t.frame().shoot, true);
 });
+
+test('Touch-Geräte werden sicher erkannt, damit dort nie Tastaturhinweise stehen', async () => {
+  const { isPhone } = await import('../client/touch.js'), mm = (...on) => q => ({ matches: on.some(o => q === o) }), coarse = '(pointer: coarse)', both = '(hover: none) and (pointer: coarse)';
+  assert.equal(isPhone(mm(both, coarse), { maxTouchPoints: 5 }), true, 'iPhone und die meisten Android-Geräte');
+  assert.equal(isPhone(mm(coarse), { maxTouchPoints: 5 }), true, 'Android, das fälschlich eine Maus meldet');
+  assert.equal(isPhone(mm(), { maxTouchPoints: 5, userAgent: 'Mozilla/5.0 (Linux; Android 14)' }), true, 'Android ohne Zeigerangabe');
+  assert.equal(isPhone(mm(), { maxTouchPoints: 10, userAgent: 'Mozilla/5.0 (Windows NT 10.0)' }), false, 'Windows-Laptop mit Touchscreen bleibt Desktop');
+  assert.equal(isPhone(mm(), { maxTouchPoints: 0, userAgent: 'Mozilla/5.0 (Windows NT 10.0)' }), false);
+  assert.equal(isPhone(undefined, undefined), false);
+});

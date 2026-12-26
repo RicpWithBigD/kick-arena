@@ -44,7 +44,7 @@ input:not([type]), input[type=number], select { font: 16px 'Segoe UI', sans-seri
 #score span { position: relative; padding: 0 14px 0 20px; line-height: 44px; height: 100%; max-width: 190px; overflow: hidden; text-overflow: ellipsis; text-align: right; background: linear-gradient(90deg, color-mix(in srgb, var(--c) 55%, transparent), transparent 85%); } #score span::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 7px; background: var(--c); }
 #score #n1 { padding: 0 20px 0 14px; text-align: left; background: linear-gradient(-90deg, color-mix(in srgb, var(--c) 55%, transparent), transparent 85%); } #score #n1::before { left: auto; right: 0; }
 #score b { font-size: 27px; min-width: 40px; text-align: center; font-variant-numeric: tabular-nums; } #score i { font-style: normal; min-width: 70px; padding: 0 8px; text-align: center; color: var(--dim); font-variant-numeric: tabular-nums; border: solid #ffffff1f; border-width: 0 1px; line-height: 24px; transition: color .3s; } #score i.hot { color: #ffb84d; }
-#duel { position: absolute; top: calc(var(--t) + 68px); left: 50%; transform: translateX(-50%); display: none; gap: 26px; background: #080d1bcc; padding: 9px 16px; border-radius: 10px; } #duel div { display: flex; gap: 7px; }
+#duel { position: absolute; top: calc(var(--t) + 68px); left: 50%; transform: translateX(-50%); display: none; gap: 26px; background: #080d1be6; padding: 9px 16px; border-radius: 10px; } #duel div { display: flex; gap: 7px; }
 #duel i { width: 15px; height: 15px; border-radius: 50%; border: 2px solid #ffffff55; } #duel i.g { background: var(--go); border-color: var(--go); } #duel i.x { background: #ef4444; border-color: #ef4444; } #duel i.now { border-color: #fff; box-shadow: 0 0 0 3px #ffffff33; }
 #role { position: absolute; top: calc(var(--t) + 112px); width: 100%; text-align: center; font: 600 18px var(--display); text-shadow: 0 2px 8px #000; }
 #big { position: absolute; top: 28%; width: 100%; text-align: center; font: 800 150px/1 var(--display); text-shadow: 0 6px 40px #000a; }
@@ -99,6 +99,7 @@ body.touch #hud.scene #banner { bottom: 6%; } body.touch .screen { padding-left:
 @media (orientation: landscape) { body.touch #banner { top: 44%; font-size: clamp(34px, 6.5vw, 60px); } body.touch #big { top: 26%; font-size: 100px; } }
 @media (orientation: portrait) { body.touch #big { font-size: 120px; } body.touch #role { padding: 0 24px; } body.touch #duel { gap: 14px; } body.touch #duel div { gap: 5px; } body.touch #duel i { width: 11px; height: 11px; } }
 @media (max-width: 359px) and (orientation: portrait) { #stick { left: 72px; } }
+@media (max-width: 374px) and (orientation: portrait) { body.touch #score { font-size: 12px; max-width: calc(100vw - 116px); } body.touch #score span { padding: 0 4px 0 9px; } body.touch #score #n1 { padding: 0 9px 0 4px; } body.touch #score b { font-size: 18px; min-width: 24px; } body.touch #score i { min-width: 0; padding: 0 6px; } }
 @media (max-width: 600px) and (orientation: landscape) { body.phone #hud:has(#duel[style*=flex]) #perf { display: none; } }
 
 /* Inszenierung (Tor, Foul, Abpfiff, Ergebnis im Duell): Bedienung weicht aus dem Bild, Spielstand und Einblendungen bleiben */

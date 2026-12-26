@@ -5,9 +5,9 @@ import { L, W, clamp } from '../shared/core.js';
 // Bildlage in halben Bildbreiten/-höhen (-1 bis 1). me/ball: [links, rechts, unten, oben], y: Wunschhöhe der eigenen Figur,
 // near/far: Abstand zur Figur in Metern, pitch: Neigung nah und weit. Bei "land" und "tall" bleiben Stick und Knöpfe frei.
 export const VIEWS = {
-  desk: { fov: 46, near: 10, far: 19, pitch: [0.262, 0.42], y: -0.33, me: [-0.72, 0.72, -0.56, 0.56], ball: [-0.9, 0.9, -0.74, 0.74] },
-  land: { fov: 45, near: 8.8, far: 17, pitch: [0.262, 0.42], y: -0.3, me: [-0.46, 0.40, -0.45, 0.5], ball: [-0.88, 0.88, -0.72, 0.66] },
-  tall: { fov: 60, near: 9.4, far: 15, pitch: [0.36, 0.52], y: -0.06, me: [-0.62, 0.62, -0.2, 0.46], ball: [-0.86, 0.86, -0.3, 0.68] },
+  desk: { fov: 46, near: 10, far: 25, pitch: [0.262, 0.44], y: -0.33, me: [-0.72, 0.72, -0.56, 0.56], ball: [-0.9, 0.9, -0.74, 0.74] },
+  land: { fov: 45, near: 8.8, far: 22, pitch: [0.262, 0.44], y: -0.3, me: [-0.46, 0.40, -0.45, 0.5], ball: [-0.88, 0.88, -0.72, 0.66] },
+  tall: { fov: 60, near: 9.4, far: 20, pitch: [0.36, 0.56], y: -0.06, me: [-0.62, 0.62, -0.2, 0.46], ball: [-0.86, 0.86, -0.3, 0.68] },
 };
 export const viewFor = (aspect, touch) => (aspect < 0.8 ? 'tall' : touch ? 'land' : 'desk');
 

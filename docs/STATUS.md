@@ -1,6 +1,6 @@
 # Projektstand (26.12.2026, Version 3.0.0)
 
-Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 81 %** (Schätzung, kein Messwert).
+Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 83 %** (Schätzung, kein Messwert).
 
 ## Fertig und getestet
 - Gemeinsame Spiellogik für Server und Browser, reproduzierbar über Startwert
@@ -22,7 +22,7 @@ Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 81 %** (Schätz
 - Gemessen (`npm run physics`, `npm run balance`): Torquote der Bots 36 bis 38 % (vorher 53 bis 60 %), Tore je Match 6,5 (1 gegen 1) und 8,1 (2 gegen 2)
 - Farbvorteil im 2 gegen 2 behoben (Dribbelwahl hing von der Prüfreihenfolge ab, Effet roter Bots war nicht gespiegelt). Spiegelprobe in `test/physics.test.js` sichert das ab
 - Freistoß, Elfmeter, Golden Goal, Ausdauer, drei Bot-Stufen
-- Grafik 1.0: Stil „TV-Abendspiel“, halbrealistisch mit eigener Marke (Nachtblau, Weiß, Limette). Rasen aus gezeichneten Halmen mit Mähstreifen, Ball aus 12 Fünf- und 20 Sechsecken, Sechsecknetz, LED-Banden, geschlossenes Dach mit Fachwerk und Strahlern, Logen, Videowände mit Spielstand, Eckfahnen
+- Grafik 1.0: Stil „TV-Abendspiel“, halbrealistisch mit eigener Marke (Nachtblau, Weiß, Limette). Rasen aus gezeichneten Halmen mit Mähstreifen, Ball aus 12 Fünf- und 20 Sechsecken, Sechsecknetz, LED-Banden, geschlossenes Dach mit Fachwerk und Strahlern, Logen, Videowände (Logo, bei Toren „TOR!“), Eckfahnen
 - Licht: Umgebungslicht wird je Stadion aus dem Stadion selbst aufgenommen (`reflect()`), eigene Farbkurve, bis zu vier Schatten je Spieler auf „Hoch“, Kontaktschatten unter Füßen und Ball auf allen Stufen, vorberechnete Körperschatten (`tools/bake_ao.py`)
 - Laufen und Gehen nach Gelenkwinkeln der Ganganalyse, Schrittfrequenz folgt dem Tempo (`gait()`/`cadence()`, Standfuß rutscht höchstens 8 cm, `test/graphics.test.js`). Trikotstoff mit Falten, Gewebe und bewegtem Saum
 - Leistung (RTX 2060, 1600×900, Hoch): 5 bis 7 statt 4,9 ms je Bild. Handy-Nachbildung: Flächenlast wie vorher. Zusätzliche Ladegröße knapp 1 MB
@@ -34,7 +34,7 @@ Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 81 %** (Schätz
 - Klang: aufgenommenes Publikum mit Sprechchören und Klatschen, Trillerpfeife, Stadionhall, Richtung und Entfernung, getrennte Regler. Pegel gemessen, aber noch nicht von Menschen angehört
 - Vier Stadien (Flutlicht-Arena, Abendrot, Stadtpark, Regennacht) mit eigenem Licht, Himmel und Klang; in der privaten Lobby wählt der Host, in der Schnellsuche der Zufall
 - Touch-Steuerung: Stick links (weit ziehen = Sprint), Knöpfe rechts passend zum Modus, im Duell sichtbarer Zielpunkt; quer und hochkant
-- Handy-Fassung (nach Test auf echtem Smartphone): Grafikstufe „Automatisch“ mit vier Stufen nach Bildrate, 0,65 statt 2,9 Mio. Dreiecke pro Bild, GPU-Zeit im Labor 1,55 statt 3,8 ms. Ausdauer unter dem Spielstand, Anzeigen in zehn Bildschirmgrößen auf Überlagerung geprüft
+- Handy-Fassung (nach Test auf echtem Smartphone): Grafikstufe „Automatisch“ mit vier Stufen nach Bildrate, 0,65 statt 2,9 Mio. Dreiecke pro Bild, GPU-Zeit im Labor 1,55 statt 3,8 ms. Ausdauer im Ring unter der eigenen Figur, Anzeigen in zehn Bildschirmgrößen auf Überlagerung geprüft
 - Ton auf dem Handy: Freigabe bei jeder Berührung, iPhone-Stummschalter berücksichtigt, lautere Mischung für kleine Lautsprecher, „Ton testen“ und „Messwerte anzeigen“ in den Einstellungen
 - Bedienung am Handy weicht bei Tor, Foul, Abpfiff, eigenem Platzverweis und Duell-Ergebnis aus dem Bild (`staged()` in `client/touch.js`, nur nach Spielzustand, `test/stage.test.js`). Pause und Spielstand bleiben, kurzes Tippen überspringt die Wiederholung
 - Umkleide am Handy mit eigener Anordnung: Figur füllt die freie Fläche, lässt sich mit dem Finger drehen und zeigt beim Ändern der Nummer den Rücken. Hauptmenü und Einstellungen am Handy verdichtet, Tastaturbelegung nur bei verbundenem Controller
@@ -42,6 +42,10 @@ Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 81 %** (Schätz
 - Publikum ist eine echte Stadionaufnahme (CC BY 4.0, `client/assets/crowd/LIZENZEN.md`), geschnitten mit `tools/build_crowd.py`: zwei Dauerschleifen (33 und 21 s) und acht Reaktionen, 1,6 MB. Das frühere berechnete Publikum war Ursache des Rauschens am Handy und ist entfernt
 - Testansicht `/audiotest`: Publikum einzeln auf drei Wegen (A Datei direkt, B Browser-Audio, C Spielkette), D nachgespieltes Match ohne 3D-Grafik, Schleifenübergang, Reaktionen, technische Angaben. Erreichbar über die Einstellungen
 - Handy ohne Live-Hall: Der Hall der Spielgeräusche wird beim Laden vorberechnet (`echo()`, 16 MB Speicher). Live kostete er rund neunmal so viel Rechenzeit wie das Publikum allein. Tonvorrat 40 ms, Lautstärkebefehle höchstens zweimal pro Sekunde. „Messwerte anzeigen“ nennt Aussetzer, Verzögerung und Zahl der Schleifen
+- Visual Polish 1.1, Kamera (`client/camera.js`): Abstand wird gelöst statt fest eingestellt, mit eigenen Ausschnitten für PC, quer und hochkant. Rechnung über 900 Lagen je Richtung, Ball bis 15 m entfernt: eigene Figur immer im Bild (vorher hochkant 64 %), mittlere Höhe 19,6 % des Bildes am PC und 22,2 % quer (vorher 11,5 %), hochkant 10,4 % (vorher 11,5 %). Ball im Bild PC und quer 99 %, hochkant 72 % (vorher 53 %); sonst zeigt ein Pfeil am Rand zum Ball
+- Visual Polish 1.1, Anzeigen: Spielstand nur noch einmal (nicht mehr auf der Videowand), Ausdauer als Ring unter der eigenen Figur, Schusskraft an der Figur, Namensschilder in fester Größe, Touch-Knöpfe kleiner mit Symbolen im Bogen um „Schuss“, Tastaturhinweise auf Touch-Geräten immer aus (`isPhone()`)
+- Visual Polish 1.1, Figuren: Durchschwung und Ausklang bei Schuss und Pass, Ausholen beim Laden, tiefer Schwerpunkt beim Bremsen und Wenden, lockere Hände, Haare mit Strähnen, bessere Abhebung vom Rasen aus der Ferne. Schütze im Duell steht schräg neben dem Ball (nur Darstellung, `runUp()`)
+- Leistung nach 1.1 unverändert: PC 1920×1080 „Hoch“ 5,6 ms (vorher 5,6), Handy-Nachbildung quer 2,8 (2,8), hochkant 2,8 ms (2,7). Keine neuen Modelldateien
 
 ## Nicht am echten Gerät bzw. im echten Einsatz geprüft
 - Controller, Klang, Spielgefühl durch Menschen, Partien zwischen echten Menschen über das Internet (nur mit simulierten Spielern geprüft), schwächere PCs
@@ -55,10 +59,12 @@ Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 81 %** (Schätz
 - Rauschen im Match am Handy: Der Besitzer hört die Testansicht sauber, das Match nicht. Wahrscheinliche Ursache (Überlastung der Tonausgabe) ist behoben, am PC aber nicht nachstellbar. Bestätigung auf dem echten Handy steht aus, Safari/iPhone ungetestet
 - 1 gegen 1: Nach einem Platzverweis steht nur noch der Torwart da; wer führt, könnte bis zum Abpfiff auf Zeit spielen, statt das Tor zu schießen, das die Sperre beendet
 - Handy: Öffnen und Spielen auf einem echten Gerät bestätigt. Ton, neue Anordnung und Bildrate nach der Überarbeitung nur in der Nachbildung am PC geprüft, Safari/iPhone gar nicht
-- Hochkant ist der Bildausschnitt schmal, im Match können Knöpfe die eigene Figur verdecken (im Duell durch eigene Kamera gelöst)
+- Hochkant ist der Bildausschnitt schmal: Liegt der Ball weit weg, ist er nur über den Pfeil am Rand zu finden. Auf sehr kleinen Handys (320 Punkte breit) berühren Knöpfe in etwa 6 % der Bilder die eigene Figur
+- Mitspieler, Gegner und Ball können weiterhin hinter Stick und Knöpfen liegen
+- Visual Polish 1.1 nur am PC und mit nachgestellten Berührungen geprüft, nicht auf einem echten Smartphone; Tablets gar nicht
 - Handy-Überarbeitung 2 noch nicht am echten Gerät geprüft. In der Nachbildung nachgeholt und in Ordnung: Ton im Match (48 kHz, Spitze 0,81, keine Aussetzer, jede Schleife einmal), Online-Tor mit ausweichender Bedienung, Desktop (Menü, Umkleide, 2 gegen 2, Tor, Duell), Figur in der Umkleide vollständig in sieben Größen
 - Laufen am Controller fest auf dem linken Stick
-- Bewegungen sind berechnet, keine Aufnahmen echter Spieler (Motion Capture); Gesichter sind starr, Frisuren wirken in Nahaufnahme wie ein Helm, Zuschauer sind einfache Figuren
+- Bewegungen sind berechnet, keine Aufnahmen echter Spieler (Motion Capture); Gesichter sind starr, Frisuren haben Strähnen, aber weiterhin eine geschlossene Form, Schuhe und Hosen sind einfach, Zuschauer sind einfache Figuren
 - Grafik 1.0 nur am PC und in der Handy-Nachbildung geprüft, nicht auf einem echten Smartphone oder schwächeren PC
 - Schüsse und Pässe werden online erst vom Server bestätigt, Verzögerungsausgleich gibt es nur bei Grätschen
 - Sehr schlechte Leitung (240 ms, 6 % Verlust): andere Figuren stehen in etwa 13 % der Bilder kurz still
@@ -67,11 +73,12 @@ Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 81 %** (Schätz
 
 ## Fahrplan
 1. ~~Fundament~~ 2. ~~Umbau in Module~~ 3. ~~Fairness, Torwart, Ball, Bots (erste Runde)~~ 5. ~~Freistoß-Duell~~
-4. Grafik: Grundlage steht. Halbrealistische Figuren, Torjubel und Zeitlupe fertig. Grafik 1.0 (Licht, Rasen, Stadion, Stoff, Gang) fertig. Offen: Frisuren, Mimik, Zuschauer, Schuss- und Torwartbewegungen
+4. Grafik: Grundlage steht. Halbrealistische Figuren, Torjubel und Zeitlupe fertig. Grafik 1.0 (Licht, Rasen, Stadion, Stoff, Gang) fertig. Visual Polish 1.1 (Kamera, Anzeigen, Schussbewegung) fertig. Offen: Frisuren, Mimik, Zuschauer, Torwartbewegungen
 6. Multiplayer: Paketverlust und Verzögerungsausgleich fertig. Offen: Partien mit echten Spielern über das Internet
 7. Ausbau: Tastenbelegung, Trikots, Klänge, Stadien und Touch fertig. Offen: Aussehen des Spielers wählbar
 
 ## Entscheidungen
+- 26.12.2026: Auch für Visual Polish 1.1 kein Blender: Was in Spielentfernung störte, waren Kameraabstand, Kontrast und Bewegungsablauf, nicht die Modelle. Nötig wird Blender für neue Frisuren, Schuhe und handgemachte Animationen (systemweite Installation, vorher fragen).
 - 26.12.2026: Kein Blender: Figuren und Texturen entstehen reproduzierbar mit eigenen Python-Werkzeugen, ein zusätzlicher Export brächte derzeit keinen Vorteil. Sinnvoll wird Blender für Frisuren und handgemachte Animationen.
 - 26.12.2026: „Eine Runde“ Platzverweis bleibt wie in der ersten Fassung: bis zum nächsten Tor. Der Schutz des letzten Feldspielers ist entfallen, weil er Rot im 1 gegen 1 immer in Gelb verwandelte.
 - 26.12.2026: Hosting bei Railway (keine Karte nötig, WebSockets ohne Zeitlimit). Vergleich in `docs/DEPLOYMENT.md`.

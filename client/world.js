@@ -209,7 +209,7 @@ export class World {
 
   pose(dt, v) {
     const b = v.b;
-    v.p.forEach((p, j) => { const f = this.players[j]; f.root.visible = p.off !== 2; if (f.root.visible) f.update({ ...p, y: 0, alert: v.duel ? 0 : clamp(1.3 - Math.hypot(p.x - b.x, p.z - b.z) / 22, 0, 1), wind: j === this.me ? this.wind : 0 }, dt, b); f.tag.visible = !this.closeup && this.me >= 0 && !(v.duel && j === this.me); });
+    v.p.forEach((p, j) => { const f = this.players[j]; f.root.visible = p.off !== 2; if (f.root.visible) f.update({ ...p, y: 0, ...(v.duel && j === v.duel.sh ? this.runUp(v.duel, p, dt) : null), alert: v.duel ? 0 : clamp(1.3 - Math.hypot(p.x - b.x, p.z - b.z) / 22, 0, 1), wind: j === this.me ? this.wind : 0 }, dt, b); f.tag.visible = !this.closeup && this.me >= 0 && !(v.duel && j === this.me); });
     v.g.forEach((g, j) => { const f = this.keepers[j]; f.root.visible = !g.off; if (!g.off) f.update({ x: g.x, y: g.y, z: g.z, ry: g.x > 0 ? -Math.PI / 2 : Math.PI / 2, vx: 0, vz: 0, act: g.act, dz: g.dz, goalie: 1 }, dt, b); });
     if (v.r) { this.ref.root.visible = !v.duel; this.ref.update({ ...v.r, y: 0 }, dt, b); this.card.visible = v.r.act === ACT.REF_CARD || v.r.act === ACT.REF_POCKET; this.card.material.color.set(v.fc === 2 ? 0xe11d2e : 0xffd400); this.card.scale.setScalar(this.card.scale.x + ((v.r.act === ACT.REF_CARD ? 2.6 : 1) - this.card.scale.x) * Math.min(1, dt * 9)); }
     this.cards(v); const by = v.ph === 'foul' && v.fc ? v.p[v.s?.fw] : null, g = this.guilty; g.visible = !!by; if (by) { g.position.x = by.x; g.position.z = by.z; g.scale.setScalar(1 + Math.sin(this.time * 7) * 0.08); if (v.r.act === ACT.REF_CARD || v.r.act === ACT.REF_WARN || by.off) g.material.color.set(['', '#ffd400', '#e11d2e', '#ff9f43'][v.fc]); else g.material.color.set(0xffffff); }
@@ -289,6 +289,12 @@ export class World {
     } else if (fps > 57 && ++m.good >= 10 && this.tier && m.up < 2) { m.up = 1; this.setTier(this.tier - 1); }
   }
 
+  /** Freistoß, nur fürs Auge: Der Schütze wartet schräg neben dem Ball, statt ihn zu verdecken, und tritt beim Schuss heran. Die Spiellogik bleibt unberührt. */
+  runUp(d, p, dt) {
+    const go = d.st === 'flight' || d.st === 'result', r = this.step = go ? Math.min(1, (this.step ?? 0) + dt * 9) : 0, a = Math.atan2(L - d.bx, -d.bz), side = 0.62 * (1 - r * 0.72), on = 0.85 * r;
+    const x = p.x + Math.sin(a) * on + Math.cos(a) * side, z = p.z + Math.cos(a) * on - Math.sin(a) * side; return { x, z, ry: Math.atan2(d.bx - x, d.bz - z) * (1 - r) + a * r };
+  }
+
   /** cam: { mode: 'chase'|'tv'|'shooter'|'keeper'|'menu', dir, panX, panY } */
   moveCamera(dt, v, cam) {
     const w = this.want, l = this.tmp; let fov = 50, ease = 4.5;
@@ -300,8 +306,8 @@ export class World {
     else if (!v || cam.mode === 'menu') { const a = this.time * 0.05; w.set(Math.cos(a) * 25, 7.5 + Math.sin(this.time * 0.11) * 2.5, Math.sin(a) * 15.5); l.set(v ? v.b.x * 0.35 : 0, 1, v ? v.b.z * 0.35 : 0); ease = 1.5; fov = 46; }
     else if (cam.mode === 'cheer') { const f = this.players[cam.who], p = f.root.position, a = f.root.rotation.y + 0.55 + cam.t * 0.16; w.set(clamp(p.x + Math.sin(a) * 4.3, -L + 0.6, L - 0.6), 1.55 + cam.t * 0.12, clamp(p.z + Math.cos(a) * 4.3, -W + 0.6, W - 0.6)); l.set(p.x, 1.22, p.z); fov = this.camera.aspect < 0.8 ? 52 : 36; ease = 9; }
     else if (cam.mode === 'replay') { const s = cam.side; if (cam.angle) { w.set(s * (L + GD + 1.7), 2.3, 3.2); fov = 48; } else { w.set(s * (L - 7), 2.1, W - 1.2); fov = 34; } l.set(v.b.x, Math.max(0.7, v.b.y * 0.8), v.b.z); ease = 7; }
-    else if (cam.mode === 'shooter') { const d = v.duel, a = Math.atan2(L - d.bx, -d.bz), fly = d.st === 'flight' || d.st === 'result' ? 1 : 0; const o = 1.25 * (d.w[1][1] > d.bz * 0.6 ? 1 : -1), back = 5.4 - fly * 1.6; w.set(d.bx - Math.sin(a) * back - Math.cos(a) * o, 2.7, d.bz - Math.cos(a) * back + Math.sin(a) * o); l.set(L, 1.1, 0); fov = 44 - fly * 6; ease = 3;
-      if (this.camera.aspect < 0.8) { const q = o * 0.3, far = back + 2.6; w.set(d.bx - Math.sin(a) * far - Math.cos(a) * q, 3.8, d.bz - Math.cos(a) * far + Math.sin(a) * q); l.set(L, -2.4 + fly * 1.6, 0); } }      // hochkant: Ball und Schütze stehen über den Knöpfen
+    else if (cam.mode === 'shooter') { const d = v.duel, a = Math.atan2(L - d.bx, -d.bz), fly = d.st === 'flight' || d.st === 'result' ? 1 : 0; const o = 1.25 * (d.w[1][1] > d.bz * 0.6 ? 1 : -1), back = 6.3 - fly * 1.2; w.set(d.bx - Math.sin(a) * back - Math.cos(a) * o, 2.7, d.bz - Math.cos(a) * back + Math.sin(a) * o); l.set(L, -0.9 + fly * 1.3, 0); fov = 44 - fly * 6; ease = 3;
+      if (this.camera.aspect < 0.8) { const q = -0.2, far = back + 1.7; w.set(d.bx - Math.sin(a) * far - Math.cos(a) * q, 3.8, d.bz - Math.cos(a) * far + Math.sin(a) * q); l.set(L, -2.4 + fly * 1.6, 0); } }      // hochkant: Ball und Schütze stehen über den Knöpfen
     else if (cam.mode === 'keeper') { w.set(L + GD + 1.9, 3.8, v.g[1].z * 0.35); l.set(v.duel.bx, 0.6, v.duel.bz * 0.6); fov = 52; }
     else {
       const by = v.ph === 'foul' && v.fc && v.r ? v.p[v.s?.fw] : null, me = v.p[this.me], b = by ? v.r : v.b, p = by || (me && !me.off ? me : b), gap = Math.hypot(p.x - b.x, p.z - b.z), cx = p.x * 0.58 + b.x * 0.42, cz = p.z * 0.58 + b.z * 0.42, zoom = clamp(gap / 16, 0, 1);
