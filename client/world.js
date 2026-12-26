@@ -4,8 +4,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { buildStadium } from './stadium.js';
+import { buildStadium, tex } from './stadium.js';
 import { LOOKS } from './venues.js';
 import { Figure, DUMMY, WALL } from './figure.js';
 import { getKit, pickOthers } from '../shared/kits.js';
@@ -13,20 +12,11 @@ import { L, W, GD, BR, ACT, clamp } from '../shared/core.js';
 
 export const css = h => '#' + h.toString(16).padStart(6, '0');
 
-function ballTexture() {
-  const c = document.createElement('canvas'); c.width = 1024; c.height = 512;
-  const g = c.getContext('2d'), img = g.createImageData(1024, 512), f = (1 + Math.sqrt(5)) / 2, pts = [];
-  for (const a of [-1, 1]) for (const b of [-f, f]) pts.push([0, a, b], [a, b, 0], [b, 0, a]);
-  const n = Math.hypot(1, f); pts.forEach(p => p.forEach((v, i) => { p[i] = v / n; }));
-  for (let y = 0; y < 512; y++) for (let x = 0; x < 1024; x++) {            // echtes Muster aus 12 Fünfecken
-    const th = y / 512 * Math.PI, ph = x / 1024 * 2 * Math.PI, v = [-Math.cos(ph) * Math.sin(th), Math.cos(th), Math.sin(ph) * Math.sin(th)];
-    let a = -1, b = -1; for (const p of pts) { const d = p[0] * v[0] + p[1] * v[1] + p[2] * v[2]; if (d > a) { b = a; a = d; } else if (d > b) b = d; }
-    const pent = a > 0.937, seam = Math.abs(a - 0.937) < 0.004 || (a < 0.937 && a - b < 0.008), i = (y * 1024 + x) * 4, k = pent ? [22, 26, 40] : seam ? [150, 156, 170] : [246, 247, 250];
-    img.data.set([...k, 255], i);
-  }
-  g.putImageData(img, 0, 0);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
-}
+// Eigene Farbabstimmung statt der Standardkurve: satte Mitten, tiefe Schatten mit etwas Nachtblau, weich auslaufende Lichter.
+THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace('vec3 CustomToneMapping( vec3 color ) { return color; }', `vec3 CustomToneMapping( vec3 color ) {
+  color = max( color * toneMappingExposure, 0.0 ); float l = dot( color, vec3( 0.2126, 0.7152, 0.0722 ) ); color = max( mix( vec3( l ), color, 1.06 ), 0.0 );
+  vec3 c = pow( color, vec3( 1.16 ) ); c = c * 1.32 / ( pow( color, vec3( 1.16 * 0.98 ) ) * 1.06 + 0.62 ); float top = max( c.r, max( c.g, c.b ) );
+  c = mix( c, vec3( top ), smoothstep( 0.92, 1.9, top ) * 0.7 ); c += vec3( 0.0, 0.0012, 0.0045 ) * ( 1.0 - smoothstep( 0.0, 0.22, l ) ); return clamp( c, 0.0, 1.0 ); }`);
 
 function nameTag(text, color) {
   const c = document.createElement('canvas'); c.width = 384; c.height = 80;
@@ -47,23 +37,28 @@ export const TIERS = [{ pr: 1.75, near: 1, crowd: 1, shadow: 2048 }, { pr: 1.5, 
 
 export class World {
   constructor(canvas, quality = 'high', tier = 1) {
-    this.quality = quality; this.auto = quality === 'auto'; this.tier = clamp(Math.round(tier) || 0, 0, 3); this.meas = { t: -1.5, n: 0, good: 0, up: 0, stop: 0 };
+    const world = this; this.quality = quality; this.auto = quality === 'auto'; this.tier = clamp(Math.round(tier) || 0, 0, 3); this.meas = { t: -1.5, n: 0, good: 0, up: 0, stop: 0 };
     const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: quality === 'low' || this.auto, powerPreference: 'high-performance' });
-    r.toneMapping = THREE.NeutralToneMapping; r.toneMappingExposure = 1.04; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap;
+    r.toneMapping = THREE.CustomToneMapping; r.toneMappingExposure = 1.04; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap;
     this.scene = new THREE.Scene(); this.scene.fog = new THREE.Fog(0x0a1020, 75, 190);
     this.camera = new THREE.PerspectiveCamera(50, 1, 0.1, 400); this.camera.position.set(-30, 14, 0);
-    const env = new THREE.PMREMGenerator(r); this.scene.environment = env.fromScene(new RoomEnvironment(), 0.04).texture; this.scene.environmentIntensity = 0.28; env.dispose();
     this.scene.add(this.hemi = new THREE.HemisphereLight(0xc4d2ee, 0x2c3d24, 0.55)); this.fills = [];
     const key = new THREE.DirectionalLight(0xfff6ea, 2.5); key.position.set(-24, 42, 26); key.castShadow = true; key.shadow.mapSize.setScalar(quality === 'high' ? 4096 : this.auto ? TIERS[this.tier].shadow : 2048);
     Object.assign(key.shadow.camera, { left: -38, right: 38, top: 28, bottom: -28, near: 5, far: 110 }); key.shadow.bias = -0.0004; key.shadow.normalBias = 0.03; this.scene.add(key); this.key = key;
-    for (const [x, z, i] of [[34, -26, 1.7], [30, 28, 0.7]]) {      // Flutlicht aus mehreren Ecken; auf "Hoch" wirft auch das zweite Schatten
-      const l = new THREE.DirectionalLight(0xe6eeff, i); l.position.set(x, 36, z); this.scene.add(l); this.fills.push(l);
-      if (quality === 'high' && i > 1) { l.castShadow = true; l.shadow.mapSize.setScalar(2048); Object.assign(l.shadow.camera, { left: -38, right: 38, top: 28, bottom: -28, near: 5, far: 110 }); l.shadow.bias = -0.0005; l.shadow.normalBias = 0.035; }
+    for (const [x, z] of [[34, -26], [30, 28], [-32, -27]]) {      // Flutlicht aus allen Ecken; auf "Hoch" wirft jedes davon Schatten (der typische Schattenstern)
+      const l = new THREE.DirectionalLight(0xe6eeff, 1); l.position.set(x, 36, z); this.scene.add(l); this.fills.push(l);
+      if (quality === 'high') { l.shadow.mapSize.setScalar(2048); Object.assign(l.shadow.camera, { left: -38, right: 38, top: 28, bottom: -28, near: 5, far: 110 }); l.shadow.bias = -0.0005; l.shadow.normalBias = 0.035; }
     }
-    this.stadium = buildStadium(this.scene, quality); this.setVenue(0);
+    // Schatten rechnen immer mit der leichten Figur: gleiche Silhouette, ein Fünftel der Dreiecke
+    for (const l of [key, ...this.fills]) if (l.shadow) { const up = l.shadow.updateMatrices; l.shadow.updateMatrices = function (...a) { for (const f of world.bodies()) f.detail(false); return up.apply(this, a); }; }
+    this.stadium = buildStadium(this.scene, quality);
 
-    this.ball = new THREE.Mesh(new THREE.SphereGeometry(BR, 40, 28), new THREE.MeshStandardMaterial({ map: ballTexture(), roughness: 0.38 })); this.ball.castShadow = true; this.scene.add(this.ball);
-    this.shade = new THREE.Mesh(new THREE.CircleGeometry(BR * 1.25, 24), new THREE.MeshBasicMaterial({ color: 0, transparent: true, opacity: 0.35, depthWrite: false })); this.shade.rotation.x = -Math.PI / 2; this.scene.add(this.shade);
+    this.ball = new THREE.Mesh(new THREE.SphereGeometry(BR, 48, 32), new THREE.MeshPhysicalMaterial({ map: tex.ball_c, normalMap: tex.ball_n, normalScale: new THREE.Vector2(1.1, 1.1), roughness: 0.42, clearcoat: this.auto || quality === 'low' ? 0 : 0.35, clearcoatRoughness: 0.35 })); this.ball.castShadow = this.ball.receiveShadow = true; this.scene.add(this.ball);
+    // Kontaktschatten unter Füßen, Körpern und Ball: verankert alles auf dem Rasen, ein einziger Zeichenaufruf
+    this.shade = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3,
+      vertexShader: 'varying vec2 vP; varying float vA; void main(){ vP = uv * 2.0 - 1.0; vA = instanceColor.r; gl_Position = projectionMatrix * viewMatrix * instanceMatrix * vec4(position, 1.0); }',
+      fragmentShader: 'varying vec2 vP; varying float vA; void main(){ float d = dot(vP, vP); if (d > 1.0) discard; float k = 1.0 - d; gl_FragColor = vec4(0.004, 0.012, 0.004, k * k * vA); }' }), 48);
+    this.shade.setColorAt(0, new THREE.Color()); this.shade.frustumCulled = false; this.shade.renderOrder = 1; this.scene.add(this.shade); this.spotM = new THREE.Matrix4();
     this.buildTrail(); this.buildConfetti();
     this.aim = new THREE.Group(); const am = new THREE.MeshBasicMaterial({ color: 0xffd23e, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthTest: false, toneMapped: false });
     this.aim.add(new THREE.Mesh(new THREE.RingGeometry(0.3, 0.37, 40), am), new THREE.Mesh(new THREE.CircleGeometry(0.06, 16), am)); this.aim.children.forEach(m => { m.renderOrder = 4; }); this.scene.add(this.aim);
@@ -78,7 +73,7 @@ export class World {
       this.composer = new EffectComposer(r, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
       this.composer.addPass(new RenderPass(this.scene, this.camera)); this.composer.addPass(new UnrealBloomPass(new THREE.Vector2(256, 256), 0.16, 0.55, 1.6)); this.composer.addPass(new OutputPass());
     }
-    this.resize(); addEventListener('resize', () => this.resize());
+    this.setVenue(0); this.resize(); addEventListener('resize', () => this.resize());
   }
 
   resize() {
@@ -115,10 +110,30 @@ export class World {
   setVenue(i) {
     if (i === this.venue) return; this.venue = i;
     const v = LOOKS[i], k = this.key; this.stadium.change(v); if (this.auto) { this.stadium.thin(TIERS[this.tier].crowd); this.meas.t = -1.5; this.meas.n = 0; }
-    k.color.set(v.key[0]); k.intensity = v.key[1]; k.position.set(...v.key[2]); this.fills.forEach((l, j) => { l.color.set(v.fill[0]); l.intensity = v.fill[j + 1]; l.castShadow = !j && this.quality === 'high' && v.fill[1] > 1; });
+    k.color.set(v.key[0]); k.intensity = v.key[1]; k.position.set(...v.key[2]); this.fills.forEach((l, j) => { l.color.set(v.fill[0]); l.intensity = v.fill[j + 1]; l.castShadow = this.quality === 'high' && v.fill[j + 1] > 0.8; });
     this.hemi.color.set(v.hemi[0]); this.hemi.groundColor.set(v.hemi[1]); this.hemi.intensity = v.hemi[2];
     this.scene.fog.color.set(v.fog[0]); this.scene.fog.near = v.fog[1]; this.scene.fog.far = v.fog[2]; this.scene.environmentIntensity = v.env; this.renderer.toneMappingExposure = v.exposure;
-    if (this.kits) this.stadium.fans(...this.kits);
+    if (this.kits) this.stadium.fans(...this.kits); this.reflect();
+  }
+
+  /** Umgebungslicht und Spiegelungen kommen aus dem Stadion selbst (Flutlicht, Himmel, Rasen, Ränge), einmal je Stadion aufgenommen. */
+  reflect() {
+    const s = this.scene, keep = [...this.bodies().map(f => f.root), this.ball, this.shade, this.marker, this.aim, this.way, this.guilty, this.trail, this.confMesh], was = keep.map(o => o.visible), old = this.envMap, i = s.environmentIntensity, gen = new THREE.PMREMGenerator(this.renderer);
+    keep.forEach(o => { o.visible = false; }); s.environment = null; this.envMap = gen.fromScene(s, 0, 0.5, 400, { position: new THREE.Vector3(0, 2.2, 0) }); s.environment = this.envMap.texture; s.environmentIntensity = i; keep.forEach((o, j) => { o.visible = was[j]; }); gen.dispose(); old?.dispose();
+  }
+
+  bodies() { return [...this.players, ...this.keepers, ...this.wall, this.ref, this.model].filter(Boolean); }
+
+  /** Dunkle Flecken am Boden: d = Länge, w = Breite, a = Stärke. */
+  spot(x, z, w, d, ry, a) { if (this.spots > 47 || a <= 0.01) return; const m = this.spotM.makeRotationY(ry); m.scale(this.tmp.set(w * 2, 1, d * 2)); m.setPosition(x, 0.011, z); this.shade.setMatrixAt(this.spots, m); this.shade.instanceColor.setX(this.spots++, a); }
+  ground_() {
+    this.spots = 0; const p = new THREE.Vector3();
+    for (const f of this.bodies()) if (f.root.visible) {
+      f.b.hips.getWorldPosition(p); this.spot(p.x, p.z, 0.85, 0.85, 0, 0.62 * clamp(1.75 - p.y, 0, 1));
+      for (const k of ['footL', 'footR']) { f.b[k].getWorldPosition(p); const a = f.root.rotation.y; this.spot(p.x + Math.sin(a) * 0.06, p.z + Math.cos(a) * 0.06, 0.2, 0.33, a, 0.92 * clamp(1.25 - (p.y - 0.07) * 4.5, 0, 1)); }
+    }
+    if (this.ball.visible) { const b = this.ball.position, h = Math.max(0, b.y - BR), r = BR * (1.75 + h * 0.3); this.spot(b.x, b.z, r, r, 0, 0.95 * clamp(1 - h / 3.4, 0.16, 1)); }
+    this.shade.count = this.spots; this.shade.instanceMatrix.needsUpdate = this.shade.instanceColor.needsUpdate = true;
   }
 
   /** kits: Trikotnummern beider Teams aus shared/kits.js */
@@ -139,7 +154,7 @@ export class World {
   /** Umkleide: eine einzelne Figur im gewählten Trikot. kit = null beendet die Ansicht. */
   showcase(kit, number, look = 0) {
     if (this.model) { this.retire(this.model); this.model = null; } else if (kit !== null) this.snapCam = true;
-    const on = kit !== null; for (const o of [this.ball, this.shade]) o.visible = !on;
+    const on = kit !== null; this.ball.visible = !on;
     if (!on) { this.snapCam = true; return; }
     for (const f of [...this.players, ...this.keepers, ...this.wall, this.ref]) if (f) f.root.visible = false;
     this.marker.visible = this.guilty.visible = this.way.visible = false; this.model = new Figure(getKit(kit), String(number), look); this.model.full = null; this.scene.add(this.model.root);
@@ -171,9 +186,10 @@ export class World {
     this.stadium.near.visible = cam.mode !== 'tv';
     if (cam.mode !== this.mode) { if (this.closeup || this.mode === 'replay' || this.mode === 'cheer') { this.snapCam = true; this.trailPts.length = 0; } this.mode = cam.mode; }
     this.time += dt; this.pace(real ?? dt);
-    if (this.model) { this.model.update({ x: 0, y: 0, z: 0, ry: cam.stage ? (this.held ? this.turn : this.turn += dt * 0.45) : this.time * 0.7, vx: 0, vz: 0, act: 0 }, dt, null); this.model.detail(this.quality !== 'low'); }
+    if (this.model) { this.model.update({ x: 0, y: 0, z: 0, ry: cam.stage ? (this.held ? this.turn : this.turn += dt * 0.45) : this.time * 0.7, vx: 0, vz: 0, act: 0 }, dt, null); }
     else if (v) this.pose(dt, v);
-    this.moveCamera(dt, v, cam); this.effects(dt, v); this.stadium.update(dt);
+    this.moveCamera(dt, v, cam); this.effects(dt, v); this.stadium.update(dt); this.ground_();
+    for (const f of this.bodies()) f.detail(f.full ?? this.quality !== 'low');
     if (this.composer) this.composer.render(dt); else this.renderer.render(this.scene, this.camera);
     this.sweep();
     if (!this.warm) { this.warm = true; this.confMesh.visible = this.conf.t > 0; }      // Konfetti einmal unsichtbar klein mitzeichnen, damit beim ersten Tor kein Shader mehr übersetzt werden muss
@@ -188,7 +204,7 @@ export class World {
     if (v.duel) this.wall.forEach((f, i) => { const w = v.duel.w[i]; f.update({ x: w[0], z: w[1], y: 0, ry: Math.atan2(v.duel.bx - w[0], v.duel.bz - w[1]), vx: 0, vz: 0, act: WALL }, dt, b); });
     const prev = this.ball.position, dx = b.x - prev.x, dz = b.z - prev.z, d = Math.hypot(dx, dz);
     if (d > 0.0005 && d < 3) { this.tmp.set(dz / d, 0, -dx / d); this.ball.rotateOnWorldAxis(this.tmp, d / BR); }
-    this.ball.position.set(b.x, b.y, b.z); this.shade.position.set(b.x, 0.012, b.z); this.shade.material.opacity = 0.4 * clamp(1 - b.y / 4, 0.1, 1); this.shade.scale.setScalar(1 + b.y * 0.25);
+    this.ball.position.set(b.x, b.y, b.z); 
     const me = v.p[this.me]; this.marker.visible = !!me && !me.off && !v.duel && !this.closeup; if (me) { this.marker.position.x = me.x; this.marker.position.z = me.z; this.marker.rotation.y = me.ry; }
   }
 
@@ -218,7 +234,7 @@ export class World {
   /** Hoch: immer volle Figuren. Mittel: volle nur in der Nähe. Niedrig: immer die leichte Fassung. */
   levels() {
     for (const f of [...this.players, ...this.keepers, ...this.wall, this.ref]) if (f) {
-      const near = this.quality === 'high' || ((this.quality === 'mid' || (this.auto && TIERS[this.tier].near)) && f.root.position.distanceTo(this.camera.position) < (f.full ? 9.5 : 8)); if (f.full !== near) { f.full = near; f.detail(near); }
+      const near = this.quality === 'high' || ((this.quality === 'mid' || (this.auto && TIERS[this.tier].near)) && f.root.position.distanceTo(this.camera.position) < (f.full ? 9.5 : 8)); f.full = near;
     }
   }
 
