@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Kick Arena</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚽</text></svg>">
+<link rel="stylesheet" href="/client/style.css">
+<script type="importmap">{ "imports": { "three": "/vendor/three/build/three.module.js", "three/addons/": "/vendor/three/addons/" } }</script>
+<script type="module" src="/client/main.js"></script>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="load"><div class="logo">KICK<b>ARENA</b></div><p id="loadText">Stadion wird aufgebaut …</p></div>
+
+<main id="main" class="screen">
+  <div class="logo">KICK<b>ARENA</b></div>
+  <label class="field">Spielername <input id="name" maxlength="12" autocomplete="off" placeholder="Dein Name"></label>
+  <section>
+    <h2>Online</h2>
+    <div class="cards"><button data-a="quick:1"><b>1 gegen 1</b><small>Gegner suchen</small></button><button data-a="quick:2"><b>2 gegen 2</b><small>Team suchen</small></button><button data-a="quick:duel"><b>Freistoß-Duell</b><small>5 Schüsse, dann Sudden Death</small></button></div>
+    <div class="row"><button data-a="create">Private Lobby</button><input id="code" maxlength="6" placeholder="CODE" autocomplete="off" aria-label="Lobby-Code"><button data-a="code">Beitreten</button></div>
+  </section>
+  <section>
+    <h2>Solo gegen Bots</h2>
+    <div class="cards"><button data-a="solo:1"><b>1 gegen 1</b></button><button data-a="solo:2"><b>2 gegen 2</b></button><button data-a="solo:duel"><b>Freistoß-Duell</b></button></div>
+    <div class="row seg" id="level"><button data-a="level:0">Leicht</button><button data-a="level:1">Normal</button><button data-a="level:2">Schwer</button></div>
+  </section>
+  <div class="row"><button data-a="options">Einstellungen</button><span id="net">Verbinde …</span></div>
+</main>
+
+<main id="lobby" class="screen">
+  <h1 id="lobbyTitle">Lobby</h1>
+  <p id="lobbyCode"></p>
+  <div id="teams"></div>
+  <div id="host"><div class="row seg" id="lobbyMode"><button data-a="mode:1">1 gegen 1</button><button data-a="mode:2">2 gegen 2</button><button data-a="mode:duel">Freistoß</button></div>
+  <label class="check"><input type="checkbox" id="bots"> Freie Plätze mit Bots füllen</label></div>
+  <p id="lobbyInfo"></p>
+  <div class="row"><button data-a="team" id="teamBtn">Team wechseln</button><button data-a="ready" id="readyBtn">Bereit</button><button data-a="start" id="startBtn" class="primary">Match starten</button></div>
+  <button data-a="menu" class="quiet">Verlassen</button>
+</main>
+
+<main id="options" class="screen">
+  <h1>Einstellungen</h1>
+  <label class="field">Lautstärke <input type="range" id="volume" min="0" max="1" step="0.05"></label>
+  <label class="field">Grafik <select id="quality"><option value="low">Niedrig</option><option value="mid">Mittel</option><option value="high">Hoch</option></select></label>
+  <label class="field">Kamera <select id="camera"><option value="chase">Hinter dem Spieler</option><option value="tv">Seitenlinie (TV)</option></select></label>
+  <h2>Steuerung</h2><dl id="help"></dl>
+  <button data-a="closeOptions" class="primary">Fertig</button>
+</main>
+
+<main id="result" class="screen">
+  <p id="resTeam"></p><h1 id="resTitle"></h1><div id="resScore"></div><table id="stats"></table>
+  <div class="row"><button data-a="again" class="primary">Noch einmal</button><button data-a="toLobby" id="toLobby">Zur Lobby</button><button data-a="menu">Hauptmenü</button></div>
+</main>
+
+<div id="hud">
+  <div id="score"><span class="t0" id="n0">BLAU</span><b id="s0">0</b><i id="clock">5:00</i><b id="s1">0</b><span class="t1" id="n1">ROT</span></div>
+  <div id="duel"></div><div id="role"></div>
+  <div id="big"></div><div id="banner"></div>
+  <div id="cardBox"><i></i><div><b></b><span></span></div></div>
+  <div id="bars"><div id="power"><i></i></div><div id="stamina"><i></i></div></div>
+  <div id="keys"></div><div id="ping"></div>
+</div>
+<div id="pause"><div class="panel"><h1>Pause</h1><p id="pauseText"></p><button data-a="resume" class="primary">Weiterspielen</button><button data-a="options">Einstellungen</button><button data-a="menu">Match verlassen</button></div></div>
+<div id="toast" role="status"></div>
+</body>
+</html>

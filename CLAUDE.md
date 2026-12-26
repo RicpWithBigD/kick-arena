@@ -1,0 +1,35 @@
+# Kick Arena
+
+3D-Fußballspiel im Browser: 1v1, 2v2, Freistoß-Duell, solo gegen Bots oder online. Three.js + Node.js, kein Build-Schritt.
+Aktueller Stand, offene Punkte und Fahrplan: `docs/STATUS.md` (nach jeder Phase aktualisieren).
+
+## Zusammenarbeit
+- Der Besitzer ist kein Programmierer: Deutsch, verständlich, Entscheidungen kurz begründen. Selbstständig arbeiten, nicht nach jedem Schritt fragen.
+- Nachfragen nur bei persönlicher Präferenz, systemweiten Eingriffen, Kosten oder nicht umkehrbaren externen Aktionen.
+- Nach jeder Phase Bericht: Was geändert, was funktioniert, welche Tests, was offen, Fortschritt in Prozent.
+- Qualität vor Tempo. Three.js bleibt; Engine-Wechsel nur mit nachgewiesenem Vorteil.
+
+## Git
+- Nur auf `develop` arbeiten. `main` nie verändern. Nichts ohne ausdrückliche Zustimmung hochladen (Push-Adresse ist absichtlich ungültig gesetzt).
+- Git ist nicht systemweit installiert: portable Version unter `.tools/git/cmd/git.exe` (nicht eingecheckt).
+- Autor ist die GitHub-noreply-Adresse, damit keine private Mail veröffentlicht wird.
+
+## Befehle
+- `npm install`, `npm start` (http://localhost:8080, Port über `PORT`), `npm test` (ca. 15 s)
+- `npm run balance -- 30`: misst Fairness, Tore, Pässe und Trefferquoten. Nach jeder Änderung an Physik, Bots oder Torwart ausführen.
+- `http://localhost:8080/?debug` stellt `window.KA` für Tests in der Konsole bereit.
+
+## Aufbau
+- `shared/`: Spiellogik, identisch auf Server, im Browser und in Tests. Kein DOM, kein Three.js, kein `Math.random` (nur `m.rng`).
+  - `match.js` Ablauf und Snapshots · `player.js` Bewegung · `kick.js` Schuss, Pass, Ballkontrolle, Tackling · `ball.js` Physik · `keeper.js` Torwart · `bot.js` KI · `referee.js` Fouls/Karten/Standards · `duel.js` Freistoß-Duell
+- `server/`: `app.js` HTTP/WebSocket/Takt · `rooms.js` Lobby, Matches, Wiedereinstieg · `static.js` Dateien (nur freigegebene Ordner)
+- `client/`: `main.js` Ablauf und Menüs · `game.js` Vorausberechnung und Glättung · `world.js` Renderer, Licht, Kamera · `stadium.js` · `figure.js` + `sdf.js` Spielermodell und Animation · `input.js` · `audio.js` · `net.js`
+
+## Regeln, die leicht kaputtgehen
+- `stepPlayer()` darf nur von Spieler und Eingabe abhängen, sonst weicht die Vorausberechnung im Browser vom Server ab (Test vorhanden).
+- Ergebnisse dürfen nie von der Reihenfolge der Spieler abhängen. Früher gewann das zuerst berechnete Team 78 von 80 Matches.
+- Aktionen (`sh`, `p`, `t`, `k`) sind hochzählende Zähler, keine An/Aus-Werte.
+- Im Duell schießen beide auf das rechte Tor: `attackDir(m, p)` statt Teamfarbe verwenden.
+- Netzwerkeingaben immer durch `cleanInput()` schicken.
+- Neue Ereignisse: `m.emit(...)` in `shared/`, Anzeige in `onEvent()` und Klang in `audio.js`.
+- Neue ausgelieferte Ordner in `server/static.js` freigeben.

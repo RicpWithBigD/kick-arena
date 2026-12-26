@@ -1,0 +1,72 @@
+// Laufendes Match im Browser: solo (lokale Simulation) oder online (Vorausberechnung + Glättung).
+import { createMatch, stepMatch, snapshot, setInput } from '../shared/match.js';
+import { createPlayer, stepPlayer, unpackSelf, emptyInput } from '../shared/player.js';
+import { TICK, lerp, wrap, clamp } from '../shared/core.js';
+
+const DELAY = 0.1;                                            // Online-Anzeige läuft 100 ms hinterher, um Schwankungen zu verstecken
+
+export class Game {
+  constructor({ roster, me, mode, solo, level = 1, time = 300, send }) {
+    Object.assign(this, { roster, me, mode, solo, send, buf: [], acc: 0, n: 0, out: [], pending: [], fired: -1, cur: null, dead: false, lastRx: performance.now() });
+    if (solo) { this.match = createMatch({ roster, mode, level, time }); this.receive(snapshot(this.match, true)); }
+    else if (me >= 0) { this.self = createPlayer(roster[me]); this.old = { x: 0, z: 0, ry: 0 }; this.err = { x: 0, z: 0 }; this.stick = 0; }
+  }
+
+  receive(s, me) {
+    const now = performance.now() / 1000; this.lastRx = performance.now();
+    if (this.buf.length && s.ts <= this.buf[this.buf.length - 1].ts) return;
+    this.buf.push(s); if (this.buf.length > 40) this.buf.shift();
+    if (this.solo) return;
+    const off = s.ts - now;                                   // kleinste Laufzeit bestimmt die Uhr, langsam nachgeführt
+    this.clock = this.clock === undefined || Math.abs(off - this.clock) > 1 ? off : Math.max(off, this.clock - 0.0004);
+    if (!me || !this.self) return;
+    const p = this.self, bx = p.x, bz = p.z;
+    unpackSelf(p, me); this.pending = this.pending.filter(i => i.n > p.ack);
+    this.phase = s.ph;
+    if (s.ph === 'play') for (const i of this.pending) stepPlayer(p, i, TICK, false);
+    const ex = bx + this.err.x - p.x, ez = bz + this.err.z - p.z;
+    if (Math.hypot(ex, ez) < 2.5) { this.err.x = ex; this.err.z = ez; } else { this.err.x = this.err.z = 0; }
+    this.old.x += p.x - bx; this.old.z += p.z - bz;
+  }
+
+  /** input(): aktuelle Eingabe. Liefert den Anzeigezustand. */
+  update(dt, input) {
+    this.acc = Math.min(this.acc + dt, 0.2);
+    while (this.acc >= TICK) {
+      this.acc -= TICK;
+      const i = { ...input() };
+      if (this.solo) { if (this.me >= 0) setInput(this.match, this.me, i); if (this.match.ph !== 'end') { stepMatch(this.match); this.receive(snapshot(this.match, true)); } continue; }
+      if (!this.self || this.dead) continue;
+      i.n = ++this.n; this.pending.push(i); if (this.pending.length > 90) this.pending.shift();
+      Object.assign(this.old, { x: this.self.x, z: this.self.z, ry: this.self.ry });
+      if (this.phase === 'play') stepPlayer(this.self, i, TICK, false);
+      this.out.push(i); if (this.out.length >= 2) { this.send('in', { list: this.out }); this.out = []; }
+    }
+    return this.view(dt);
+  }
+
+  view(dt) {
+    if (!this.buf.length) return null;
+    const newest = this.buf[this.buf.length - 1].ts, t = this.solo ? newest - TICK + this.acc : performance.now() / 1000 + this.clock - DELAY;
+    let k = this.buf.length - 1; while (k > 0 && this.buf[k - 1].ts >= t) k--;
+    const b = this.buf[k], a = this.buf[Math.max(0, k - 1)], span = b.ts - a.ts, f = span > 0 ? clamp((t - a.ts) / span, 0, 1) : 1, ahead = clamp(t - b.ts, 0, 0.12), dt_ = dt;
+    const mix = (u, v, max = 3) => Math.abs(u - v) > max ? v : lerp(u, v, f);
+    this.events = [];
+    for (const s of this.buf) if (s.ts > this.fired && (s.ts <= t || s === b)) { this.fired = s.ts; for (const e of s.ev) this.events.push(e); }
+    const v = { s: b, ph: b.ph, fc: b.fc,
+      b: { x: mix(a.b[0], b.b[0]) + b.b[3] * ahead, y: Math.max(0.24, mix(a.b[1], b.b[1]) + b.b[4] * ahead), z: mix(a.b[2], b.b[2]) + b.b[5] * ahead, vx: b.b[3], vy: b.b[4], vz: b.b[5] },
+      p: b.p.map((q, j) => { const o = a.p[j]; return { x: mix(o[0], q[0]) + q[3] * ahead, z: mix(o[1], q[1]) + q[4] * ahead, ry: o[2] + wrap(q[2] - o[2]) * f, vx: q[3], vz: q[4], act: q[5], off: q[6], yc: q[7], rc: q[8], st: q[9] }; }),
+      g: b.g.map((q, j) => { const o = a.g[j]; return { x: mix(o[0], q[0]), y: mix(o[1], q[1]), z: mix(o[2], q[2]), act: q[3], dz: q[4], off: q[5] }; }),
+      r: { x: mix(a.r[0], b.r[0]), z: mix(a.r[1], b.r[1]), ry: a.r[2] + wrap(b.r[2] - a.r[2]) * f, vx: span ? (b.r[0] - a.r[0]) / span : 0, vz: span ? (b.r[1] - a.r[1]) / span : 0, act: b.r[3] } };
+    if (b.d) { v.duel = b.d; if (b.d.st === 'prep') this.spot = [b.b[0], b.b[2]]; v.duel.bx = this.spot?.[0] ?? b.b[0]; v.duel.bz = this.spot?.[1] ?? b.b[2]; }
+    if (this.self && b.ph === 'play' && this.phase === 'play' && !v.p[this.me].off) {   // eigene Figur: sofortige Reaktion
+      const p = this.self, me = v.p[this.me], q = this.acc / TICK, sx = me.x, sz = me.z, decay = Math.exp(-dt_ * 9);
+      this.err.x *= decay; this.err.z *= decay;
+      me.x = lerp(this.old.x, p.x, q) + this.err.x; me.z = lerp(this.old.z, p.z, q) + this.err.z; me.ry = this.old.ry + wrap(p.ry - this.old.ry) * q; me.vx = p.vx; me.vz = p.vz; me.st = p.st;
+      this.stick += ((b.ow === this.me ? 1 : 0) - this.stick) * Math.min(1, dt_ * 9);     // Ball am Fuß wandert mit der eigenen Figur mit
+      v.b.x += (me.x - sx) * this.stick; v.b.z += (me.z - sz) * this.stick;
+    }
+    this.cur = v; return v;
+  }
+}
+export { emptyInput };

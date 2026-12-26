@@ -1,0 +1,173 @@
+// Grafik-Hauptteil: Renderer, Licht, Kamera, Figuren, Ball und Effekte.
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { buildStadium } from './stadium.js';
+import { Figure, KITS, WALL } from './figure.js';
+import { L, W, GD, BR, ACT, clamp } from '../shared/core.js';
+
+export const TEAM = ['#3b82f6', '#ef4444'], TEAM_NAME = ['BLAU', 'ROT'];
+
+function ballTexture() {
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 512;
+  const g = c.getContext('2d'), img = g.createImageData(1024, 512), f = (1 + Math.sqrt(5)) / 2, pts = [];
+  for (const a of [-1, 1]) for (const b of [-f, f]) pts.push([0, a, b], [a, b, 0], [b, 0, a]);
+  const n = Math.hypot(1, f); pts.forEach(p => p.forEach((v, i) => { p[i] = v / n; }));
+  for (let y = 0; y < 512; y++) for (let x = 0; x < 1024; x++) {            // echtes Muster aus 12 Fünfecken
+    const th = y / 512 * Math.PI, ph = x / 1024 * 2 * Math.PI, v = [-Math.cos(ph) * Math.sin(th), Math.cos(th), Math.sin(ph) * Math.sin(th)];
+    let a = -1, b = -1; for (const p of pts) { const d = p[0] * v[0] + p[1] * v[1] + p[2] * v[2]; if (d > a) { b = a; a = d; } else if (d > b) b = d; }
+    const pent = a > 0.937, seam = Math.abs(a - 0.937) < 0.004 || (a < 0.937 && a - b < 0.008), i = (y * 1024 + x) * 4, k = pent ? [22, 26, 40] : seam ? [150, 156, 170] : [246, 247, 250];
+    img.data.set([...k, 255], i);
+  }
+  g.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+}
+
+function nameTag(text, color) {
+  const c = document.createElement('canvas'); c.width = 384; c.height = 80;
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, transparent: true, toneMapped: false })); s.renderOrder = 5; s.scale.set(1.9, 0.396, 1); s.position.y = 2.32;
+  s.draw = (txt, card = '') => {
+    const g = c.getContext('2d'); g.clearRect(0, 0, 384, 80); g.font = "700 40px 'Bahnschrift','Segoe UI',sans-serif";
+    const extra = card ? 38 : 0, w = Math.min(370, g.measureText(txt).width + 44 + extra), x = 192 - w / 2;
+    g.fillStyle = 'rgba(8,12,24,.72)'; g.beginPath(); g.roundRect(x, 10, w, 58, 14); g.fill(); g.fillStyle = color; g.fillRect(x + 10, 60, w - 20, 5);
+    g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(txt, 192 - extra / 2, 38, 330);
+    if (card) { g.fillStyle = card; g.fillRect(x + w - 40, 20, 22, 32); } t.needsUpdate = true;
+  };
+  s.draw(text); return s;
+}
+
+export class World {
+  constructor(canvas, quality = 'high') {
+    this.quality = quality;
+    const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: quality === 'low', powerPreference: 'high-performance' });
+    r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.0; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap;
+    this.scene = new THREE.Scene(); this.scene.fog = new THREE.Fog(0x0a1020, 75, 190);
+    this.camera = new THREE.PerspectiveCamera(50, 1, 0.1, 400); this.camera.position.set(-30, 14, 0);
+    const env = new THREE.PMREMGenerator(r); this.scene.environment = env.fromScene(new RoomEnvironment(), 0.04).texture; this.scene.environmentIntensity = 0.28; env.dispose();
+    this.scene.add(new THREE.HemisphereLight(0x9db8ff, 0x1c3322, 0.42));
+    const key = new THREE.DirectionalLight(0xfff1dc, 2.7); key.position.set(-24, 42, 26); key.castShadow = true; key.shadow.mapSize.setScalar(quality === 'high' ? 4096 : 2048);
+    Object.assign(key.shadow.camera, { left: -38, right: 38, top: 28, bottom: -28, near: 5, far: 110 }); key.shadow.bias = -0.0004; key.shadow.normalBias = 0.03; this.scene.add(key); this.key = key;
+    for (const [x, z, i] of [[34, -26, 0.95], [30, 28, 0.55]]) { const l = new THREE.DirectionalLight(0xcfe0ff, i); l.position.set(x, 36, z); this.scene.add(l); }
+    this.stadium = buildStadium(this.scene, quality);
+
+    this.ball = new THREE.Mesh(new THREE.SphereGeometry(BR, 40, 28), new THREE.MeshStandardMaterial({ map: ballTexture(), roughness: 0.38 })); this.ball.castShadow = true; this.scene.add(this.ball);
+    this.shade = new THREE.Mesh(new THREE.CircleGeometry(BR * 1.25, 24), new THREE.MeshBasicMaterial({ color: 0, transparent: true, opacity: 0.35, depthWrite: false })); this.shade.rotation.x = -Math.PI / 2; this.scene.add(this.shade);
+    this.buildTrail(); this.buildConfetti();
+    this.aim = new THREE.Group(); const am = new THREE.MeshBasicMaterial({ color: 0xffd23e, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthTest: false, toneMapped: false });
+    this.aim.add(new THREE.Mesh(new THREE.RingGeometry(0.3, 0.37, 40), am), new THREE.Mesh(new THREE.CircleGeometry(0.06, 16), am)); this.aim.children.forEach(m => { m.renderOrder = 4; }); this.scene.add(this.aim);
+    this.marker = new THREE.Group(); const mm = new THREE.MeshBasicMaterial({ color: 0xffd23e, transparent: true, opacity: 0.8, depthWrite: false, toneMapped: false });
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.58, 48), mm), tip = new THREE.Mesh(new THREE.CircleGeometry(0.17, 3), mm); ring.rotation.x = tip.rotation.x = -Math.PI / 2; tip.rotation.z = -Math.PI / 2; tip.position.z = 0.78; this.marker.add(ring, tip); this.marker.position.y = 0.02; this.scene.add(this.marker);
+    this.look = new THREE.Vector3(); this.want = new THREE.Vector3(); this.tmp = new THREE.Vector3(); this.ray = new THREE.Raycaster(); this.shake = 0; this.players = []; this.keepers = []; this.wall = []; this.ref = null; this.time = 0;
+    if (quality !== 'low') {
+      this.composer = new EffectComposer(r, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
+      this.composer.addPass(new RenderPass(this.scene, this.camera)); this.composer.addPass(new UnrealBloomPass(new THREE.Vector2(256, 256), 0.26, 0.5, 1.9)); this.composer.addPass(new OutputPass());
+    }
+    this.resize(); addEventListener('resize', () => this.resize());
+  }
+
+  resize() {
+    const w = innerWidth || 1, h = innerHeight || 1, pr = Math.min(devicePixelRatio || 1, this.quality === 'high' ? 2 : this.quality === 'mid' ? 1.25 : 1);
+    this.renderer.setPixelRatio(pr); this.renderer.setSize(w, h, false); this.composer?.setPixelRatio(pr); this.composer?.setSize(w, h); this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
+  }
+
+  buildTrail() {
+    const n = this.trailN = 26, g = new THREE.BufferGeometry(); this.trailPts = [];
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 6), 3).setUsage(THREE.DynamicDrawUsage)); const c = new Float32Array(n * 6), idx = [];
+    for (let i = 0; i < n; i++) { const v = (1 - i / n) ** 2; c.fill(v, i * 6, i * 6 + 6); if (i < n - 1) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2); }
+    g.setAttribute('color', new THREE.BufferAttribute(c, 3)); g.setIndex(idx);
+    this.trail = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0x9fd0ff, vertexColors: true, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false })); this.trail.frustumCulled = false; this.scene.add(this.trail);
+  }
+
+  buildConfetti() {
+    const n = 420; this.conf = { t: 0, p: new Float32Array(n * 3), v: new Float32Array(n * 3), n };
+    this.confMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.13, 0.08), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), n); this.confMesh.visible = false; this.confMesh.frustumCulled = false; this.confMesh.setColorAt(0, new THREE.Color(1, 1, 1)); this.scene.add(this.confMesh); this.dummy = new THREE.Object3D();
+  }
+
+  celebrate(team, ball) {
+    const c = [new THREE.Color(TEAM[team]), new THREE.Color('#fff'), new THREE.Color('#ffd23e')], { p, v, n } = this.conf;
+    for (let i = 0; i < n; i++) { const s = i % 2 ? 1 : -1; p.set([ball.x > 0 ? L - 1 : -L + 1, 0.5, s * (W - 1)], i * 3); v.set([-Math.sign(ball.x) * Math.random() * 13, 9 + Math.random() * 9, -s * Math.random() * 15], i * 3); this.confMesh.setColorAt(i, c[i % 3]); }
+    this.confMesh.instanceColor.needsUpdate = true; this.conf.t = 5; this.confMesh.visible = true; this.shake = 0.5; this.stadium.joy(team, 1); this.stadium.joy(1 - team, 0.15); this.stadium.netHit(ball, 0.7);
+  }
+
+  clear() { for (const f of [...this.players, ...this.keepers, ...this.wall, this.ref]) if (f) { f.tag?.material.map.dispose(); f.tag?.material.dispose(); f.dispose(); } this.players = []; this.keepers = []; this.wall = []; this.ref = null; }
+
+  setup(roster, me, duel) {
+    this.clear(); this.me = me;
+    const add = f => { this.scene.add(f.root); return f; }, nums = [0, 0];
+    this.players = roster.map((r, j) => {
+      const f = add(new Figure(r.team ? KITS.red : KITS.blue, String([10, 7][nums[r.team]++] || 9), j * 2 + r.name.length)); f.name = r.name; f.tag = nameTag(j === me ? 'DU' : r.name, TEAM[r.team]); f.root.add(f.tag); return f;
+    });
+    this.keepers = [0, 1].map(t => add(new Figure(t ? KITS.gk1 : KITS.gk0, '1', 3 + t)));
+    this.ref = add(new Figure(KITS.ref, '', 1));
+    this.card = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.125, 0.006), new THREE.MeshBasicMaterial({ color: 0xffd400 })); this.card.position.set(0.05, -0.34, 0.03); this.card.visible = false; this.ref.b.armLR.add(this.card);
+    if (duel) this.wall = [0, 1, 2].map(i => add(new Figure(KITS.wall, '', i)));
+    this.snapCam = true;
+  }
+
+  setCard(j, color) { const f = this.players[j]; if (f) f.tag.draw(j === this.me ? 'DU' : f.name, color); }
+
+  /** Zielpunkt unter dem Mauszeiger: Torebene, sonst Rasen. */
+  pick(nx, ny, attackX) {
+    this.ray.setFromCamera({ x: nx, y: ny }, this.camera);
+    const { origin: o, direction: d } = this.ray.ray, tg = (attackX - o.x) / d.x, tf = (0.25 - o.y) / d.y;
+    if (tg > 0) { const y = o.y + d.y * tg, z = o.z + d.z * tg; if (y > 0.25 && y < 7 && Math.abs(z) < W && (tf < 0 || tg < tf)) return { x: attackX, y, z }; }
+    if (tf > 0) return { x: clamp(o.x + d.x * tf, -L - 3, L + 3), y: 0.25, z: clamp(o.z + d.z * tf, -W - 3, W + 3) };
+    return { x: attackX, y: 1.2, z: clamp(o.z + d.z * Math.max(0, tg), -W, W) };
+  }
+
+  render(dt, v, cam) {
+    this.time += dt;
+    if (v) this.pose(dt, v);
+    this.moveCamera(dt, v, cam); this.effects(dt, v); this.stadium.update(dt);
+    if (this.composer) this.composer.render(dt); else this.renderer.render(this.scene, this.camera);
+  }
+
+  pose(dt, v) {
+    const b = v.b;
+    v.p.forEach((p, j) => { const f = this.players[j]; f.root.visible = p.off !== 2; if (f.root.visible) f.update({ ...p, y: 0 }, dt, b); f.tag.visible = !(v.duel && j === this.me); });
+    v.g.forEach((g, j) => { const f = this.keepers[j]; f.root.visible = !g.off; if (!g.off) f.update({ x: g.x, y: g.y, z: g.z, ry: g.x > 0 ? -Math.PI / 2 : Math.PI / 2, vx: 0, vz: 0, act: g.act, dz: g.dz, goalie: 1 }, dt, b); });
+    if (v.r) { this.ref.root.visible = !v.duel; this.ref.update({ ...v.r, y: 0 }, dt, b); this.card.visible = v.r.act === ACT.REF_CARD || v.r.act === ACT.REF_POCKET; this.card.material.color.set(v.fc === 2 ? 0xe11d2e : 0xffd400); }
+    if (v.duel) this.wall.forEach((f, i) => { const w = v.duel.w[i]; f.update({ x: w[0], z: w[1], y: 0, ry: Math.atan2(v.duel.bx - w[0], v.duel.bz - w[1]), vx: 0, vz: 0, act: WALL }, dt, b); });
+    const prev = this.ball.position, dx = b.x - prev.x, dz = b.z - prev.z, d = Math.hypot(dx, dz);
+    if (d > 0.0005 && d < 3) { this.tmp.set(dz / d, 0, -dx / d); this.ball.rotateOnWorldAxis(this.tmp, d / BR); }
+    this.ball.position.set(b.x, b.y, b.z); this.shade.position.set(b.x, 0.012, b.z); this.shade.material.opacity = 0.4 * clamp(1 - b.y / 4, 0.1, 1); this.shade.scale.setScalar(1 + b.y * 0.25);
+    const me = v.p[this.me]; this.marker.visible = !!me && !me.off && !v.duel; if (me) { this.marker.position.x = me.x; this.marker.position.z = me.z; this.marker.rotation.y = me.ry; }
+  }
+
+  showAim(a) { this.aim.visible = !!a; if (!a) return; const up = a.y > 0.3; this.aim.position.set(a.x, up ? a.y : 0.03, a.z); this.aim.rotation.set(up ? 0 : -Math.PI / 2, up ? Math.PI / 2 : 0, 0); this.aim.scale.setScalar((up ? 0.85 : 1.2) * (1 + Math.sin(this.time * 6) * 0.06)); }
+
+  effects(dt, v) {
+    if (v) {
+      const b = this.ball.position, pts = this.trailPts, last = pts[0];
+      if (last && last.distanceTo(b) > 4) pts.length = 0; pts.unshift(b.clone()); if (pts.length > this.trailN) pts.pop();
+      const a = this.trail.geometry.attributes.position, speed = Math.hypot(v.b.vx, v.b.vy, v.b.vz), side = this.tmp, dir = new THREE.Vector3();
+      for (let i = 0; i < this.trailN; i++) { const p = pts[Math.min(i, pts.length - 1)], q = pts[Math.min(i + 1, pts.length - 1)]; dir.subVectors(p, q); side.subVectors(this.camera.position, p).cross(dir).normalize().multiplyScalar(BR * 0.75 * (1 - i / this.trailN)); a.setXYZ(i * 2, p.x + side.x, p.y + side.y, p.z + side.z); a.setXYZ(i * 2 + 1, p.x - side.x, p.y - side.y, p.z - side.z); }
+      a.needsUpdate = true; this.trail.material.opacity += (clamp((speed - 13) / 16, 0, 0.5) - this.trail.material.opacity) * Math.min(1, dt * 10);
+    }
+    const c = this.conf; if (c.t <= 0) return;
+    c.t -= dt; const o = this.dummy;
+    for (let i = 0; i < c.n; i++) { const k = i * 3; c.v[k + 1] -= 9 * dt; for (let a = 0; a < 3; a++) { c.v[k + a] *= Math.exp(-1.1 * dt); c.p[k + a] += c.v[k + a] * dt; } if (c.p[k + 1] < 0.03) { c.p[k + 1] = 0.03; c.v[k] = c.v[k + 1] = c.v[k + 2] = 0; } const air = c.p[k + 1] > 0.05; o.position.set(c.p[k], c.p[k + 1], c.p[k + 2]); o.rotation.set(air ? this.time * (3 + i % 5) + i : -Math.PI / 2, i, air ? this.time * 4 : 0); o.scale.setScalar(Math.min(1, c.t)); o.updateMatrix(); this.confMesh.setMatrixAt(i, o.matrix); }
+    this.confMesh.instanceMatrix.needsUpdate = true; if (c.t <= 0) this.confMesh.visible = false;
+  }
+
+  /** cam: { mode: 'chase'|'tv'|'shooter'|'keeper'|'menu', dir, panX, panY } */
+  moveCamera(dt, v, cam) {
+    const w = this.want, l = this.tmp; let fov = 50, ease = 4.5;
+    if (!v || cam.mode === 'menu') { const a = this.time * 0.05; w.set(Math.cos(a) * 25, 7.5 + Math.sin(this.time * 0.11) * 2.5, Math.sin(a) * 15.5); l.set(v ? v.b.x * 0.35 : 0, 1, v ? v.b.z * 0.35 : 0); ease = 1.5; fov = 46; }
+    else if (cam.mode === 'shooter') { const d = v.duel, a = Math.atan2(L - d.bx, -d.bz), fly = d.st === 'flight' || d.st === 'result' ? 1 : 0; const o = 1.25 * (d.w[1][1] > d.bz * 0.6 ? 1 : -1), back = 5.4 - fly * 1.6; w.set(d.bx - Math.sin(a) * back - Math.cos(a) * o, 2.7, d.bz - Math.cos(a) * back + Math.sin(a) * o); l.set(L, 1.1, 0); fov = 44 - fly * 6; ease = 3; }
+    else if (cam.mode === 'keeper') { w.set(L + GD + 1.9, 3.8, v.g[1].z * 0.35); l.set(v.duel.bx, 0.6, v.duel.bz * 0.6); fov = 52; }
+    else {
+      const me = v.p[this.me], b = v.b, p = me && !me.off ? me : b, gap = Math.hypot(p.x - b.x, p.z - b.z), cx = p.x * 0.58 + b.x * 0.42, cz = p.z * 0.58 + b.z * 0.42, zoom = clamp(gap / 16, 0, 1);
+      if (cam.mode === 'tv') { w.set(clamp(cx * 0.8, -L + 8, L - 8) + cam.panX * 6, 13.5 + zoom * 3, W + 9.5); l.set(cx * 0.92, 0.5, cz * 0.45 - 1); fov = 40 + zoom * 8; }
+      else { w.set(clamp(cx - cam.dir * (11.5 + zoom * 6.5), -L - 5.5, L + 5.5), 6.6 + zoom * 3.6 + cam.panY * 3, clamp(cz * 0.88 + cam.panX * cam.dir * 6, -W - 1, W + 1)); l.set(cx + cam.dir * 5.5, 0.7, cz * 0.94); }
+    }
+    if (this.snapCam) { this.camera.position.copy(w); this.look.copy(l); this.snapCam = false; }
+    this.camera.position.lerp(w, 1 - Math.exp(-dt * ease)); this.look.lerp(l, 1 - Math.exp(-dt * ease * 1.5));
+    this.shake = Math.max(0, this.shake - dt); const s = this.shake * 0.12; this.camera.lookAt(this.look.x + Math.sin(this.time * 47) * s, this.look.y + Math.sin(this.time * 61) * s, this.look.z);
+    if (Math.abs(this.camera.fov - fov) > 0.05) { this.camera.fov += (fov - this.camera.fov) * (1 - Math.exp(-dt * 3)); this.camera.updateProjectionMatrix(); }
+  }
+}

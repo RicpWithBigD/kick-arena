@@ -8,7 +8,7 @@
     "test": "node --test test/*.test.js",
     "balance": "node tools/balance.js"
   },
-  "engines": { "node": ">=20" },
+  "engines": { "node": ">=22" },
   "dependencies": {
     "three": "^0.188.0",
     "ws": "^8.18.0"

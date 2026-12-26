@@ -1,0 +1,26 @@
+// Verbindung zum Server mit automatischem Wiederverbinden.
+export class Net {
+  constructor(on) { this.on = on; this.ws = null; this.id = ''; this.tries = 0; this.ping = 0; this.waiting = []; try { this.token = sessionStorage.getItem('ka_token') || ''; } catch { this.token = ''; } }
+
+  url() { const q = new URLSearchParams(location.search).get('server'); return q && /^wss?:\/\//.test(q) ? q : `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}`; }
+  get online() { return this.ws?.readyState === 1 && !!this.id; }
+
+  connect() {
+    if (this.ws && this.ws.readyState < 2) return;
+    let ws; try { ws = new WebSocket(this.url()); } catch { this.retry(); return; }
+    this.ws = ws;
+    ws.onopen = () => { ws.send(JSON.stringify({ k: 'hello', d: { token: this.token } })); };
+    ws.onmessage = e => {
+      let m; try { m = JSON.parse(e.data); } catch { return; }
+      if (m.k === 'hi') { this.id = m.d.id; this.token = m.d.token; this.tries = 0; try { sessionStorage.setItem('ka_token', this.token); } catch { /* privater Modus */ } this.on.state?.(true, m.d.resumed); this.beat(); this.waiting.splice(0).forEach(f => f(true)); }
+      else if (m.k === 'pong') this.ping = Math.round(performance.now() - m.d.t);
+      else this.on[m.k]?.(m.d, m.me);
+    };
+    ws.onclose = () => { if (this.ws !== ws) return; this.ws = null; this.id = ''; clearInterval(this.timer); this.on.state?.(false); this.waiting.splice(0).forEach(f => f(false)); this.retry(); };
+  }
+
+  beat() { clearInterval(this.timer); const f = () => this.send('ping', { t: performance.now() }); f(); this.timer = setInterval(f, 2000); }
+  retry() { clearTimeout(this.again); this.again = setTimeout(() => this.connect(), Math.min(8000, 600 * 1.7 ** this.tries++)); }
+  ready() { if (this.online) return Promise.resolve(true); this.tries = 0; this.connect(); return new Promise(ok => { this.waiting.push(ok); setTimeout(() => ok(this.online), 5000); }); }
+  send(k, d) { if (this.ws?.readyState === 1) this.ws.send(JSON.stringify({ k, d })); }
+}
