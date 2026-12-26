@@ -69,7 +69,7 @@ export class World {
     this.aim.add(new THREE.Mesh(new THREE.RingGeometry(0.3, 0.37, 40), am), new THREE.Mesh(new THREE.CircleGeometry(0.06, 16), am)); this.aim.children.forEach(m => { m.renderOrder = 4; }); this.scene.add(this.aim);
     this.marker = new THREE.Group(); const mm = new THREE.MeshBasicMaterial({ color: 0xffd23e, transparent: true, opacity: 0.8, depthWrite: false, toneMapped: false });
     const ring = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.58, 48), mm), tip = new THREE.Mesh(new THREE.CircleGeometry(0.17, 3), mm); ring.rotation.x = tip.rotation.x = -Math.PI / 2; tip.rotation.z = -Math.PI / 2; tip.position.z = 0.78; this.marker.add(ring, tip); this.marker.position.y = 0.02; this.scene.add(this.marker);
-    this.look = new THREE.Vector3(); this.want = new THREE.Vector3(); this.tmp = new THREE.Vector3(); this.ray = new THREE.Raycaster(); this.shake = 0; this.players = []; this.keepers = []; this.wall = []; this.ref = null; this.time = 0; this.turn = 0.35; this.held = false;
+    this.look = new THREE.Vector3(); this.want = new THREE.Vector3(); this.tmp = new THREE.Vector3(); this.ray = new THREE.Raycaster(); this.shake = 0; this.players = []; this.keepers = []; this.wall = []; this.ref = null; this.time = 0; this.turn = 0.35; this.held = false; this.old = []; this.oldAge = 0;
     if (quality !== 'low' && !this.auto) {
       this.composer = new EffectComposer(r, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
       this.composer.addPass(new RenderPass(this.scene, this.camera)); this.composer.addPass(new UnrealBloomPass(new THREE.Vector2(256, 256), 0.16, 0.55, 1.6)); this.composer.addPass(new OutputPass());
@@ -101,7 +101,11 @@ export class World {
     this.confMesh.instanceColor.needsUpdate = true; this.conf.t = 5; this.confMesh.visible = true; this.shake = 0.5; this.stadium.joy(team, 1); this.stadium.joy(1 - team, 0.15); this.stadium.netHit(ball, 0.7);
   }
 
-  clear() { for (const f of [...this.players, ...this.keepers, ...this.wall, this.ref]) if (f) { f.tag?.material.map.dispose(); f.tag?.material.dispose(); f.dispose(); } this.players = []; this.keepers = []; this.wall = []; this.ref = null; }
+  /** Alte Figuren verschwinden sofort, ihr Speicher wird erst frei, wenn die neuen gezeichnet sind. Sonst verwirft der Browser die Shader und übersetzt sie neu (am PC etwa 20 ms mehr je Wechsel). */
+  retire(f) { f.root.removeFromParent(); this.old.push(f); this.oldAge = 0; }
+  sweep() { if (!this.old.length || ++this.oldAge < 3) return; for (const f of this.old) { if (f.tag) { f.tag.material.map.dispose(); if (this.tagMat) f.tag.material.dispose(); else this.tagMat = f.tag.material; } f.dispose(); } this.old.length = 0; }      // ein Namensschild bleibt: im Duell ist keines zu sehen
+
+  clear() { for (const f of [...this.players, ...this.keepers, ...this.wall, this.ref]) if (f) this.retire(f); this.players = []; this.keepers = []; this.wall = []; this.ref = null; }
 
   /** Stadion wechseln (Index aus shared/venues.js): Kulisse, Licht, Himmel und Nebel. */
   setVenue(i) {
@@ -130,7 +134,7 @@ export class World {
 
   /** Umkleide: eine einzelne Figur im gewählten Trikot. kit = null beendet die Ansicht. */
   showcase(kit, number, look = 0) {
-    if (this.model) { this.model.dispose(); this.model = null; } else if (kit !== null) this.snapCam = true;
+    if (this.model) { this.retire(this.model); this.model = null; } else if (kit !== null) this.snapCam = true;
     const on = kit !== null; for (const o of [this.ball, this.shade]) o.visible = !on;
     if (!on) { this.snapCam = true; return; }
     for (const f of [...this.players, ...this.keepers, ...this.wall, this.ref]) if (f) f.root.visible = false;
@@ -157,7 +161,8 @@ export class World {
     else if (v) this.pose(dt, v);
     this.moveCamera(dt, v, cam); this.effects(dt, v); this.stadium.update(dt);
     if (this.composer) this.composer.render(dt); else this.renderer.render(this.scene, this.camera);
-    if (!this.warm) { this.warm = true; this.confMesh.visible = this.conf.t > 0; }      // Konfetti einmal unsichtbar klein mitzeichnen, sonst hakt das erste Tor beim Vorbereiten
+    this.sweep();
+    if (!this.warm) { this.warm = true; this.confMesh.visible = this.conf.t > 0; }      // Konfetti einmal unsichtbar klein mitzeichnen, damit beim ersten Tor kein Shader mehr übersetzt werden muss
   }
 
   pose(dt, v) {
