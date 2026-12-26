@@ -7,14 +7,38 @@ import { Rooms } from './rooms.js';
 const MAX_CLIENTS = 1500, RATE = 120, BURST = 900;           // Nachrichten pro Sekunde; der Vorrat erlaubt den Schwall nach einem Aussetzer
 const BACKLOG = 12 * 1024;                                   // so viel darf in der Leitung stecken, bevor Spielstände ausfallen
 
-export function createApp(options = {}) {
-  const rooms = new Rooms(options), server = http.createServer(serve);
-  const wss = new WebSocketServer({ server, maxPayload: 16 * 1024 });
+/** Adresse des Spielers. Hinter dem Verteiler eines Anbieters steht sie nur in dessen Kopfzeilen; fehlt sie dort, gibt es keine Begrenzung statt einer falschen. */
+const address = (req, proxy) => (proxy ? req.headers['x-real-ip'] || req.headers['cf-connecting-ip'] || req.headers['fly-client-ip'] || '' : req.socket.remoteAddress || '');
+/** Fremde Webseiten dürfen den Server nicht mitbenutzen. Programme ohne Origin (Tests) sind erlaubt. */
+function sameSite(req, extra) {
+  const o = req.headers.origin; if (!o || extra.includes(o)) return true;
+  try { const h = new URL(o).host; return h === req.headers.host || h === req.headers['x-forwarded-host']; } catch { return false; }
+}
 
-  wss.on('connection', ws => {
+export function createApp(options = {}) {
+  const { maxPerIp = 1000, origins = [], proxy = false, build = 'lokal', helloMs = 10000 } = options, perIp = new Map();
+  const rooms = new Rooms(options), born = performance.now();
+  const server = http.createServer((req, res) => {
+    if (req.url === '/health?json') {                         // Auslastung für Lasttest und Betrieb, ohne persönliche Daten
+      const c = process.cpuUsage(); res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify({ build, up: (performance.now() - born) / 1000, cpu: (c.user + c.system) / 1e6, mb: Math.round(process.memoryUsage().rss / 1048576), players: wss.clients.size, rooms: rooms.rooms.size, matches: rooms.active })); return;
+    }
+    serve(req, res);
+  });
+  server.headersTimeout = 15000; server.requestTimeout = 30000;
+  const wss = new WebSocketServer({ server, maxPayload: 16 * 1024, verifyClient: ({ req }, ok) => {
+    if (!sameSite(req, origins)) return ok(false, 403, 'Fremde Herkunft');
+    const ip = address(req, proxy); if (ip && (perIp.get(ip) || 0) >= maxPerIp) return ok(false, 429, 'Zu viele Verbindungen');
+    ok(true);
+  } });
+
+  wss.on('error', e => rooms.log('WebSocket-Fehler', e.message));
+  wss.on('connection', (ws, req) => {
+    const ip = address(req, proxy); perIp.set(ip, (perIp.get(ip) || 0) + 1);
+    ws.on('close', () => { const n = perIp.get(ip) - 1; if (n > 0) perIp.set(ip, n); else perIp.delete(ip); });
     if (wss.clients.size > MAX_CLIENTS) { ws.close(1013, 'Server voll'); return; }
     let member = null, left = BURST, since = Date.now();
-    ws.alive = true;
+    ws.alive = true; const silent = setTimeout(() => { if (!member) ws.close(1008, 'Keine Anmeldung'); }, helloMs); silent.unref(); ws.on('close', () => clearTimeout(silent));
     const send = (k, d) => { if (ws.readyState === 1) ws.send(JSON.stringify({ k, d })); };
     // Spielstände sind ersetzbar: bei verstopfter Leitung überspringen statt Verzögerung aufzubauen.
     send.raw = (text, force) => { if (ws.readyState !== 1 || (!force && ws.bufferedAmount > BACKLOG)) return false; ws.send(text); return true; };
@@ -39,7 +63,14 @@ export function createApp(options = {}) {
   const loop = setInterval(() => { const now = performance.now(), dt = (now - last) / 1000; last = now; rooms.tick(dt); }, 6);
   const beat = setInterval(() => { for (const ws of wss.clients) { if (!ws.alive) { ws.terminate(); continue; } ws.alive = false; ws.ping(); } }, 5000);
 
-  return { http: server, rooms, wss, close: () => new Promise(done => {
+  /** Vor einem Neustart: keine neuen Matches mehr, laufende dürfen höchstens ms lang zu Ende gespielt werden. */
+  const drain = async ms => {
+    rooms.closing = true; for (const end = Date.now() + ms; rooms.active && Date.now() < end;) await new Promise(r => setTimeout(r, 250));
+    for (const ws of wss.clients) if (ws.readyState === 1) ws.close(1012, 'Neustart');
+    await new Promise(r => setTimeout(r, 200));
+  };
+
+  return { http: server, rooms, wss, drain, close: () => new Promise(done => {
     clearInterval(loop); clearInterval(beat);
     for (const ws of wss.clients) ws.terminate();
     wss.close(() => { server.closeAllConnections(); server.close(() => done()); });

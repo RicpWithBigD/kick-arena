@@ -150,14 +150,20 @@ const net = new Net({
   st(d, m) { if (game && !game.solo) game.receive(d, m); },
   err: say, note: say, abort(t) { say(t); if (game && !game.solo) { startDemo(); show(lobby ? 'lobby' : 'main'); } },
 });
+/** Aufruf über einen Einladungslink (?code=ABC234): direkt in die Lobby. */
+async function invited() {
+  const q = new URLSearchParams(location.search), c = (q.get('code') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6); if (c.length !== 6) return;
+  q.delete('code'); history.replaceState(null, '', location.pathname + (q.size ? '?' + q : '')); $('#code').value = c;      // beim Neuladen nicht noch einmal beitreten
+  if (await net.ready() && !lobby && !game) join({ kind: 'code', code: c });
+}
 async function join(d) { if (!await net.ready()) { say('Server nicht erreichbar. Solo-Modus funktioniert trotzdem.'); return; } lobby = null; net.send('join', { ...d, name: playerName(), pad: input.pad() ? 1 : 0, kit: opt.kit, nr: opt.nr }); }
 
 function drawLobby() {
   const d = lobby; if (!d) return;
   const mine = d.players.find(p => p.id === net.id), host = d.host === net.id;
-  $('#lobbyTitle').textContent = d.quick ? 'Gegner werden gesucht' : 'Private Lobby'; $('#lobbyCode').innerHTML = d.quick ? '' : `Code für Freunde: <b>${esc(d.code)}</b>`;
+  $('#lobbyTitle').textContent = d.quick ? 'Gegner werden gesucht' : 'Private Lobby'; $('#inviteBtn').style.display = d.quick ? 'none' : ''; $('#lobbyCode').innerHTML = d.quick ? '' : `Code für Freunde: <b>${esc(d.code)}</b>`;
   const wish = [0, 1].map(t => d.players.find(p => p.team === t)?.kit ?? null), kits = wish.includes(null) ? wish.map(k => (k === null ? null : k * 2)) : pickKits(...wish);
-  $('#teams').innerHTML = [0, 1].map(t => `<div class="team" style="border-color:${kits[t] === null ? '#55607c' : css(getKit(kits[t]).jersey)}"><h2>${kits[t] === null ? '' : shirt(getKit(kits[t]))}Team ${t + 1}</h2>` + Array.from({ length: d.size / 2 }, (_, i) => { const p = d.players.filter(q => q.team === t)[i]; return p ? `<div class="slot"><span>${esc(p.name)}${p.id === net.id ? ' (du)' : ''}${p.id === d.host ? ' ♛' : ''}</span><em>${p.ready ? 'bereit' : ''}</em></div>` : `<div class="slot free">${d.bots ? 'Bot' : 'frei'}</div>`; }).join('') + '</div>').join('');
+  $('#teams').innerHTML = [0, 1].map(t => `<div class="team" style="border-color:${kits[t] === null ? '#55607c' : css(getKit(kits[t]).jersey)}"><h2>${kits[t] === null ? '' : shirt(getKit(kits[t]))}Team ${t + 1}</h2>` + Array.from({ length: d.size / 2 }, (_, i) => { const p = d.players.filter(q => q.team === t)[i]; return p ? `<div class="slot"><span>${esc(p.name)}${p.id === net.id ? ' (du)' : ''}${p.id === d.host ? ' ♛' : ''}</span><em>${!p.on ? 'kurz weg' : p.ready ? 'bereit' : ''}</em></div>` : `<div class="slot free">${d.bots ? 'Bot' : 'frei'}</div>`; }).join('') + '</div>').join('');
   $('#host').style.display = host ? '' : 'none'; $('#bots').checked = !!d.bots; $('#lobbyVenue').value = d.venue; $$('#lobbyMode button').forEach(b => { const m = b.dataset.a.slice(5); b.classList.toggle('on', m === d.mode); b.disabled = d.players.length > (m === '2' ? 4 : 2); });
   $('#readyBtn').textContent = mine?.ready ? 'Doch nicht bereit' : 'Bereit'; $('#startBtn').style.display = host ? '' : 'none'; $('#startBtn').disabled = !d.ok;
   $('#lobbyInfo').textContent = d.soon ? 'Alle da. Es geht gleich los!' : d.players.length < d.size && !d.bots ? `Warte auf Spieler (${d.players.length}/${d.size})` : !d.players.every(p => p.ready) ? 'Warte, bis alle bereit sind' : host ? 'Alles bereit' : 'Der Host startet das Match';
@@ -198,6 +204,7 @@ const act = {
   quick: m => join({ kind: 'quick', mode: m }), create: () => join({ kind: 'create', mode: '1' }), code: () => { const c = $('#code').value.trim().toUpperCase(); if (c.length === 6) join({ kind: 'code', code: c }); else say('Der Code hat 6 Zeichen'); },
   kits: () => { kitBefore = screen; away = 0; $('#nr').value = opt.nr; $('#rival').value = opt.rival; world.turn = 0.35; show('kit'); drawKits(); }, kit: i => { opt.kit = cleanKit(+i); saveKit(); drawKits(); }, side: s => { away = +s; drawKits(); }, kitDone: () => { saveKit(); show(kitBefore); if (demo) startDemo(); },
   nr: d => { opt.nr = (opt.nr - 1 + +d + 99) % 99 + 1; $('#nr').value = opt.nr; saveKit(); world.turn = Math.PI - 0.3; drawKits(); },      // Figur zeigt den Rücken mit der Nummer
+  invite,
   tone: async () => { $('#toneText').textContent = 'Probe läuft …'; $('#toneText').textContent = await testSound(); },
   solo, level: l => { opt.level = +l; store.set('level', l); drawLevel(); }, options: openOptions, closeOptions, bind, bindReset: () => { input.binds = defaultBinds(); store.set('keys', JSON.stringify(input.binds)); refreshKeys(); drawBinds(); say('Standardbelegung wiederhergestellt'); }, menu: toMenu, resume: () => pause(false),
   mode: m => net.send('set', { mode: m, bots: lobby?.bots }), team: () => { const p = lobby?.players.find(q => q.id === net.id); if (p) net.send('set', { team: 1 - p.team }); }, ready: () => { const p = lobby?.players.find(q => q.id === net.id); if (p) net.send('set', { ready: p.ready ? 0 : 1 }); }, start: () => net.send('start'),
@@ -205,6 +212,12 @@ const act = {
 };
 for (const t of ['pointerup', 'touchend', 'keydown']) document.addEventListener(t, unlock, { capture: true, passive: true });      // beim Spielen mit zwei Daumen entsteht kein Klick
 if (phone) document.addEventListener('visibilitychange', () => background(document.hidden));
+let nap = 0; document.addEventListener('visibilitychange', () => { clearTimeout(nap); if (!document.hidden) { if (world) net.wake(); } else nap = setTimeout(() => { if (!lobby && (!game || game.solo)) net.rest(); }, 120000); });
+/** Einladung: Adresse mit Code, am Handy über das Teilen-Menü, sonst in die Zwischenablage. */
+async function invite() {
+  const url = `${location.origin}/?code=${lobby.code}`;
+  try { if (phone && navigator.share) await navigator.share({ title: 'Kick Arena', text: `Spiel mit! Code ${lobby.code}`, url }); else { await navigator.clipboard.writeText(url); say('Einladungslink kopiert'); } } catch (e) { if (e.name !== 'AbortError') say(url); }
+}
 document.addEventListener('click', e => { unlock(); const b = e.target.closest('[data-a]'); if (!b) return; sound.click(); const [k, v] = b.dataset.a.split(':'); act[k]?.(v); b.blur(); });
 $('#bots').onchange = e => net.send('set', { bots: e.target.checked ? 1 : 0 });
 $('#code').onkeydown = e => { if (e.key === 'Enter') act.code(); };
@@ -227,6 +240,6 @@ touch.onMenu = input.onMenu;
 addEventListener('gamepadconnected', () => { document.body.classList.add('pad'); say('Controller verbunden'); net.send('set', { pad: 1 }); }); addEventListener('gamepaddisconnected', () => { document.body.classList.remove('pad'); say('Controller getrennt'); });
 
 setTimeout(async () => {
-  try { await loadFigures(); world = new World($('#c'), opt.quality, +store.get('tier', 1)); world.onTier = i => store.set('tier', i); startDemo(); show('main'); net.connect(); requestAnimationFrame(frame); $('#load').classList.add('off'); bake(); } catch (e) { console.error(e); $('#loadText').textContent = 'Die 3D-Grafik konnte nicht gestartet werden: ' + e.message; }
+  try { await loadFigures(); world = new World($('#c'), opt.quality, +store.get('tier', 1)); world.onTier = i => store.set('tier', i); startDemo(); show('main'); net.connect(); invited(); requestAnimationFrame(frame); $('#load').classList.add('off'); bake(); } catch (e) { console.error(e); $('#loadText').textContent = 'Die 3D-Grafik konnte nicht gestartet werden: ' + e.message; }
 }, 30);
 if (new URLSearchParams(location.search).has('debug')) window.KA = { get world() { return world; }, get game() { return game || demo; }, net, input, solo, opt, sound, debugAudio };

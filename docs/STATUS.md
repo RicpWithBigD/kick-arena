@@ -4,6 +4,7 @@ Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 68 %** (Schätz
 
 ## Fertig und getestet
 - Gemeinsame Spiellogik für Server und Browser, reproduzierbar über Startwert
+- Öffentlicher Betrieb vorbereitet (`docs/DEPLOYMENT.md`): Schutz vor Missbrauch, sauberes Beenden, Zustandsprüfung, Einladungslink, private Lobby bleibt bei kurzer Abwesenheit 3 min erhalten. Noch nicht veröffentlicht
 - Online: Schnellsuche mit automatischem Start, private Lobby, Bots als Auffüllung, Rematch, Wiedereinstieg innerhalb von 45 s
 - Fehler in einem Raum beenden nur diesen Raum
 - Eigene Figur reagiert sofort (Vorausberechnung), andere werden geglättet, die Verzögerung passt sich der Leitung an (75 bis 320 ms)
@@ -47,6 +48,7 @@ Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 68 %** (Schätz
 7. Ausbau: Tastenbelegung, Trikots, Klänge, Stadien und Touch fertig. Offen: Aussehen des Spielers wählbar
 
 ## Entscheidungen
+- 26.12.2026: Hosting bei Railway (keine Karte nötig, WebSockets ohne Zeitlimit). Vergleich in `docs/DEPLOYMENT.md`.
 - 26.12.2026: Three.js/Node.js bleiben. Vollständige Neuschreibung in Module statt Textausschneiden aus `index.html`.
 - 26.12.2026: Banden-Arena ohne Aus und Ecken, passend zu kurzen, schnellen Matches.
 - 26.12.2026: Der Besitzer hat sich für einen halbrealistischen Look nahe an TV-Fußball entschieden (statt Arcade-Look).

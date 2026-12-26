@@ -10,7 +10,7 @@ Aktueller Stand, offene Punkte und Fahrplan: `docs/STATUS.md` (nach jeder Phase 
 - Qualität vor Tempo. Three.js bleibt; Engine-Wechsel nur mit nachgewiesenem Vorteil.
 
 ## Git
-- Nur auf `develop` arbeiten. `main` nie verändern. Nichts ohne ausdrückliche Zustimmung hochladen (Push-Adresse ist absichtlich ungültig gesetzt).
+- Nur auf `develop` arbeiten. `main` nie verändern. Hochladen auf den GitHub-Branch `develop` hat der Besitzer nur für das Deployment erlaubt, alles andere nur mit Zustimmung (Push-Adresse ist absichtlich ungültig gesetzt).
 - Git ist nicht systemweit installiert: portable Version unter `.tools/git/cmd/git.exe` (nicht eingecheckt).
 - Autor ist die GitHub-noreply-Adresse, damit keine private Mail veröffentlicht wird.
 
@@ -18,6 +18,7 @@ Aktueller Stand, offene Punkte und Fahrplan: `docs/STATUS.md` (nach jeder Phase 
 - `npm install`, `npm start` (http://localhost:8080, Port über `PORT`), `npm test` (ca. 15 s)
 - `npm run balance -- 30`: misst Fairness, Tore, Pässe und Trefferquoten. Nach jeder Änderung an Physik, Bots oder Torwart ausführen.
 - `npm run netcheck`: misst Ruckler und Zweikämpfe über künstlich schlechte Leitungen (ca. 25 s). Nach jeder Änderung am Netzcode ausführen.
+- `node tools/loadtest.js 4 20`: Last mit 4 Matches, 20 s. Betrieb und Veröffentlichung: `docs/DEPLOYMENT.md`.
 - `http://localhost:8080/?debug` stellt `window.KA` für Tests in der Konsole bereit.
 
 ## Aufbau
@@ -47,4 +48,5 @@ Aktueller Stand, offene Punkte und Fahrplan: `docs/STATUS.md` (nach jeder Phase 
 - Umkleide am Handy: `#stage` ist die freie Fläche, die Kamera richtet sich danach (`cam.stage` in `client/world.js`). Auswahl nie darüberlegen.
 - Dauerschleifen im Ton ohne breites Rauschen (`AIR`, `client/audio.js`): Handy-Lautsprecher geben davon fast nur das Rauschen wieder.
 - Ton erst nach Nutzeraktion: neue Startwege über `unlock()`, nie einen eigenen `AudioContext` anlegen.
+- Neue Dateien in `client/` und `shared/` als `modulepreload` in `client/index.html` eintragen (Test vorhanden).
 - Neue ausgelieferte Ordner in `server/static.js` freigeben.

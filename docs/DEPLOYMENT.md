@@ -1,0 +1,64 @@
+# Kick Arena öffentlich betreiben
+
+Stand: 26.12.2026. Preise und Limits aus der offiziellen Dokumentation der Anbieter, sie können sich ändern.
+
+## Öffentliche Adresse
+**Noch nicht veröffentlicht.** Hier die Adresse eintragen, sobald sie erreichbar und getestet ist.
+
+## Anbieter: Railway
+| | Railway | Render | Fly.io |
+| --- | --- | --- | --- |
+| Kostenlos | 30 Tage Probe mit 5 $ Guthaben, danach 5 $ Nutzung pro Monat | ja, 0,1 CPU, 5 GB Datenverkehr | 5 $ Nutzung pro Monat |
+| Kreditkarte nötig | nein | nein | ja |
+| Region in Europa | Probe und Hobby: Amsterdam wählbar. Kostenloser Tarif: **Railway bestimmt die Region** | wählbar | Frankfurt |
+| Schlaf bei Leerlauf | Probe nein, kostenlos nach 5 bis 10 min, Hobby nein | nach 15 min, Start etwa 1 min | einstellbar |
+| Dauerbetrieb | 5 $ pro Monat (Hobby) | 7 $ pro Monat | ab etwa 2,50 $ pro Monat |
+
+Gewählt wurde Railway: ohne Karte, WebSockets ohne Zeitlimit, bis 1 vCPU im kostenlosen Tarif, einfache Bedienung. Render hat kostenlos nur 0,1 CPU, das ist knapp für 60 Rechenschritte pro Sekunde. Fly.io ist günstig, verlangt aber eine Karte und eine Kommandozeile.
+
+Nach der Probezeit bitte den Ping prüfen. Ist er im kostenlosen Tarif schlecht (Server womöglich in den USA), hilft der Hobby-Tarif für 5 $ pro Monat. Ist das Guthaben aufgebraucht, stoppt der Dienst bis zum nächsten Monat.
+
+## Aufbau
+Ein einziger Node-Prozess liefert die Spieldateien, hält die WebSocket-Verbindungen und berechnet alle Matches. Railway davor übernimmt HTTPS. Der Browser leitet die Adresse (`wss://`) aus der aufgerufenen Seite ab, es ist nirgends eine Adresse eingetragen.
+
+- Nur **eine** Instanz betreiben: Lobbys liegen im Arbeitsspeicher. Ein Neustart beendet laufende Matches, die Browser verbinden sich danach von selbst neu.
+- Keine Datenbank, keine Zugangsdaten.
+- `railway.json` enthält Startbefehl, Zustandsprüfung (`/health`) und Neustart nach Absturz.
+
+## Einmalig einrichten
+1. Auf https://railway.com mit GitHub anmelden.
+2. „New Project“, „Deploy from GitHub repo“, `RicpWithBigD/kick-arena` freigeben und auswählen.
+3. Im Dienst unter „Settings“: Branch **`develop`** einstellen, Region **EU West (Amsterdam)**, Replicas 1.
+4. Unter „Settings“, „Networking“: „Generate Domain“. Das ist die öffentliche Adresse.
+
+## Aktualisieren und neu starten
+- **Aktualisieren:** Neuen Stand auf den Branch `develop` hochladen. Railway baut und startet ihn selbst, die Adresse bleibt gleich. Am besten, wenn niemand spielt.
+- **Neu starten:** im Dienst unter „Deployments“ beim aktiven Eintrag im Menü „Restart“.
+- **Zurück zur alten Fassung:** unter „Deployments“ beim älteren Eintrag „Rollback“ bzw. „Redeploy“.
+- **Fehlersuche:** „Deployments“, „View logs“. Dort stehen Start, Matches und Fehler. `https://ADRESSE/health` muss `ok` zeigen, `/health?json` zeigt die Auslastung ohne persönliche Daten.
+
+## Einstellungen (alle freiwillig, unter „Variables“)
+| Name | Bedeutung | Standard |
+| --- | --- | --- |
+| `PORT` | setzt der Anbieter selbst | 8080 |
+| `HOST` | Netzwerkadresse | alle |
+| `MAX_PER_IP` | Verbindungen je Internetanschluss | 24 |
+| `TRUST_PROXY` | `1`/`0`: Spieleradresse aus den Kopfzeilen des Anbieters lesen | bei Railway, Render, Fly automatisch an |
+| `ALLOWED_ORIGINS` | weitere erlaubte Webseiten, mit Komma getrennt | nur die eigene |
+| `DRAIN_SECONDS` | Wartezeit für laufende Matches beim Beenden. Unter `drainingSeconds` in `railway.json` (10) bleiben | 0 |
+
+## Schutz
+Der Server berechnet alles selbst und nimmt nur begrenzte Eingaben an. Fremde Webseiten, zu viele Verbindungen, Nachrichtenfluten, übergroße Nachrichten und stumme Verbindungen werden abgewiesen (`test/online.test.js`).
+
+## Last messen
+`node tools/loadtest.js 4 20` startet einen eigenen Server mit 4 Matches für 20 s. Mit einer Adresse als drittem Wert wird der öffentliche Server gemessen. Dort nur wenige Matches verwenden, denn das verbraucht Guthaben und stört Spieler.
+
+Am Entwicklungs-PC (Ryzen 7 3800X, simulierte Spieler):
+
+| Matches | Spieler | CPU eines Kerns | Speicher | Daten je Spieler |
+| --- | --- | --- | --- | --- |
+| 1 | 2 | 2,3 % | 48 MB | 12 KB/s |
+| 6 | 18 | 8,5 % | 55 MB | 14 KB/s |
+| 20 | 60 | 16,8 % | 64 MB | 14 KB/s |
+
+Mietserver sind langsamer. Verlässlich ist nur eine Messung am öffentlichen Server.

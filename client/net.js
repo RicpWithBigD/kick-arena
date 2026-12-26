@@ -2,7 +2,7 @@
 export class Net {
   constructor(on) { this.on = on; this.ws = null; this.id = ''; this.tries = 0; this.ping = 0; this.waiting = []; try { this.token = sessionStorage.getItem('ka_token') || ''; } catch { this.token = ''; } }
 
-  url() { const q = new URLSearchParams(location.search).get('server'); return q && /^wss?:\/\//.test(q) ? q : `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}`; }
+  url() { const q = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) && new URLSearchParams(location.search).get('server'); return q && /^wss?:\/\//.test(q) ? q : `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}`; }
   get online() { return this.ws?.readyState === 1 && !!this.id; }
 
   connect() {
@@ -30,5 +30,8 @@ export class Net {
     }; f(); this.timer = setInterval(f, 2000); }
   retry() { clearTimeout(this.again); this.again = setTimeout(() => this.connect(), Math.min(8000, 600 * 1.7 ** this.tries++)); }
   ready() { if (this.online) return Promise.resolve(true); this.tries = 0; this.connect(); return new Promise(ok => { this.waiting.push(ok); setTimeout(() => ok(this.online), 5000); }); }
+  /** Vergessene Tabs im Hintergrund trennen, damit ein kostenloser Server schlafen darf. Beim Zurückkehren sofort wieder verbinden. */
+  rest() { clearInterval(this.timer); clearTimeout(this.again); const ws = this.ws; this.ws = null; this.id = ''; if (ws) { ws.onclose = null; ws.close(); } }
+  wake() { if (this.ws && this.ws.readyState < 2) return; this.tries = 0; clearTimeout(this.again); this.connect(); }
   send(k, d) { if (this.ws?.readyState === 1) this.ws.send(JSON.stringify({ k, d })); }
 }

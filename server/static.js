@@ -31,12 +31,12 @@ export function resolveFile(url) {
 
 export async function serve(req, res) {
   if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405).end(); return; }
-  if (req.url === '/health') { res.writeHead(200, { 'Content-Type': 'text/plain' }).end('ok'); return; }
+  if (req.url === '/health' || req.url === '/health/') { res.writeHead(200, { 'Content-Type': 'text/plain' }).end('ok'); return; }
   const file = resolveFile(req.url);
   try {
     if (!file) throw new Error('nicht gefunden');
     const info = await stat(file), tag = `"${info.size}-${Math.floor(info.mtimeMs)}"`, ext = path.extname(file);
-    const head = { 'Content-Type': TYPES[ext], 'Cache-Control': 'no-cache', ETag: tag, 'X-Content-Type-Options': 'nosniff', Vary: 'Accept-Encoding' };
+    const head = { 'Content-Type': TYPES[ext], 'Cache-Control': /^\/(vendor|client\/assets)\//.test(req.url) ? 'public, max-age=3600' : 'no-cache', 'Referrer-Policy': 'same-origin', ETag: tag, 'X-Content-Type-Options': 'nosniff', Vary: 'Accept-Encoding' };
     if (req.headers['if-none-match'] === tag) { res.writeHead(304, head).end(); return; }
     let body = await readFile(file);
     if (TEXT.has(ext) && /\bgzip\b/.test(req.headers['accept-encoding'] || '')) {

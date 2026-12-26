@@ -13,9 +13,14 @@ const cleanName = n => String(n ?? '').replace(/[\u0000-\u001f\u007f<>&"]/g, '')
 const cleanMode = v => MODES.includes(String(v)) ? String(v) : '1';
 
 export class Rooms {
-  constructor({ graceMs = 45000, countdownMs = 3000, matchTime = 300, log = console.error } = {}) {
-    Object.assign(this, { graceMs, countdownMs, matchTime, log, rooms: new Map(), tokens: new Map(), nextId: 1 });
+  constructor({ graceMs = 45000, lobbyGraceMs = 180000, countdownMs = 3000, matchTime = 300, log = console.error } = {}) {
+    Object.assign(this, { closing: false, graceMs, lobbyGraceMs, countdownMs, matchTime, log, rooms: new Map(), tokens: new Map(), nextId: 1 });
   }
+
+  /** Laufende Matches */
+  get active() { let n = 0; for (const r of this.rooms.values()) if (r.match && r.match.ph !== 'end') n++; return n; }
+  /** Gastgeber ist der erste verbundene Spieler. */
+  host(r) { return r.members.find(p => p.send) || r.members[0]; }
 
   /** Neue Verbindung oder Rückkehr mit bekanntem Token. */
   attach(send, token) {
@@ -42,8 +47,8 @@ export class Rooms {
     if (r && r.match && r.match.ph !== 'end' && c.j >= 0) {
       c.gone = Date.now(); setBot(r.match, c.j, true);
       this.note(r, `${c.name}: Verbindung verloren – Bot übernimmt`); this.push(r);
-      if (!r.members.some(p => p.send)) r.empty = Date.now();
-    } else this.forget(c);
+    } else if (r && !r.quick) { c.gone = Date.now(); c.ready = 0; this.push(r); }      // private Lobby: Platz bleibt frei, z. B. wenn jemand am Handy kurz den Code verschickt
+    else this.forget(c);
   }
 
   forget(c) { this.leave(c); this.tokens.delete(c.token); }
@@ -53,7 +58,7 @@ export class Rooms {
     if (k === 'in') { if (c.room?.match && c.j >= 0) queueInput(c.room.match, c.j, d.list); }
     else if (k === 'join') this.join(c, d);
     else if (k === 'leave') { this.leave(c); }
-    else if (k === 'start') { if (c.room && c.room.members[0] === c && this.canStart(c.room)) this.start(c.room); else c.send('err', 'Start nicht möglich'); }
+    else if (k === 'start') { if (c.room && this.host(c.room) === c && this.canStart(c.room)) this.start(c.room); else c.send('err', 'Start nicht möglich'); }
     else if (k === 'back') this.back(c, d);
     else if (k === 'set') this.set(c, d);
     else if (k === 'ping') c.send('pong', { t: +d.t || 0 });
@@ -65,9 +70,9 @@ export class Rooms {
   note(r, text, except) { for (const p of r.members) if (p !== except) p.send?.('note', text); }
 
   create(mode, quick) {
-    if (this.rooms.size >= MAX_ROOMS) return null;
+    if (this.closing || this.rooms.size >= MAX_ROOMS) return null;
     let id; do id = code(); while (this.rooms.has(id));
-    const r = { code: id, mode, quick, bots: 0, level: 1, venue: -1, members: [], match: null, startAt: 0, empty: 0 };
+    const r = { code: id, mode, quick, bots: 0, level: 1, venue: -1, members: [], match: null, startAt: 0 };
     this.rooms.set(id, r);
     return r;
   }
@@ -108,7 +113,7 @@ export class Rooms {
     if (!r.match) {
       if ('ready' in d) c.ready = d.ready ? 1 : 0;
       if ('team' in d) { const t = d.team ? 1 : 0; if (t !== c.team) { if (this.count(r, t) < this.size(r) / 2) c.team = t; else c.send('err', 'Das andere Team ist voll'); } }
-      if (r.members[0] === c) {
+      if (this.host(r) === c) {
         if ('mode' in d) { const mode = cleanMode(d.mode); if (mode !== r.mode && r.members.length <= (mode === '2' ? 4 : 2)) { r.mode = mode; r.quick = false; this.rebalance(r); r.members.forEach(p => { p.ready = 0; }); } }
         if ('bots' in d) r.bots = d.bots ? 1 : 0;
         if ('venue' in d) r.venue = cleanVenue(d.venue);
@@ -123,20 +128,20 @@ export class Rooms {
   back(c, d) {
     const r = c.room;
     if (!r) return;
-    if (r.match && r.match.ph === 'end') { r.match = null; r.members.forEach(p => { p.j = -1; p.ready = 0; }); for (const p of [...r.members]) if (!p.send) this.forget(p); }
+    if (r.match && r.match.ph === 'end') { r.match = null; r.members.forEach(p => { p.j = -1; p.ready = 0; }); if (r.quick) for (const p of [...r.members]) if (!p.send) this.forget(p); for (const p of r.members) if (!p.send) p.gone = Date.now(); }
     if (!r.match) c.ready = d.ready ? 1 : 0;
     this.push(r);
   }
 
   canStart(r) {
-    return !r.match && r.members.length > 0 && (r.members.length === this.size(r) || r.bots) && r.members.every(p => p.ready && p.send) &&
+    return !this.closing && !r.match && r.members.length > 0 && (r.members.length === this.size(r) || r.bots) && r.members.every(p => p.ready && p.send) &&
       this.count(r, 0) <= this.size(r) / 2 && this.count(r, 1) <= this.size(r) / 2;
   }
 
   push(r) {
     const full = r.quick && r.members.length === this.size(r) && this.canStart(r);
     r.startAt = full ? r.startAt || Date.now() + this.countdownMs : 0;
-    this.cast(r, 'lobby', { code: r.code, mode: r.mode, quick: r.quick ? 1 : 0, bots: r.bots, level: r.level, venue: r.venue, host: r.members[0]?.id, playing: r.match ? 1 : 0, size: this.size(r), ok: this.canStart(r) ? 1 : 0,
+    this.cast(r, 'lobby', { code: r.code, mode: r.mode, quick: r.quick ? 1 : 0, bots: r.bots, level: r.level, venue: r.venue, host: this.host(r)?.id, playing: r.match ? 1 : 0, size: this.size(r), ok: this.canStart(r) ? 1 : 0,
       soon: r.startAt ? Math.max(0, r.startAt - Date.now()) : 0, players: r.members.map(p => ({ id: p.id, name: p.name, team: p.team, ready: p.ready, pad: p.pad, kit: p.kit, on: p.send ? 1 : 0 })) });
   }
 
@@ -148,7 +153,7 @@ export class Rooms {
     r.roster = roster; r.ground = pickVenue(r.venue);
     r.kits = pickKits(...[0, 1].map(t => r.members.find(p => p.team === t)?.kit ?? null));     // der erste Spieler eines Teams bestimmt das Trikot
     r.match = createMatch({ roster, time: this.matchTime, mode: r.mode === 'duel' ? 'duel' : 'match', level: r.level });
-    r.acc = 0; r.since = 0;
+    r.acc = 0; r.since = 0; this.log(`Match ${r.code} startet (${r.mode}, ${r.members.length} Spieler), laufend: ${this.active}`);
     for (const p of r.members) this.sendStart(r, p);
     this.push(r);
   }
@@ -157,6 +162,7 @@ export class Rooms {
 
   /** Vom Server-Takt aufgerufen. Ein Fehler in einem Raum darf nie andere Räume treffen. */
   tick(dt, now = Date.now()) {
+    if (!this.rooms.size) return;
     for (const r of [...this.rooms.values()]) {
       try { this.tickRoom(r, dt, now); } catch (e) {
         this.log('Fehler in Raum', r.code, e);
@@ -167,7 +173,7 @@ export class Rooms {
   }
 
   tickRoom(r, dt, now) {
-    for (const p of [...r.members]) if (!p.send && (now - p.gone > this.graceMs || !r.match || r.match.ph === 'end')) this.forget(p);
+    for (const p of [...r.members]) if (!p.send && now - p.gone > (r.match && r.match.ph !== 'end' ? this.graceMs : r.quick ? 0 : this.lobbyGraceMs)) this.forget(p);
     if (!this.rooms.has(r.code)) return;
     if (r.startAt && now >= r.startAt) { if (this.canStart(r)) this.start(r); else r.startAt = 0; }
     const m = r.match;
@@ -185,6 +191,7 @@ export class Rooms {
       const ok = p.send.raw(`{"k":"st","d":${body},"me":${p.j >= 0 ? JSON.stringify(selfState(m, p.j)) : 0}}`, last);
       p.missed = ok ? null : [...(p.missed || []), ...snap.ev].slice(-30);
     }
+    if (last) this.log(`Match ${r.code} beendet ${m.sc.join(':')}`);
     if (m.ph === 'end') r.over = m;                          // Endstand wurde verschickt, danach keine Last mehr
   }
 }
