@@ -1,17 +1,96 @@
-// Tastatur, Maus und Controller. Erzeugt Eingaben im Format von shared/player.js.
+// Tastatur, Maus und Controller mit freier Belegung. Erzeugt Eingaben im Format von shared/player.js.
 import { emptyInput } from '../shared/player.js';
 import { clamp } from '../shared/core.js';
 
+/** Aktion: [Name, Standardtasten (zwei Plätze), Controller-Taste]. M0/M1/M2 = linke/mittlere/rechte Maustaste. */
+export const ACTIONS = {
+  up: ['Nach vorn', ['KeyW', 'ArrowUp']], down: ['Zurück', ['KeyS', 'ArrowDown']], left: ['Links', ['KeyA', 'ArrowLeft']], right: ['Rechts', ['KeyD', 'ArrowRight']],
+  sprint: ['Sprint', ['ShiftLeft', 'ShiftRight'], 5], shoot: ['Schuss (halten)', ['M0', 'Space'], 2], pass: ['Pass', ['M2', 'KeyE'], 0], tackle: ['Tackling', ['KeyQ', ''], 1],
+  trick: ['Trick', ['KeyF', 'M1'], 3], curve: ['Effet (mit Schuss)', ['KeyR', ''], 4], ask: ['Pass fordern', ['KeyC', ''], 7],
+};
+const NAMES = Object.keys(ACTIONS), PADS = NAMES.filter(a => ACTIONS[a].length > 2);
+// Strg, Alt und die Windows-Taste lösen im Browser Kurzbefehle aus (Strg+W schließt den Tab), Esc öffnet das Menü.
+const BLOCKED = /^(Control|Alt|Meta|OS|ContextMenu|F\d|Escape|Print|Caps|NumLock|Scroll|Unidentified|$)/, PAD_BLOCKED = [8, 9, 16];
+const KEY_NAMES = { Space: 'Leertaste', ShiftLeft: 'Shift links', ShiftRight: 'Shift rechts', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Enter: 'Enter', Tab: 'Tab', Backspace: 'Rücktaste', Delete: 'Entf', Insert: 'Einfg', Home: 'Pos1', End: 'Ende', PageUp: 'Bild ↑', PageDown: 'Bild ↓', M0: 'Linksklick', M1: 'Mausrad', M2: 'Rechtsklick' };
+const PAD_NAMES = { ps: ['✕', '○', '□', '△', 'L1', 'R1', 'L2', 'R2', '', '', 'L3', 'R3', '↑', '↓', '←', '→'], xb: ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', '', '', 'LS', 'RS', '↑', '↓', '←', '→'] };
+
+export const defaultBinds = () => ({ keys: Object.fromEntries(NAMES.map(a => [a, [...ACTIONS[a][1]]])), pad: Object.fromEntries(PADS.map(a => [a, ACTIONS[a][2]])) });
+
+/** Gespeicherte Belegung prüfen: Unbekanntes, Gesperrtes und Doppeltes fällt weg. */
+export function cleanBinds(raw) {
+  const std = defaultBinds(), out = { keys: {}, pad: {} }, seen = new Set(), pads = new Set();
+  const ok = c => typeof c === 'string' && c.length < 24 && !BLOCKED.test(c) && !seen.has(c) && !!seen.add(c);
+  if (!raw || typeof raw !== 'object' || !raw.keys || typeof raw.keys !== 'object') return std;
+  for (const a of NAMES) { const l = Array.isArray(raw.keys[a]) ? raw.keys[a] : std.keys[a]; out.keys[a] = [0, 1].map(i => (ok(l[i]) ? l[i] : '')); }
+  for (const a of PADS) { const b = raw.pad?.[a]; out.pad[a] = Number.isInteger(b) && b >= 0 && b < 16 && !PAD_BLOCKED.includes(b) && !pads.has(b) ? b : -1; if (out.pad[a] >= 0) pads.add(b); }
+  return out;
+}
+
 export class Input {
-  constructor(canvas) {
+  constructor(canvas, binds) {
+    this.binds = cleanBinds(binds); this.layout = null; this.capture = null; this.held = {}; this.swallow = 0;
     this.keys = {}; this.hits = {}; this.was = {}; this.state = emptyInput(); this.charge = 0; this.mouse = { x: 0, y: 0, used: 0 }; this.pan = { x: 0, y: 0 }; this.onMenu = null; this.pads = {}; this.focus = 0;
-    addEventListener('keydown', e => { if (/^(INPUT|SELECT)$/.test(e.target.tagName)) return; if (!e.repeat) this.keys[e.code] = this.hits[e.code] = 1; if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(e.code) && this.playing) e.preventDefault(); if (e.code === 'Escape') this.onMenu?.(); });
+    addEventListener('keydown', e => {
+      if (this.capture) { e.preventDefault(); if (!e.repeat) this.caught(e.code); return; }
+      if (/^(INPUT|SELECT)$/.test(e.target.tagName)) return;
+      if (!e.repeat) this.keys[e.code] = this.hits[e.code] = 1;
+      if (this.playing && !e.ctrlKey && !e.metaKey && !e.altKey && NAMES.some(a => this.binds.keys[a].includes(e.code))) e.preventDefault();
+      if (e.code === 'Escape') this.onMenu?.();
+    });
     addEventListener('keyup', e => { this.keys[e.code] = 0; }); addEventListener('blur', () => { this.keys = {}; this.hits = {}; this.charge = 0; });
+    addEventListener('mousedown', e => { if (!this.capture) return; e.preventDefault(); e.stopPropagation(); this.swallow = performance.now(); this.caught('M' + e.button); }, true);
+    addEventListener('click', e => { if (this.swallow && performance.now() - this.swallow < 800) { e.preventDefault(); e.stopPropagation(); } this.swallow = 0; }, true);
     canvas.addEventListener('mousedown', e => { this.keys['M' + e.button] = this.hits['M' + e.button] = 1; e.preventDefault(); }); addEventListener('mouseup', e => { this.keys['M' + e.button] = 0; });
     addEventListener('contextmenu', e => e.preventDefault());
     addEventListener('mousemove', e => { this.mouse.x = e.clientX / innerWidth * 2 - 1; this.mouse.y = 1 - e.clientY / innerHeight * 2; this.mouse.used = performance.now(); });
+    globalThis.navigator?.keyboard?.getLayoutMap?.().then(m => { this.layout = m; }, () => {});     // Beschriftung passend zur echten Tastatur (Y/Z)
   }
 
+  // ---------- Belegung ----------
+  /** Wartet auf die nächste Taste. slot: 0/1 Tastatur und Maus, 'pad' Controller. done(ok, Meldung) */
+  listen(action, slot, done) {
+    this.held = {}; this.pad()?.buttons.forEach((b, i) => { this.held[i] = b.pressed; });
+    this.capture = { action, slot, done };
+  }
+  finish(ok, text = '') { const c = this.capture; this.capture = null; this.keys = {}; this.hits = {}; c?.done(ok, text); }
+  caught(code) {
+    const { action, slot } = this.capture, k = this.binds.keys;
+    if (code === 'Escape') return this.finish(false);
+    if (slot === 'pad') return this.finish(false, 'Bitte eine Taste am Controller drücken');
+    if (code === 'Delete' || code === 'Backspace') { if (!k[action][1 - slot]) return this.finish(false, 'Eine Taste muss belegt bleiben'); k[action][slot] = ''; return this.finish(true); }
+    if (BLOCKED.test(code) || /^M[3-9]/.test(code)) return this.finish(false, 'Diese Taste ist für den Browser reserviert');
+    this.finish(true, this.assign(action, slot, code));
+  }
+  /** Belegt eine Taste. War sie vergeben, tauschen beide Aktionen. */
+  assign(action, slot, code) {
+    const k = this.binds.keys, old = k[action][slot]; let note = '';
+    for (const a of NAMES) for (const i of [0, 1]) if (k[a][i] === code && !(a === action && i === slot)) {
+      if (a === action) { k[a][i] = ''; continue; }
+      if (!old && !k[a][1 - i]) return `„${this.keyName(code)}“ ist die einzige Taste für „${ACTIONS[a][0]}“`;       // sonst wäre die andere Aktion nicht mehr bedienbar
+      k[a][i] = old; note = old ? `Getauscht mit „${ACTIONS[a][0]}“` : `Von „${ACTIONS[a][0]}“ übernommen`;
+    }
+    k[action][slot] = code; return note;
+  }
+  assignPad(action, button) {
+    const p = this.binds.pad, old = p[action]; let note = '';
+    for (const a of PADS) if (a !== action && p[a] === button) { p[a] = old; note = `Getauscht mit „${ACTIONS[a][0]}“`; }
+    p[action] = button; return note;
+  }
+
+  keyName(code) {
+    if (!code) return '';
+    if (KEY_NAMES[code]) return KEY_NAMES[code];
+    const l = this.layout?.get?.(code); if (l) return l === 'ß' ? l : l.toUpperCase();
+    return code.replace(/^Key|^Digit/, '').replace(/^Numpad/, 'Num ');
+  }
+  padName(b) { return !(b >= 0) ? '' : PAD_NAMES[this.padType === 'ps' ? 'ps' : 'xb'][b] || 'Taste ' + b; }
+  /** Zeilen für die Einstellungen: [Aktion, Name, Taste 1, Taste 2, Controller oder null] */
+  rows() { return NAMES.map(a => [a, ACTIONS[a][0], ...this.binds.keys[a].map(c => this.keyName(c)), a in this.binds.pad ? this.padName(this.binds.pad[a]) : null]); }
+  key(action) { return this.keyName(this.binds.keys[action].find(Boolean)) || '–'; }
+  /** Kurzname einer Aktion für Hinweise im Spiel. */
+  label(action) { return this.padType && this.binds.pad[action] >= 0 ? this.padName(this.binds.pad[action]) : this.key(action); }
+
+  // ---------- Spiel ----------
   pad() { try { const l = [...(navigator.getGamepads?.() || [])].filter(g => g?.connected); return l.find(g => g.mapping === 'standard') || l[0] || null; } catch { return null; } }
   get padType() { const g = this.pad(); return !g ? '' : /054c|dualsense|dualshock|playstation|wireless controller/i.test(g.id) ? 'ps' : 'xb'; }
 
@@ -22,14 +101,15 @@ export class Input {
   read(dt, fwd, active, aim) {
     const k = { ...this.keys }, g = this.pad(), s = this.state;
     for (const c in this.hits) k[c] = 1; this.hits = {};                    // ganz kurze Tastendrücke zählen auch bei niedriger Bildrate
-    let x = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0), y = (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0);
-    let sprint = k.ShiftLeft || k.ShiftRight, shootKey = k.Space || k.M0, passKey = k.KeyE || k.M2, tackle = k.KeyQ || k.ControlLeft, trick = k.KeyF || k.M1, curve = k.KeyR, ask = k.KeyC;
+    const on = a => this.binds.keys[a].some(c => c && k[c]) || (!!g && this.binds.pad[a] >= 0 && !!g.buttons[this.binds.pad[a]]?.pressed);
+    let x = on('right') - on('left'), y = on('up') - on('down');
+    const sprint = on('sprint'), curve = on('curve'), ask = on('ask'), now = { shoot: on('shoot'), pass: on('pass'), tackle: on('tackle'), trick: on('trick') };
     this.pan.x = this.pan.y = 0; let padUsed = false;
     if (g) {
-      const stick = (i, j) => { const a = clamp(g.axes[i], -1, 1), b = clamp(g.axes[j], -1, 1), m = Math.hypot(a, b); if (m < 0.17) return [0, 0]; const f = Math.min(1, (m - 0.17) / 0.78) / m; return [a * f, b * f]; }, b = i => !!g.buttons[i]?.pressed;
+      const stick = (i, j) => { const a = clamp(g.axes[i], -1, 1), b = clamp(g.axes[j], -1, 1), m = Math.hypot(a, b); if (m < 0.17) return [0, 0]; const f = Math.min(1, (m - 0.17) / 0.78) / m; return [a * f, b * f]; };
       const [ax, ay] = stick(0, 1), [rx, ry] = g.axes.length > 3 ? stick(2, 3) : [0, 0];
       if (ax || ay) { x = ax; y = -ay; padUsed = true; } this.pan.x = rx; this.pan.y = -ry;
-      padUsed ||= g.buttons.some(q => q.pressed); sprint ||= b(5); shootKey ||= b(2); passKey ||= b(0); tackle ||= b(1); trick ||= b(3); curve ||= b(4) || b(6); ask ||= b(7);
+      padUsed ||= g.buttons.some(q => q.pressed);
     }
     if (padUsed) this.mouse.used = 0;
     const byMouse = this.mouse.used > 0;
@@ -38,12 +118,11 @@ export class Input {
     const right = [-fwd[1], fwd[0]];
     s.x = fwd[0] * y + right[0] * x; s.z = fwd[1] * y + right[1] * x; s.s = sprint && active ? 1 : 0; s.rq = ask && active ? 1 : 0;
     const target = byMouse ? aim() : null; s.m = target ? 1 : 0; if (target) { s.tx = target.x; s.ty = target.y; s.tz = target.z; }
-    const now = { shoot: shootKey, pass: passKey, tackle, trick }, hit = n => now[n] && !this.was[n] && active;
+    const hit = n => now[n] && !this.was[n] && active, tap = now.shoot && !this.was.shoot;            // tap: auch außerhalb des Spiels, z. B. zum Überspringen der Wiederholung
     if (!active) this.charge = 0;
     else if (now.shoot && !(this.was.shoot && !this.charge)) this.charge = Math.min(1, this.charge + dt / 0.9);
     else if (this.was.shoot && this.charge) { s.sh++; s.pw = Math.max(0.2, this.charge); s.fs = curve ? (x < -0.25 ? -1 : x > 0.25 ? 1 : (target ? Math.sign(this.mouse.x) || 1 : 1)) : 0; this.charge = 0; }
     if (hit('pass')) s.p++; if (hit('tackle')) s.t++; if (hit('trick')) s.k++;
-    const tap = !!shootKey && !this.held; this.held = !!shootKey;           // auch außerhalb des Spiels, z. B. zum Überspringen der Wiederholung
     this.was = now;
     return { target, tap, usesPad: padUsed };
   }
@@ -51,7 +130,17 @@ export class Input {
   /** Menübedienung per Controller. */
   menu(buttons, back) {
     this.hits = {};
-    const g = this.pad(); if (!g) return;
+    const g = this.pad(), c = this.capture; if (!g) return;
+    if (c) {                                                                // neue Controller-Taste wird gesucht
+      const i = g.buttons.findIndex((b, j) => b.pressed && !this.held[j]); g.buttons.forEach((b, j) => { if (!b.pressed) this.held[j] = false; });
+      if (i < 0) return;
+      for (const n of ['start', 'a', 'b', 'up', 'down', 'left', 'right']) this.pads[n] = true;      // dieser Druck bedient nicht zugleich das Menü
+      if (i === 9) this.finish(false);
+      else if (c.slot !== 'pad') this.finish(false, 'Bitte eine Taste an Tastatur oder Maus drücken');
+      else if (PAD_BLOCKED.includes(i) || i > 15) this.finish(false, 'Diese Taste ist reserviert');
+      else this.finish(true, this.assignPad(c.action, i));
+      return;
+    }
     const once = (n, v) => { const r = v && !this.pads[n]; this.pads[n] = v; return r; }, b = i => !!g.buttons[i]?.pressed;
     if (once('start', b(9))) { this.onMenu?.(); return; }
     if (once('b', b(1))) back?.();
@@ -62,8 +151,9 @@ export class Input {
   }
 
   help() {
-    const t = this.padType;
-    if (t) { const p = t === 'ps' ? ['R1', '□', '✕', '○', '△', 'L1', 'R2', 'Options'] : ['RB', 'X', 'A', 'B', 'Y', 'LB', 'RT', 'Start']; return [['Stick', 'Bewegen'], [p[0], 'Sprint'], [p[1] + ' halten', 'Schuss'], [p[2], 'Pass'], [p[3], 'Tackling'], [p[4], 'Trick'], [p[5] + ' + Schuss', 'Effet'], [p[6], 'Pass fordern'], [p[7], 'Menü']]; }
-    return [['WASD', 'Bewegen'], ['Shift', 'Sprint'], ['Maus', 'Zielen'], ['Linksklick halten', 'Schuss'], ['Rechtsklick / E', 'Pass'], ['Q', 'Tackling'], ['F', 'Trick'], ['R + Schuss', 'Effet (A/D: Richtung)'], ['C', 'Pass fordern'], ['Esc', 'Menü']];
+    const t = this.padType, l = a => this.label(a), move = ['up', 'left', 'down', 'right'].map(a => this.key(a));
+    const rest = [[l('shoot') + ' halten', 'Schuss'], [l('pass'), 'Pass'], [l('tackle'), 'Tackling'], [l('trick'), 'Trick'], [l('curve') + ' + Schuss', 'Effet'], [l('ask'), 'Pass fordern']];
+    if (t) return [['Stick', 'Bewegen'], [l('sprint'), 'Sprint'], ...rest, [t === 'ps' ? 'Options' : 'Start', 'Menü']];
+    return [[move.join(move.every(m => m.length === 1) ? '' : ' '), 'Bewegen'], [l('sprint'), 'Sprint'], ['Maus', 'Zielen'], ...rest, ['Esc', 'Menü']];
   }
 }

@@ -4,7 +4,7 @@ import { loadFigures } from './figure.js';
 import { Game } from './game.js';
 import { Replay } from './replay.js';
 import { Net } from './net.js';
-import { Input } from './input.js';
+import { Input, defaultBinds } from './input.js';
 import { sound, unlock, setVolume, crowd } from './audio.js';
 import { L } from '../shared/core.js';
 
@@ -14,7 +14,8 @@ const opt = { volume: +store.get('volume', 0.7), quality: store.get('quality', '
 if (!['low', 'mid', 'high'].includes(opt.quality)) opt.quality = 'high';
 
 let world, game = null, demo = null, screen = 'main', lobby = null, lastSolo = null, paused = false, aim = null, resultAt = 0, hudOld = {}, playT = 0;
-const input = new Input($('#c')), replay = new Replay();
+const savedKeys = () => { try { return JSON.parse(store.get('keys', 'null')); } catch { return null; } };
+const input = new Input($('#c'), savedKeys()), replay = new Replay();
 
 const say = t => { const e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(say.t); say.t = setTimeout(() => e.classList.remove('on'), 3200); };
 const text = (id, v) => { if (hudOld[id] !== v) { hudOld[id] = v; $(id).textContent = v; } };
@@ -28,7 +29,7 @@ function begin(o) {
   replay.stop(); demo = null; game = new Game({ ...o, send: (k, d) => net.send(k, d) }); input.reset(); hudOld = {}; resultAt = 0; playT = 0;
   world.setup(o.roster, o.me, o.mode === 'duel'); show('game'); $('#duel').style.display = o.mode === 'duel' ? 'flex' : 'none'; $('#role').textContent = ''; $('#big').textContent = ''; $('#banner').classList.remove('on');
   const duo = o.roster.length === 2; $('#n0').textContent = duo ? o.roster.find(r => !r.team).name : 'BLAU'; $('#n1').textContent = duo ? o.roster.find(r => r.team).name : 'ROT';
-  $('#keys').innerHTML = input.help().map(([k, v]) => `<b>${k}</b>${v}`).join(''); $('#keys').style.opacity = 1;
+  refreshKeys(); $('#keys').style.opacity = 1;
   if (o.mode === 'duel') $('#keys').textContent = '';
 }
 function solo(mode) {
@@ -79,7 +80,7 @@ function hud(v, dt) {
   let role = '';
   if (s.ph === 'fk') role = s.fk[0] === game.me ? (s.fk[1] ? 'Elfmeter: zielen und schießen' : 'Freistoß: zielen und schießen') : s.fk[1] ? 'Elfmeter' : 'Freistoß'; else if (p?.off) role = 'Platzverweis: zurück nach dem nächsten Tor';
   if (s.d) {
-    const mine = s.d.sh === game.me, t = Math.ceil(s.d.t); role = s.d.st === 'prep' ? (mine ? 'Du schießt' : 'Du bist Torwart') : s.d.st === 'aim' ? (mine ? `Schieß! ${t} s` : 'A/D bewegen, Klick oder Leertaste hechtet (W hoch, S flach)') : '';
+    const mine = s.d.sh === game.me, t = Math.ceil(s.d.t); role = s.d.st === 'prep' ? (mine ? 'Du schießt' : 'Du bist Torwart') : s.d.st === 'aim' ? (mine ? `Schieß! ${t} s` : `${input.keyName(input.binds.keys.left.find(Boolean))}/${input.keyName(input.binds.keys.right.find(Boolean))} bewegen, ${input.label('shoot')} hechtet (${input.keyName(input.binds.keys.up.find(Boolean))} hoch, ${input.keyName(input.binds.keys.down.find(Boolean))} flach)`) : '';
     const key = JSON.stringify(s.d.res) + s.d.sh; if (hudOld.duel !== key) { hudOld.duel = key; $('#duel').innerHTML = [0, 1].map(t => { const j = game.roster.findIndex(r => (r.team ? 1 : 0) === t), res = s.d.res[j], from = Math.max(0, res.length - (res.length >= 5 ? 4 : 5)); return '<div>' + Array.from({ length: 5 }, (_, i) => { const r = res[from + i]; return `<i class="${r === 1 ? 'g' : r === 0 ? 'x' : i + from === res.length && s.d.sh === j ? 'now' : ''}"></i>`; }).join('') + '</div>'; }).join(''); }
   }
   text('#role', role); $('#power').classList.toggle('on', input.charge > 0); $('#power i').style.width = input.charge * 100 + '%'; $('#stamina').style.visibility = p && !s.d ? 'visible' : 'hidden'; if (p) { $('#stamina i').style.width = p.st * 100 + '%'; $('#stamina').classList.toggle('low', p.st < 0.25); }
@@ -135,7 +136,7 @@ async function join(d) { if (!await net.ready()) { say('Server nicht erreichbar.
 
 function drawLobby() {
   const d = lobby; if (!d) return;
-  const mine = d.players.find(p => p.id === net.id), host = d.host === net.id, esc = s => s.replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
+  const mine = d.players.find(p => p.id === net.id), host = d.host === net.id;
   $('#lobbyTitle').textContent = d.quick ? 'Gegner werden gesucht' : 'Private Lobby'; $('#lobbyCode').innerHTML = d.quick ? '' : `Code für Freunde: <b>${esc(d.code)}</b>`;
   $('#teams').innerHTML = [0, 1].map(t => `<div class="team ${t ? 'r' : ''}"><h2>Team ${t ? 'Rot' : 'Blau'}</h2>` + Array.from({ length: d.size / 2 }, (_, i) => { const p = d.players.filter(q => q.team === t)[i]; return p ? `<div class="slot"><span>${esc(p.name)}${p.id === net.id ? ' (du)' : ''}${p.id === d.host ? ' ♛' : ''}</span><em>${p.ready ? 'bereit' : ''}</em></div>` : `<div class="slot free">${d.bots ? 'Bot' : 'frei'}</div>`; }).join('') + '</div>').join('');
   $('#host').style.display = host ? '' : 'none'; $('#bots').checked = !!d.bots; $$('#lobbyMode button').forEach(b => { const m = b.dataset.a.slice(5); b.classList.toggle('on', m === d.mode); b.disabled = d.players.length > (m === '2' ? 4 : 2); });
@@ -145,12 +146,22 @@ function drawLobby() {
 
 // ---------- Menüs ----------
 let before = 'main';
-function openOptions() { before = paused ? 'pause' : screen; $('#help').innerHTML = input.help().map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join(''); if (before === 'pause') { $('#options').classList.add('on'); $('#pause').classList.remove('on'); } else show('options'); }
-function closeOptions() { if (before === 'pause') { $('#options').classList.remove('on'); $('#pause').classList.add('on'); } else show(before); }
+const esc = s => String(s).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
+function drawBinds() {
+  const c = input.capture, cell = (a, slot, name) => { const on = c && c.action === a && String(c.slot) === String(slot); return `<button data-a="bind:${a}.${slot}" class="${on ? 'on' : ''}" aria-label="${esc(input.rows().find(r => r[0] === a)[1])} ändern">${on ? 'Taste drücken' : esc(name || '–')}</button>`; };
+  $('#binds').innerHTML = `<b></b><b>Taste</b><b>Zweittaste</b><b>Controller</b>` + input.rows().map(([a, name, k0, k1, pad]) => `<span>${name}</span>${cell(a, 0, k0)}${cell(a, 1, k1)}${pad === null ? '<i>Stick</i>' : cell(a, 'pad', pad)}`).join('');
+}
+function bind(v) {
+  const [a, s] = v.split('.'); if (s === 'pad' && !input.pad()) return say('Kein Controller verbunden. Einmal eine Taste am Controller drücken.');
+  input.listen(a, s === 'pad' ? s : +s, (ok, note) => { if (ok) { store.set('keys', JSON.stringify(input.binds)); refreshKeys(); } if (note) say(note); drawBinds(); }); drawBinds();
+}
+const refreshKeys = () => { if (game && game.mode !== 'duel') $('#keys').innerHTML = input.help().map(([k, v]) => `<b>${esc(k)}</b>${v}`).join(''); };
+function openOptions() { before = paused ? 'pause' : screen; drawBinds(); if (before === 'pause') { $('#options').classList.add('on'); $('#pause').classList.remove('on'); } else show('options'); }
+function closeOptions() { if (input.capture) input.finish(false); if (before === 'pause') { $('#options').classList.remove('on'); $('#pause').classList.add('on'); } else show(before); }
 const drawLevel = () => $$('#level button').forEach(b => b.classList.toggle('on', +b.dataset.a.slice(6) === opt.level));
 const act = {
   quick: m => join({ kind: 'quick', mode: m }), create: () => join({ kind: 'create', mode: '1' }), code: () => { const c = $('#code').value.trim().toUpperCase(); if (c.length === 6) join({ kind: 'code', code: c }); else say('Der Code hat 6 Zeichen'); },
-  solo, level: l => { opt.level = +l; store.set('level', l); drawLevel(); }, options: openOptions, closeOptions, menu: toMenu, resume: () => pause(false),
+  solo, level: l => { opt.level = +l; store.set('level', l); drawLevel(); }, options: openOptions, closeOptions, bind, bindReset: () => { input.binds = defaultBinds(); store.set('keys', JSON.stringify(input.binds)); refreshKeys(); drawBinds(); say('Standardbelegung wiederhergestellt'); }, menu: toMenu, resume: () => pause(false),
   mode: m => net.send('set', { mode: m, bots: lobby?.bots }), team: () => { const p = lobby?.players.find(q => q.id === net.id); if (p) net.send('set', { team: 1 - p.team }); }, ready: () => { const p = lobby?.players.find(q => q.id === net.id); if (p) net.send('set', { ready: p.ready ? 0 : 1 }); }, start: () => net.send('start'),
   again: () => { if (game.solo) solo(lastSolo); else { net.send('back', { ready: 1 }); startDemo(); show('lobby'); drawLobby(); } }, toLobby: () => { net.send('back', { ready: 0 }); startDemo(); show('lobby'); drawLobby(); },
 };
