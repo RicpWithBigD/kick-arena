@@ -60,7 +60,7 @@ export async function measure(line, seconds = 15) {
 
 /** Grätsche gegen einen dribbelnden Gegner. delay: wie alt das Bild ist, das der Verteidiger sieht. */
 export function tackleRate(delay, comp = true, n = 200) {
-  let won = 0, foul = 0;
+  let won = 0, foul = 0, tried = 0;
   for (let s = 0; s < n; s++) {
     const m = createMatch({ roster: [{ team: 0, name: 'V' }, { team: 1, name: 'S' }], seed: s + 1 }), r = createRng(s + 99); while (m.ph !== 'play') stepMatch(m);
     const [d, a] = m.p, side = r() < 0.5 ? -1 : 1, slope = (r() - 0.5) * 0.9; Object.assign(a, { x: 8, z: -side * 5, ry: side > 0 ? 0 : Math.PI }); Object.assign(d, { x: 3 + r() * 2, z: -side + (r() - 0.5) * 2 }); Object.assign(m.b, { x: a.x, z: a.z + side * 0.7, vx: 0, vz: 0 });
@@ -73,9 +73,9 @@ export function tackleRate(delay, comp = true, n = 200) {
       for (const e of m.events.splice(0)) if (e[0] === 'foul') hit = 'foul'; else if (e[0] === 'tackle' && e[1] === 0 && !hit) hit = 'won';
       if (m.ph === 'foul') hit = 'foul';
     }
-    if (hit === 'won') won++; if (hit === 'foul') foul++;
+    if (t) tried++; if (hit === 'won') won++; if (hit === 'foul') foul++;
   }
-  return { ballgewinn: Math.round(won / n * 100), foul: Math.round(foul / n * 100) };
+  return { ballgewinn: Math.round(won / tried * 100), foul: Math.round(foul / tried * 100), versuche: tried };      // nur echte Grätschen zählen, nicht das Anlaufen
 }
 
 export const LINES = { 'gut (30 ms)': { rtt: 30, jitter: 8, loss: 0 }, 'WLAN (80 ms, 1 %)': { rtt: 80, jitter: 30, loss: 0.01 }, 'Mobilfunk (140 ms, 3 %)': { rtt: 140, jitter: 60, loss: 0.03 }, 'sehr schlecht (240 ms, 6 %)': { rtt: 240, jitter: 100, loss: 0.06 } };

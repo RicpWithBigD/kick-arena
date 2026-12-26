@@ -1,21 +1,43 @@
 // Bot-KI für Feldspieler. Bots geben dieselben Eingaben wie Menschen und haben keine Sonderrechte.
-import { L, W, GW, ROLL_DRAG, clamp, wrap, laneClear, attackDir } from './core.js';
+import { L, W, GW, clamp, wrap, laneClear, attackDir } from './core.js';
 import { canKick, pass } from './kick.js';
+import { flyBall, collideArena, solveRoll } from './ball.js';
 
 // Schwierigkeit: Denkpause, Zielfehler, Zweikampfhäufigkeit, Tempo
 export const LEVELS = [
-  { think: 0.3, aim: 0.95, tackle: 0.9, pace: 0.84, sprint: 0.45 },
-  { think: 0.18, aim: 0.55, tackle: 1.7, pace: 0.94, sprint: 0.75 },
-  { think: 0.1, aim: 0.28, tackle: 2.6, pace: 1, sprint: 1 },
+  { think: 0.3, aim: 1.35, tackle: 0.9, pace: 0.84, sprint: 0.45 },
+  { think: 0.18, aim: 0.95, tackle: 1.7, pace: 0.94, sprint: 0.75 },
+  { think: 0.1, aim: 0.55, tackle: 2.6, pace: 1, sprint: 1 },
 ];
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
-const spot = (b, t) => { const f = (1 - Math.exp(-ROLL_DRAG * t)) / ROLL_DRAG; return { x: clamp(b.x + b.vx * f, -L + 0.6, L - 0.6), z: clamp(b.z + b.vz * f, -W + 0.6, W - 0.6) }; };
+const STEP = 0.05;
+/** Weg des freien Balls in den nächsten 2,6 s mit der echten Ballphysik, einmal je Simulationsschritt berechnet. */
+function ballPath(m) {
+  if (m.path?.at === m.time && m.path.kicks === m.kicks) return m.path.list;
+  const q = { ...m.b }, list = []; for (let t = 0; t < 2.6; t += STEP) { list.push([q.x, q.y, q.z]); flyBall(q, STEP); collideArena(q, () => {}); }
+  m.path = { at: m.time, kicks: m.kicks, list, hit: new Map() }; return list;
+}
 
-/** Frühester Punkt, an dem der Spieler den rollenden Ball abfangen kann. */
-function intercept(b, p) {
-  for (let t = 0; t < 2.4; t += 0.12) { const s = spot(b, t); if (dist(p, s) < 0.6 + t * 7.4) return { ...s, t }; }
-  return { ...spot(b, 2.4), t: 2.4 + dist(p, b) / 8 };
+/** Frühester Punkt, an dem der Spieler den Ball erreicht und annehmen kann. Hohe Bälle erwartet er dort, wo sie herunterkommen. */
+function intercept(m, p) { const list = ballPath(m), known = m.path.hit; if (!known.has(p)) known.set(p, reachBall(list, p)); return known.get(p); }
+function reachBall(list, p) {
+  let k = 0;
+  for (; k < list.length; k++) { const [x, y, z] = list[k]; const reach = 0.6 + Math.max(0, k * STEP - 0.08) * 7.4; if (y < 1.3 && (p.x - x) ** 2 + (p.z - z) ** 2 < reach * reach) return { x: clamp(x, -L + 0.6, L - 0.6), z: clamp(z, -W + 0.6, W - 0.6), t: k * STEP }; }
+  const [x, , z] = list[k - 1]; return { x: clamp(x, -L + 0.6, L - 0.6), z: clamp(z, -W + 0.6, W - 0.6), t: 2.6 + Math.hypot(p.x - x, p.z - z) / 8 };
+}
+
+/** Torchance 0 bis 1 aus dem Winkel, unter dem das Tor zu sehen ist. Verstellte Schussbahn zählt ein Drittel. */
+function goalChance(foes, q, team) {
+  const dx = L - q.x * (team ? -1 : 1), open = Math.abs(Math.atan2(GW - q.z, dx) - Math.atan2(-GW - q.z, dx));
+  return clamp(open * 1.1 - 0.1, 0, 1) * (laneClear(foes, q, { x: team ? -L : L, z: 0 }, team, 0.7) ? 1 : 0.35);
+}
+
+/** Sicherheit eines flachen Passes in Sekunden: Vorsprung des Balls vor dem schnellsten Gegner entlang des Weges. */
+function passMargin(foes, a, q) {
+  const d = dist(a, q), t = solveRoll(d, clamp(5.5 + d * 0.12, 6, 8.5)).t, to = { x: q.x + (q.vx || 0) * t * 0.85, z: q.z + (q.vz || 0) * t * 0.85 }; let safe = 2;
+  for (const o of foes) for (let f = 0.15; f <= 1; f += 0.17) safe = Math.min(safe, Math.max(0, Math.hypot(a.x + (to.x - a.x) * f - o.x, a.z + (to.z - a.z) * f - o.z) - 0.9) / 6.5 + 0.12 - t * f * (0.8 + 0.2 * f));
+  return safe;
 }
 
 function go(p, x, z, sprint, lv, near = 0.35) {
@@ -23,10 +45,17 @@ function go(p, x, z, sprint, lv, near = 0.35) {
   p.i.x = d ? dx / d * k : 0; p.i.z = d ? dz / d * k : 0; p.i.s = sprint && d > 2.5 ? 1 : 0;
 }
 
+/** Freier Winkel neben dem Torwart zur linken und rechten Ecke, vom Ball aus gesehen (Bogenmaß). */
+function gaps(m, p, g) {
+  const dir = attackDir(m, p), at = (x, z) => Math.atan2(z - p.z, (x - p.x) * dir), d = Math.max(0.5, Math.hypot(g.x - p.x, g.z - p.z)), k = at(g.x, g.z), body = Math.atan(0.75 / d);
+  if (g.off || (g.x - p.x) * dir < 0) return [1, 1];
+  return [-1, 1].map(s => Math.max(0, (at(dir * L, s * (GW - 0.4)) - k) * s - body));
+}
+
 export function aimAtGoal(m, p, lv, pw) {
-  const dir = attackDir(m, p), g = m.g[dir > 0 ? 1 : 0], r = m.rng;
-  const side = Math.abs(g.z) > 0.35 && r() < 0.8 ? -Math.sign(g.z) : r() < 0.5 ? -1 : 1;
-  Object.assign(p.i, { m: 1, tx: dir * L, tz: side * (GW - 0.75) + r.gauss() * lv.aim, ty: clamp((m.duel ? 1.75 : r() < 0.55 ? 0.65 : 1.55) + r.gauss() * lv.aim * 0.5, 0.3, 3), pw, sh: p.i.sh + 1 });
+  const dir = attackDir(m, p), g = m.g[dir > 0 ? 1 : 0], r = m.rng, miss = lv.aim * (m.duel ? 0.6 : 1);      // ruhender Ball: genauer
+  const [low, high] = gaps(m, p, g), side = Math.abs(low - high) > 0.06 && r() < 0.85 ? (low > high ? -1 : 1) : r() < 0.5 ? -1 : 1;      // Ecke mit der größeren Lücke neben dem Torwart
+  Object.assign(p.i, { m: 1, tx: dir * L, tz: side * (GW - 1) + r.gauss() * miss, ty: clamp((m.duel ? 1.75 : r() < 0.55 ? 0.65 : 1.55) + r.gauss() * miss * 0.5, 0.3, 3), pw, sh: p.i.sh + 1 });
 }
 
 function withBall(m, p, dt, lv, mates, foes) {
@@ -39,27 +68,25 @@ function withBall(m, p, dt, lv, mates, foes) {
   a.t = (a.t || 0) - dt;
   if (a.t <= 0) {
     a.t = lv.think * (0.7 + r() * 0.6);
-    const clear = laneClear(foes, p, goal, p.team, 0.8), view = Math.abs(p.z) / Math.max(1, Math.abs(goal.x - p.x));
-    const chance = clamp(1.15 - d / 19, 0, 1) * clamp(1.25 - view, 0.1, 1) * (clear ? 1 : 0.35);
-    const ready = a.hold > 0.3 && canKick(m, p) && Math.abs(wrap(Math.atan2(goal.x - p.x, -p.z) - p.ry)) < 1.3;
-    if (ready && chance > 0.3 + r() * 0.35) { aimAtGoal(m, p, lv, clamp(0.45 + d / 40 + r() * 0.2, 0.4, 0.95)); a.hold = 0; return; }
-    if (mates.length && a.hold > 0.35 && canKick(m, p)) {
-      let best = null, value = 0;
-      for (const q of mates) {
-        const dq = dist(p, q);
-        if (dq < 4 || dq > 24 || !laneClear(foes, p, q, p.team, 1.1)) continue;
-        const space = Math.min(...foes.map(o => dist(o, q)), 12);
-        const v = space * 0.12 + (d - dist(q, goal)) * 0.07 + (near < 2.6 ? 0.75 : 0) + (clear ? -0.25 : 0.2);
-        if (v > value) { value = v; best = q; }
-      }
-      if (best && value > 0.85 + r() * 0.5) { pass(m, p, p.i, best); a.hold = 0; return; }
+    const keeper = m.g[p.team ? 0 : 1], chance = goalChance(foes, p, p.team) * clamp(Math.max(...gaps(m, p, keeper)) / 0.16, 0.3, 1), ready = a.hold > 0.3 && canKick(m, p) && Math.abs(wrap(Math.atan2(goal.x - p.x, -p.z) - p.ry)) < 1.3;
+    let best = null, value = 0, square = 0;
+    if (mates.length && a.hold > 0.25 && canKick(m, p)) for (const q of mates) {
+      const dq = dist(p, q); if (dq < 4 || dq > 26) continue;
+      const safe = passMargin(foes, p, q); if (safe < 0.04) continue;
+      const theirs = goalChance(foes, q, q.team), space = Math.min(...foes.map(o => dist(o, q)), 10);
+      const v = Math.min(safe, 0.6) * 0.8 + space * 0.06 + (d - dist(q, goal)) * 0.05 + (theirs - chance) * 1.4 + (near < 2.6 ? 0.55 : 0);
+      if (v > value) { value = v; best = q; square = theirs; }
     }
+    if (best && square > chance + 0.15 && value > 0.7) { pass(m, p, p.i, best); a.hold = 0; return; }      // Mitspieler steht deutlich besser: querlegen statt selbst schießen
+    if (ready && chance > 0.38 + r() * 0.34) { aimAtGoal(m, p, lv, clamp(0.5 + d / 42 + r() * 0.2, 0.45, 0.95)); if (d > 9 && r() < 0.3) p.i.fs = -Math.sign(p.i.tz) * dir; else p.i.fs = 0; a.hold = 0; return; }
+    if (best && value > 0.8 + r() * 0.45) { pass(m, p, p.i, best); a.hold = 0; return; }
     // Dribbelrichtung: vorwärts, aber um Gegner und Banden herum
     const want = Math.atan2(goal.x - p.x, -p.z * 0.9);
-    let top = -1e9;
+    const old = a.h; let top = -1e9;
     for (let k = -5; k <= 5; k++) {
       const h = want + k * 0.32, x = p.x + Math.sin(h) * 3, z = p.z + Math.cos(h) * 3;
-      let s = Math.cos(h - want) * 1.6 - (a.h !== undefined ? Math.abs(wrap(h - a.h)) * 0.18 : 0);
+      let s = Math.cos(h - want) * 1.6 - (old !== undefined ? Math.abs(wrap(h - old)) * 0.18 : 0);
+      if (!keeper.off) s -= Math.max(0, 2.2 - Math.hypot(keeper.x - x, keeper.z - z)) * 0.9;      // am Torwart vorbei statt in ihn hinein
       for (const o of foes) s -= Math.max(0, 2.9 - Math.hypot(o.x + o.vx * 0.25 - x, o.z + o.vz * 0.25 - z)) * 0.85 + Math.max(0, 1.9 - Math.hypot(o.x - (p.x + x) / 2, o.z - (p.z + z) / 2)) * 0.6;
       if (Math.abs(z) > W - 1.2 || Math.abs(x) > L - 1) s -= 2;
       if (s > top) { top = s; a.h = h; }
@@ -78,9 +105,9 @@ export function thinkBot(m, p, dt) {
   if (b.own === me) return withBall(m, p, dt, lv, mates, foes);
   a.hold = 0; a.h = undefined;
   const carrier = b.own >= 0 ? m.p[b.own] : null, held = m.g.find(g => g.hold > 0);
-  const mine = intercept(b, p);
+  const mine = intercept(m, p);
   // Nur ein Spieler pro Team geht zum Ball; der Vorsprung verhindert ständiges Wechseln.
-  const first = mates.every(q => mine.t + dist(p, b) * 0.02 - (a.first ? 0.25 : 0) <= intercept(b, q).t + dist(q, b) * 0.02);
+  const first = mates.every(q => mine.t + dist(p, b) * 0.02 - (a.first ? 0.25 : 0) <= intercept(m, q).t + dist(q, b) * 0.02);
   a.first = first;
 
   if (held || (carrier && carrier.team === p.team)) return support(m, p, lv, mates, foes, held);
@@ -88,8 +115,8 @@ export function thinkBot(m, p, dt) {
   if (first) {                                               // Ballführenden stellen: zwischen Ball und eigenes Tor
     const d = dist(p, b), gx = own.x - carrier.x, gz = own.z - carrier.z, gl = Math.hypot(gx, gz) || 1;
     const goalSide = dist(p, own) < dist(carrier, own);
-    const gap = goalSide && d < 2.4 ? 0.7 : 1.3;
-    go(p, carrier.x + carrier.vx * 0.3 + gx / gl * gap, carrier.z + carrier.vz * 0.3 + gz / gl * gap, p.st > 0.2 && (d > 4 || !goalSide), lv, 0.1);
+    const gap = goalSide ? (d < 2.4 ? 0.8 : 1.8) : 3.2;       // überspielt: erst tief zurück, dann stellen
+    go(p, carrier.x + carrier.vx * 0.45 + gx / gl * gap, carrier.z + carrier.vz * 0.45 + gz / gl * gap, p.st > 0.2 && (d > 4 || !goalSide), lv, 0.1);
     const face = Math.abs(wrap(Math.atan2(b.x - p.x, b.z - p.z) - p.ry));
     if (d < 1.7 && d < dist(p, carrier) + 0.15 && face < 0.8 && p.tkcd <= 0 && m.rng() < lv.tackle * dt) p.i.t++;
     return;
@@ -109,7 +136,7 @@ function support(m, p, lv, mates, foes, held) {
     for (const ahead of [-3, 2, 6, 10]) for (const wide of [5, 8.5, 12]) for (const s of [side, -side]) {
       const c = { x: clamp(b.x + dir * ahead, -L + 5, L - 5), z: clamp(b.z + s * wide, -W + 2.5, W - 2.5) };
       const space = Math.min(...foes.map(o => dist(o, c)), 9);
-      const v = space * 0.3 + (laneClear(foes, b, c, p.team, 1.2) ? 1.6 : 0) + ahead * 0.07 - dist(p, c) * 0.09 - (dist(c, b) < 5 ? 1.5 : 0);
+      const v = space * 0.3 + (laneClear(foes, b, c, p.team, 1.2) ? 1.6 : 0) + goalChance(foes, c, p.team) * 1.2 + ahead * 0.05 - dist(p, c) * 0.09 - (dist(c, b) < 5 ? 1.5 : 0);
       if (v > top) { top = v; a.px = c.x; a.pz = c.z; }
     }
   }

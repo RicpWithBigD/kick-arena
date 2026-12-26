@@ -1,6 +1,6 @@
 // Schießen, Passen, Ballkontrolle und Zweikämpfe.
-import { L, GW, BR, GRAVITY, AIR_DRAG, ROLL_DRAG, ACT, clamp, wrap, laneClear, attackDir } from './core.js';
-import { bounceOff } from './ball.js';
+import { L, W, GW, BR, ACT, clamp, wrap, laneClear, attackDir } from './core.js';
+import { bounceOff, rollSpin, solveShot, solveRoll } from './ball.js';
 
 export const REACH = 1.55, REACH_SET = 2.3, REACH_Y = 2.15;
 
@@ -9,16 +9,19 @@ export function canKick(m, p) {
   return p.kcd <= 0 && p.stun <= 0 && !p.off && b.y < REACH_Y && Math.hypot(b.x - p.x, b.z - p.z) < reach && !m.g.some(g => g.hold > 0);
 }
 
-function release(m, p, vx, vy, vz, spin, kind) {
-  Object.assign(m.b, { vx, vy, vz, spin, own: -1 });
+function release(m, p, vx, vy, vz, kind, spin = null) {
+  Object.assign(m.b, { vx, vy, vz, own: -1 }); if (spin) Object.assign(m.b, spin); else rollSpin(m.b);
   p.kcd = 0.32; p.has = 0; p.want = null;
   p.act = kind === 'pass' ? ACT.PASS : m.b.y > 1.35 ? ACT.HEADER : ACT.SHOOT; p.actT = 0.34;
   m.touch = m.p.indexOf(p); m.kicks++;
   m.emit(kind, m.touch);
 }
 
-/** Flugzeit über Distanz d bei Startgeschwindigkeit v inklusive Luftwiderstand. */
-export const flightTime = (d, v) => -Math.log(1 - Math.min(0.9, d * AIR_DRAG / v)) / AIR_DRAG;
+/**
+ * Drall je nach Treffpunkt am Ball (rad/s). side: seitlich getroffen = Effet, top: über der Mitte = Vorwärtsdrall (Ball senkt sich),
+ * negativ = unter der Mitte = Rückwärtsdrall (Ball schwebt). Rückgabe: Funktion der Schussrichtung für solveShot().
+ */
+export const strike = (side, top) => (s, c) => ({ wx: c * top, wy: -side, wz: -s * top });
 
 /** Streuung eines Schusses (Bogenmaß): Vollgas, Sprint, Gegnerdruck und Schüsse aus der Drehung sind ungenauer. Die Zielhilfe am Handy zeigt denselben Wert. */
 export const shotSpread = (pw, run, twist, pressure = 0, head = false) => 0.012 + Math.max(0, pw - 0.82) * 0.16 + Math.max(0, run - 6.5) * 0.007 + pressure * 0.02 + Math.max(0, twist - 0.7) * 0.03 + (head ? 0.04 : 0);
@@ -40,17 +43,14 @@ export function shoot(m, p, i) {
   const twist = Math.abs(wrap(angle - p.ry)), run = Math.hypot(p.vx, p.vz);
   const wobble = shotSpread(pw, run, twist, pressure, head);
   if (twist > 1.9) speed *= 0.75;
-  const T = Math.max(0.12, flightTime(dist, speed));
-  const spin = i.fs ? i.fs * (0.3 + pw * 0.35) : 0;
-  angle += r.gauss() * wobble;                    // Effet wird unten in die Startrichtung eingerechnet
-  // Positive Drehung bewegt die Flugbahn nach "rechts"; Startrichtung entsprechend vorhalten.
-  const lead = spin * T * 0.5;
-  let vx = Math.sin(angle) * speed, vz = Math.cos(angle) * speed;
-  if (lead) { const c = Math.cos(-lead), s = Math.sin(-lead), x = vx; vx = x * c - vz * s; vz = x * s + vz * c; }
   const high = ty > 0.6 || !i.m;
-  const vy = high ? clamp((ty - b.y) / T + GRAVITY * T / 2 * 1.04 + r.gauss() * wobble * speed * 0.55, 0, 13) : 0.6 + pw * 2.6;
-  release(m, p, vx, vy, vz, spin, 'shot');
-  m.shot = { by: m.touch, id: m.kicks };
+  // Treffpunkt: Effet seitlich mit etwas Vorwärtsdrall, harte Schüsse sauber oben, gefühlvolle Heber unter dem Ball
+  const hit = strike(i.fs ? i.fs * (38 + pw * 38) : 0, head ? 0 : i.fs ? 16 : !high ? 20 : pw > 0.72 ? 14 : -(8 + (0.72 - pw) * 60));
+  const aim = solveShot(b, tx, ty, tz, speed, hit, high ? null : 0.5 + pw * 1.3);
+  angle = aim.yaw + r.gauss() * wobble;
+  const vy = high ? clamp(aim.vy + r.gauss() * wobble * speed * 0.55, -6, 12) : 0.5 + pw * 1.3, s = Math.sin(angle), c = Math.cos(angle);
+  release(m, p, s * speed, vy, c * speed, 'shot', hit(s, c));
+  m.shot = { by: m.touch, id: m.kicks, t: m.time };
 }
 
 /** Mitspieler suchen, auf den gezielt wird; Rückgabe inkl. Vorhaltepunkt. */
@@ -70,19 +70,42 @@ export function pass(m, p, i, target = null) {
   const b = m.b, r = m.rng;
   let angle = i.m ? Math.atan2(i.tx - p.x, i.tz - p.z) : Math.hypot(i.x, i.z) > 0.3 ? Math.atan2(i.x, i.z) : p.ry;
   const q = target || findReceiver(m, p, angle) || (m.p.some(o => o.i.rq && !o.bot && o !== p && o.team === p.team) ? findReceiver(m, p, angle, 4) : null);
-  if (!q) { release(m, p, Math.sin(angle) * 14, 0.8, Math.cos(angle) * 14, 0, 'pass'); return; }
-  let d = Math.hypot(q.x - b.x, q.z - b.z), t = d / 13;
-  const aim = { x: clamp(q.x + q.vx * t * 0.8, -L + 1, L - 1), z: clamp(q.z + q.vz * t * 0.8, -17, 17) };
-  d = Math.hypot(aim.x - b.x, aim.z - b.z);
-  angle = Math.atan2(aim.x - b.x, aim.z - b.z) + r.gauss() * 0.02;
-  if (d > 7 && !laneClear(m.p, b, aim, p.team, 0.9)) {       // Passweg zu: über den Gegner chippen
-    const v = 12.5, T = flightTime(d * 0.92, v);
-    release(m, p, Math.sin(angle) * v, GRAVITY * T / 2 * 1.03, Math.cos(angle) * v, 0, 'pass');
-  } else {
-    const v = clamp(7 + ROLL_DRAG * d, 9, 24);
-    release(m, p, Math.sin(angle) * v, 0.5, Math.cos(angle) * v, 0, 'pass');
+  if (!q) { release(m, p, Math.sin(angle) * 14, 0.4, Math.cos(angle) * 14, 'pass'); return; }
+  // In den Lauf: Wohin kommt der Mitspieler, bis der Ball da ist? Nah weicher, weit fester.
+  let aim = q, plan = null, d = 0;
+  for (let n = 0; n < 3; n++) {
+    d = Math.hypot(aim.x - b.x, aim.z - b.z); plan = solveRoll(d, clamp(5.5 + d * 0.12, 6, 8.5));
+    aim = { x: clamp(q.x + q.vx * plan.t * 0.85, -L + 1, L - 1), z: clamp(q.z + q.vz * plan.t * 0.85, -W + 1, W - 1) };
   }
+  const wobble = r.gauss() * 0.018; angle = Math.atan2(aim.x - b.x, aim.z - b.z) + wobble;
+  if (d > 7 && !laneClear(m.p, b, aim, p.team, 0.9)) {       // Passweg zu: mit Rückwärtsdrall über den Gegner heben
+    const v = clamp(9 + d * 0.2, 10.5, 15), hit = strike(0, -26), f = 0.9, k = solveShot(b, b.x + (aim.x - b.x) * f, BR, b.z + (aim.z - b.z) * f, v, hit), s = Math.sin(k.yaw + wobble), c = Math.cos(k.yaw + wobble);
+    release(m, p, s * v, k.vy, c * v, 'pass', hit(s, c));
+  } else release(m, p, Math.sin(angle) * plan.v, 0, Math.cos(angle) * plan.v, 'pass');
 }
+
+/**
+ * Ball trifft einen Körper (Beine, Rumpf, Kopf). Wer den Ball führt oder gerade geschossen hat, zählt nicht; langsame Bälle nimmt controlBall() an.
+ * Gestürzte Spieler liegen flach, der Ball geht über sie hinweg. Bei mehreren zählt der nächste, nie die Reihenfolge.
+ */
+export function bodyContact(m) {
+  const b = m.b; let who = -1, near = 0.3 + BR;
+  m.p.forEach((p, k) => {
+    if (p.off || k === b.own || (p.kcd > 0 && m.touch === k)) return;
+    const top = p.act === ACT.FALL ? 0.35 : 1.75; if (b.y > top + BR) return;
+    if (p.stun <= 0 && p.kcd <= 0 && b.y < 2 && Math.hypot(b.vx - p.vx, b.vz - p.vz) <= HARD) return;
+    const d = Math.hypot(b.x - p.x, b.z - p.z); if (d < near) { near = d; who = k; }
+  });
+  if (who < 0) return false;
+  const p = m.p[who], v = bounceOff(b, p.x, Math.min(b.y, p.act === ACT.FALL ? 0.35 : 1.75), p.z, 0.3, 0.3, 0.4, p.vx, p.vz);
+  if (v < 3) return false;
+  p.kcd = Math.max(p.kcd, 0.15); m.touch = who; m.kicks++; m.emit('block', who);
+  return true;
+}
+const HARD = 15;                                               // ab diesem Tempo prallt der Ball vom Körper ab, statt angenommen zu werden
+
+/** Abschirmen: Steht der Ballführende mit dem Körper zwischen Gegner und Ball? */
+const shields = (o, p, b) => { const dx = b.x - p.x, dz = b.z - p.z, l = dx * dx + dz * dz || 1, f = ((o.x - p.x) * dx + (o.z - p.z) * dz) / l; return o.team !== p.team && f > 0 && f < 1 && Math.hypot(p.x + dx * f - o.x, p.z + dz * f - o.z) < 0.35; };
 
 /** Wer den Ball führt. Entscheidend sind Abstand und Ballbesitz, nie die Reihenfolge der Spieler. */
 export function controlBall(m, dt) {
@@ -95,19 +118,13 @@ export function controlBall(m, dt) {
     const dx = b.x - p.x, dz = b.z - p.z, d = Math.hypot(dx, dz) || 0.01;
     if (d > 1.1 || b.y > 2) continue;
     const rel = Math.hypot(b.vx - p.vx, b.vz - p.vz);
-    if (k !== prev && rel > 15) {                            // zu hart zum Annehmen: Ball prallt vom Körper ab
-      if (d < 0.6) {
-        const v = bounceOff(b, p.x, b.y, p.z, 0.38, 0.1);
-        if (v > 4) { b.vx *= 0.6; b.vz *= 0.6; b.vy += 1.5 + m.rng() * 2; p.kcd = 0.15; m.touch = k; m.kicks++; m.emit('block', k); }
-      }
-      continue;
-    }
+    if (k !== prev && rel > HARD) continue;                  // zu hart zum Annehmen: siehe bodyContact()
     if (b.y > 1.05) {                                        // Brustannahme
       if (d < 0.55 && b.vy < 3) { b.vx = b.vx * 0.3 + p.vx * 0.6; b.vz = b.vz * 0.3 + p.vz * 0.6; b.vy = Math.min(b.vy, 0) * 0.4; m.touch = k; }
       continue;
     }
     const facing = (dx * Math.sin(p.ry) + dz * Math.cos(p.ry)) / d;
-    const score = d - facing * 0.18 - (k === prev ? (m.ownT < 0.35 ? 0.5 : 0.28) : 0);
+    const score = d - facing * 0.18 - (k === prev ? (m.ownT < 0.35 ? 0.5 : 0.28) : 0) + (prev >= 0 && k !== prev && shields(m.p[prev], p, b) ? 0.3 : 0);
     if (score < bestScore - 0.015) { bestScore = score; best = k; }
   }
   if (best !== prev) { m.ownT = 0; if (best >= 0 && prev < 0) m.emit('touch', best); }
@@ -116,9 +133,10 @@ export function controlBall(m, dt) {
   if (best < 0) return;
   const p = m.p[best], run = Math.hypot(p.vx, p.vz), lead = 0.62 + run * 0.035;
   const fx = p.x + Math.sin(p.ry) * lead, fz = p.z + Math.cos(p.ry) * lead;
-  b.vx += (p.vx * 1.02 + (fx - b.x) * 9 - b.vx) * 0.34;
-  b.vz += (p.vz * 1.02 + (fz - b.z) * 9 - b.vz) * 0.34;
-  b.spin = 0; m.touch = best;
+  const grip = m.ownT > 0.3 ? 0.34 : clamp(0.42 - Math.hypot(b.vx - p.vx, b.vz - p.vz) * 0.02, 0.13, 0.34);      // erster Kontakt: Harte Bälle springen weiter weg
+  b.vx += (p.vx * 1.02 + (fx - b.x) * 9 - b.vx) * grip;
+  b.vz += (p.vz * 1.02 + (fz - b.z) * 9 - b.vz) * grip;
+  rollSpin(b); m.touch = best;
   const dx = b.x - p.x, dz = b.z - p.z, d = Math.hypot(dx, dz) || 0.01;
   if (d < 0.5) { b.x = p.x + dx / d * 0.5; b.z = p.z + dz / d * 0.5; }
 }
@@ -144,7 +162,7 @@ export function resolveTackle(m, p, foul) {
   if (d < 1.15 && front > -0.2 && b.y < 1 && !dodged && !m.g.some(g => g.hold > 0)) {
     p.tkHit = 1;
     const side = (m.rng() - 0.5) * 5; if (old) { b.x += (old.x - b.x) * 0.7; b.z += (old.z - b.z) * 0.7; }
-    Object.assign(b, { vx: p.tdx * 6.5 + p.tdz * side, vz: p.tdz * 6.5 - p.tdx * side, vy: 1.2, spin: 0, own: -1 });
+    Object.assign(b, { vx: p.tdx * 6.5 + p.tdz * side, vz: p.tdz * 6.5 - p.tdx * side, vy: 1.2, own: -1 }); rollSpin(b);
     p.has = 0; p.kcd = 0; m.touch = m.p.indexOf(p); m.kicks++;
     if (rival && at(rival) < 1.5) { rival.kcd = 0.55; rival.stun = 0.3; rival.has = 0; }
     m.emit('tackle', m.touch);
@@ -158,6 +176,6 @@ export function resolveTackle(m, p, foul) {
 export function trickOnBall(m, p) {
   const b = m.b;
   if (p.tt !== 3 || b.y > 1 || Math.hypot(b.x - p.x, b.z - p.z) > 1.3) return;
-  Object.assign(b, { vy: 5.2, vx: p.vx * 0.5 + Math.sin(p.ry) * 3.4, vz: p.vz * 0.5 + Math.cos(p.ry) * 3.4, own: -1 });
+  rollSpin(b); Object.assign(b, { vy: 4.5, vx: p.vx * 0.5 + Math.sin(p.ry) * 3.4, vz: p.vz * 0.5 + Math.cos(p.ry) * 3.4, own: -1 });
   b.y = Math.max(b.y, BR + 0.01); p.kcd = 0.4; p.has = 0; m.touch = m.p.indexOf(p); m.kicks++;
 }

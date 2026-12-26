@@ -1,6 +1,6 @@
 # Projektstand (26.12.2026, Version 3.0.0)
 
-Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 73 %** (Schätzung, kein Messwert).
+Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 77 %** (Schätzung, kein Messwert).
 
 ## Fertig und getestet
 - Gemeinsame Spiellogik für Server und Browser, reproduzierbar über Startwert
@@ -14,6 +14,13 @@ Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 73 %** (Schätz
 - Karten nach festen Punkten ohne Zufall (`judge()` in `shared/referee.js`): von hinten 2 (schräg 1), Ball beim Absprung über 5 m weg 2, Notbremse 2, Strafraum 1. Ab 4 direkt Rot; sonst zählen frühere Fouls mit (höchstens 2): ab 2 Gelb, bei 1 Verwarnung. Zweite Gelbe = Gelb-Rot. Sperre bis zum nächsten Tor, auch im 1 gegen 1; danach beginnt der Spieler ohne Vorbelastung
 - Kartentafel mit Name und Grund, Ring um den Bestraften, Kamera bleibt bei Kartenszenen dort, Hinweis auf Sperre und Rückkehr (`test/cards.test.js`)
 - Freies Zielen am Handy: Schuss halten und ziehen, Pfeil auf dem Rasen zeigt Richtung, Kraft und Streuung; Antippen zielt wie bisher über den Stick (`test/aim.test.js`)
+- Ballphysik (`shared/ball.js`): Luftwiderstand ∝ v² mit Strömungsumschlag bei 13 m/s, Magnus-Kraft aus echtem 3D-Drall, Aufprall mit Reibung und Drallübertragung (Hohlkugel), Rutschen → Rollen, Rollwiderstand. Mittelpunktverfahren, 30 bis 240 Schritte/s ergeben dieselbe Bahn (unter 20 cm Abweichung). Schwerkraft 12 statt 17 m/s²
+- Schüsse und Heber werden über die echte Flugbahn gelöst (`solveShot`, 10 cm genau), Pässe über Ankunftstempo (`solveRoll`). Drall folgt aus dem Treffpunkt (`strike` in `shared/kick.js`)
+- Körper: Bälle prallen in Teilschritten an Spielern ab (auch an Gestürzten), Körperkontakt überträgt Schwung, Ball lässt sich abschirmen, harte Bälle springen beim ersten Kontakt weiter weg. Antritt bis Vollsprint 0,5 s
+- Torwart: verkürzt den Winkel, Reflexparade im Stand, schwankende Reaktionszeit, unterschätzt Effet, fängt aus kurzer Distanz kaum noch sicher
+- Bots: laufen zum echten Landepunkt, prüfen Pässe nach Zeitvorsprung, legen quer, suchen die Lücke neben dem Torwart. Gegen die alte Logik auf gleicher Physik 96:4 (1 gegen 1) und 94:6 (2 gegen 2) Siege. Verteidiger stellen sich mit Vorausschau zwischen Ball und Tor
+- Gemessen (`npm run physics`, `npm run balance`): Torquote der Bots 36 bis 38 % (vorher 53 bis 60 %), Tore je Match 6,5 (1 gegen 1) und 8,1 (2 gegen 2)
+- Farbvorteil im 2 gegen 2 behoben (Dribbelwahl hing von der Prüfreihenfolge ab, Effet roter Bots war nicht gespiegelt). Spiegelprobe in `test/physics.test.js` sichert das ab
 - Freistoß, Elfmeter, Golden Goal, Ausdauer, drei Bot-Stufen
 - Halbrealistische Grafik: vier anatomische Spielermodelle (CC0, MakeHuman) mit Gesichtern, Händen, Trikots und Torwarthandschuhen; Rasen, Stadion, Zuschauer, Flutlicht mit Doppelschatten, TV-Kamera, drei Qualitätsstufen
 - Torinszenierung: Jubelkamera mit vier Jubelarten, danach Zeitlupen-Wiederholung (`client/replay.js`), überspringbar mit der Schusstaste; nicht im Duell; auch online über eine künstlich schlechte Leitung geprüft
@@ -36,6 +43,10 @@ Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 73 %** (Schätz
 - Controller, Klang, Spielgefühl durch Menschen, Partien zwischen echten Menschen über das Internet (nur mit simulierten Spielern geprüft), schwächere PCs
 
 ## Bekannte Lücken
+- Bots sind auf jeder Stufe deutlich stärker als vorher; ob „Normal“ für Menschen passt, muss sich beim Spielen zeigen
+- Neue Physik, Torwart und Bots nur in Simulationen und kurzen Browser-Matches geprüft, Spielgefühl durch Menschen offen
+- Bots treffen im Freistoß-Duell auf Normal nur etwa jeden fünften Schuss; gute menschliche Schüsse 30 bis 55 %
+- Pfosten wird bei rund jedem siebten Bot-Schuss getroffen (wie vorher), mehr als im echten Fußball
 - Freies Zielen und neue Kartenanzeige noch nicht auf einem echten Smartphone geprüft
 - Rauschen im Match am Handy: Der Besitzer hört die Testansicht sauber, das Match nicht. Wahrscheinliche Ursache (Überlastung der Tonausgabe) ist behoben, am PC aber nicht nachstellbar. Bestätigung auf dem echten Handy steht aus, Safari/iPhone ungetestet
 - 1 gegen 1: Nach einem Platzverweis steht nur noch der Torwart da; wer führt, könnte bis zum Abpfiff auf Zeit spielen, statt das Tor zu schießen, das die Sperre beendet

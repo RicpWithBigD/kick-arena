@@ -33,6 +33,7 @@ const approach = (p, tx, tz, step) => {
   if (d <= step) { p.vx = tx; p.vz = tz; } else { p.vx += dx / d * step; p.vz += dz / d * step; }
 };
 
+const PUSH = 27, PUSH_FADE = 14;                             // Antritt in m/s² aus dem Stand und Verlust bis zum vollen Sprint
 /** Ein Bewegungsschritt. Liefert 'tackle' / 'trick', wenn eine solche Aktion gerade beginnt. */
 export function stepPlayer(p, i, dt, frozen = false) {
   let started = '';
@@ -57,11 +58,13 @@ export function stepPlayer(p, i, dt, frozen = false) {
   if (p.st <= 0.02) p.tired = 1; else if (p.st > 0.2) p.tired = 0;
   const sprint = i.s && move > 0.1 && !p.tired && !frozen;
   p.st = clamp(p.st + (sprint ? -dt / 6.5 : dt / (move > 0.1 ? 11 : 7)), 0, 1);
-  let speed = (sprint ? 8.7 : 6.3) * (p.has ? 0.94 : 1), accel = move > 0.05 ? 30 : 26;
+  let speed = (sprint ? 8.7 : 6.3) * (p.has ? 0.94 : 1), accel = PUSH;
   if (p.stun > 0) { p.stun -= dt; ix = iz = 0; accel = 14; }
   else if (p.tk > 0) { p.tk -= dt; ix = p.tdx; iz = p.tdz; speed = 10.8; accel = 70; }
   else if (p.trk > 0) { p.trk -= dt; ix = p.tdx; iz = p.tdz; speed = p.tt === 1 ? 10.4 : 8.6; accel = 75; }
   else if (p.tkcd > 0.6) { speed *= 0.45; }                                               // nach dem Grätschen erst wieder aufstehen
+  // Beschleunigen fällt mit dem Tempo schwerer, Bremsen und Umdrehen nicht: Aus dem Sprint braucht ein Haken spürbar Zeit.
+  if (accel === PUSH) accel -= PUSH_FADE * clamp((p.vx * ix + p.vz * iz) / 8.7, 0, 1);
   approach(p, ix * speed, iz * speed, accel * dt);
   p.x += p.vx * dt; p.z += p.vz * dt;
   if (!p.off) {
@@ -69,7 +72,7 @@ export function stepPlayer(p, i, dt, frozen = false) {
     if (Math.abs(p.x) > bx) { p.x = Math.sign(p.x) * bx; p.vx = 0; }
     if (Math.abs(p.z) > bz) { p.z = Math.sign(p.z) * bz; p.vz = 0; }
   }
-  if (move > 0.1 && p.stun <= 0 && p.tk <= 0) p.ry = wrap(p.ry + wrap(Math.atan2(ix, iz) - p.ry) * Math.min(1, dt * 13));
+  if (move > 0.1 && p.stun <= 0 && p.tk <= 0) p.ry = wrap(p.ry + wrap(Math.atan2(ix, iz) - p.ry) * Math.min(1, dt * (14 - 4 * Math.min(1, Math.hypot(p.vx, p.vz) / 8.7))));
   return started;
 }
 

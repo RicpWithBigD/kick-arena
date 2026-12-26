@@ -17,6 +17,7 @@ Aktueller Stand, offene Punkte und Fahrplan: `docs/STATUS.md` (nach jeder Phase 
 ## Befehle
 - `npm install`, `npm start` (http://localhost:8080, Port über `PORT`), `npm test` (ca. 15 s)
 - `npm run balance -- 30`: misst Fairness, Tore, Pässe und Trefferquoten. Nach jeder Änderung an Physik, Bots oder Torwart ausführen.
+- `npm run physics -- 12`: misst Ballphysik, Torquote nach Entfernung, Passquote und Rechenzeit.
 - `npm run netcheck`: misst Ruckler und Zweikämpfe über künstlich schlechte Leitungen (ca. 25 s). Nach jeder Änderung am Netzcode ausführen.
 - `node tools/loadtest.js 4 20`: Last mit 4 Matches, 20 s. Betrieb und Veröffentlichung: `docs/DEPLOYMENT.md`.
 - `http://localhost:8080/?debug` stellt `window.KA` für Tests in der Konsole bereit.
@@ -30,6 +31,9 @@ Aktueller Stand, offene Punkte und Fahrplan: `docs/STATUS.md` (nach jeder Phase 
 ## Regeln, die leicht kaputtgehen
 - `stepPlayer()` darf nur von Spieler und Eingabe abhängen, sonst weicht die Vorausberechnung im Browser vom Server ab (Test vorhanden).
 - Ergebnisse dürfen nie von der Reihenfolge der Spieler abhängen. Früher gewann das zuerst berechnete Team 78 von 80 Matches.
+- Flugbahnen nur mit `flyBall()`/`solveShot()`/`solveRoll()` (`shared/ball.js`) vorhersagen, nie mit eigenen Formeln. Drall steht in `wx/wy/wz`; wer den Ball neu setzt, nutzt `stopBall()`, `placeBall()` oder `rollSpin()`.
+- Bots müssen spiegelgleich entscheiden: beim Vergleichen von Möglichkeiten nichts überschreiben, was in die Bewertung eingeht, und Links/Rechts mit der Angriffsrichtung spiegeln (Spiegelprobe in `test/physics.test.js`).
+- Körperkontakt (`separate()`) erst für alle Paare berechnen, dann anwenden; sonst zählt wieder die Reihenfolge.
 - Aktionen (`sh`, `p`, `t`, `k`) sind hochzählende Zähler, keine An/Aus-Werte.
 - Im Duell schießen beide auf das rechte Tor: `attackDir(m, p)` statt Teamfarbe verwenden.
 - Fehlende Eingaben überbrückt der Server und rechnet sie in `catchUp()` (`shared/match.js`) nach. Neue Bewegungswerte gehören deshalb in `SELF` (`shared/player.js`).

@@ -6,8 +6,7 @@ export const GD = 2.2;                // Tortiefe
 export const BR = 0.24;               // Ballradius (leicht vergrößert, damit gut sichtbar)
 export const POST = 0.1;              // Pfostenradius
 export const TICK = 1 / 60;
-export const GRAVITY = 17;
-export const AIR_DRAG = 0.1, ROLL_DRAG = 0.55;
+export const GRAVITY = 12;           // etwas mehr als in echt (9,81): hält den Ball auf dem kleinen Platz im Spiel
 
 export const clamp = (v, a, b) => Math.min(b, Math.max(a, +v || 0));
 export const wrap = a => ((a + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI;

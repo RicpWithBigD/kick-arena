@@ -1,6 +1,6 @@
 // Schiedsrichter: Fouls, Karten, Freistöße und Elfmeter.
 import { L, W, ACT, clamp, wrap } from './core.js';
-import { placeBall } from './ball.js';
+import { placeBall, stopBall } from './ball.js';
 import { resetKeeper } from './keeper.js';
 import { aimAtGoal, LEVELS } from './bot.js';
 
@@ -38,7 +38,7 @@ export function callFoul(m, p, q, angle = Math.PI) {
   if (card === CARD.RED) p.rc++; else if (card === CARD.WARNING) p.wn++;
   m.ph = 'foul';
   m.foul = { step: 0, t: 0, near: 0, card, second, reason, by: m.p.indexOf(p), on: m.p.indexOf(q), x: q.x, z: q.z, pen: pen ? 1 : 0 };
-  Object.assign(m.b, { vx: 0, vy: 0, vz: 0, spin: 0, own: -1 });
+  stopBall(m.b);
   m.p.forEach(o => { o.tk = o.trk = 0; o.want = null; o.has = 0; });
   m.emit('foul', m.foul.by);
 }

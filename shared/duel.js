@@ -49,7 +49,7 @@ export function stepDuel(m, dt) {
   d.t -= dt;
   if (d.st === 'prep') { s.last.sh = s.i.sh; s.last.p = s.i.p; if (d.t <= 0) { d.st = 'aim'; d.t = AIM_TIME; d.kicks = m.kicks; m.emit('whistle', -1); } return; }
   if (d.st === 'aim') {
-    if (s.bot && d.t < AIM_TIME - 1.6 && !d.shotBy) { d.shotBy = 1; aimAtGoal(m, s, LEVELS[m.level], 0.74 + m.rng() * 0.12); s.i.fs = m.rng() < 0.6 ? (m.rng() < 0.5 ? -1 : 1) : 0; }
+    if (s.bot && d.t < AIM_TIME - 1.6 && !d.shotBy) { d.shotBy = 1; aimAtGoal(m, s, LEVELS[m.level], 0.74 + m.rng() * 0.12); s.i.fs = m.rng() < 0.6 ? -Math.sign(s.i.tz) : 0; }
     if (m.kicks > d.kicks) { d.st = 'flight'; d.t = 3.2; } else if (d.t <= 0) finish(m, false);
     return;
   }

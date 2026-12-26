@@ -3,7 +3,7 @@
 import { L, GW, TICK, ACT, GK, BR, createRng } from './core.js';
 import { createBall, placeBall, flyBall, collideArena, goalAt, ballSpeed } from './ball.js';
 import { createPlayer, resetPlayer, stepPlayer, cleanInput, emptyInput, packSelf, packMove } from './player.js';
-import { canKick, shoot, pass, controlBall, resolveTackle, trickOnBall } from './kick.js';
+import { canKick, shoot, pass, controlBall, bodyContact, resolveTackle, trickOnBall } from './kick.js';
 import { createKeeper, resetKeeper, stepKeeper, keeperContact } from './keeper.js';
 import { createRef, callFoul, stepFoul, stepRef, botSetPiece } from './referee.js';
 import { startDuel, stepDuel, duelGoal, wallContact, packDuel } from './duel.js';
@@ -129,13 +129,16 @@ function stepPlayers(m, dt) {
   separate(m);
 }
 
+/** Körperkontakt: Alle Paare werden aus demselben Stand berechnet und dann gemeinsam angewendet, damit die Reihenfolge nichts ändert. */
 function separate(m) {
+  const add = m.p.map(() => [0, 0, 0, 0]);
   for (let a = 0; a < m.p.length; a++) for (let c = a + 1; c < m.p.length; c++) {
     const p = m.p[a], q = m.p[c], dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz);
     if (p.off || q.off || d >= 0.8 || d < 0.001) continue;
-    const k = (0.8 - d) / 2 / d;
-    p.x -= dx * k; p.z -= dz * k; q.x += dx * k; q.z += dz * k;
+    const nx = dx / d, nz = dz / d, k = (0.8 - d) / 2, push = Math.max(0, (p.vx - q.vx) * nx + (p.vz - q.vz) * nz) * 0.5;      // gleich schwere Körper teilen sich das Tempo aufeinander zu
+    const A = add[a], C = add[c]; A[0] -= nx * k; A[1] -= nz * k; A[2] -= nx * push; A[3] -= nz * push; C[0] += nx * k; C[1] += nz * k; C[2] += nx * push; C[3] += nz * push;
   }
+  m.p.forEach((p, n) => { p.x += add[n][0]; p.z += add[n][1]; p.vx += add[n][2]; p.vz += add[n][3]; });
 }
 
 /** Ball in kleinen Teilschritten bewegen, damit harte Schüsse nichts durchschlagen. */
@@ -149,6 +152,7 @@ function stepBall(m, dt) {
     if (thump > 4) m.emit('bounce', -1, Math.round(thump));
     if (m.duel) wallContact(m);
     collideArena(b, hit);
+    if (m.ph === 'play') bodyContact(m);
     if (m.ph !== 'goal') for (const g of m.g) if (keeperContact(m, g)) return 0;
     const goal = goalAt(b);
     if (goal && m.ph !== 'goal') return goal;
