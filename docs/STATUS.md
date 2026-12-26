@@ -18,7 +18,6 @@ Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 45 %** (Schätz
 - Keine Touch-Steuerung (Handy: nur Menüs), keine freie Tastenbelegung
 - Figuren sind berechnete Modelle, Trikotsäume wirken aus nächster Nähe leicht unregelmäßig, Hände ohne Finger
 - Schusszeitpunkt wird online erst vom Server bestätigt, es gibt keinen Verzögerungsausgleich bei Zweikämpfen
-- Bots passen im 1v1 ziellos nach vorne statt nur zu dribbeln
 - Räume liegen nur im Speicher: Server-Neustart beendet laufende Matches
 
 ## Fahrplan
