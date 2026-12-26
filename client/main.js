@@ -6,12 +6,12 @@ import { Game } from './game.js';
 import { Replay } from './replay.js';
 import { Net } from './net.js';
 import { Input, defaultBinds } from './input.js';
-import { sound, unlock, setVolume, crowd } from './audio.js';
-import { L } from '../shared/core.js';
+import { sound, unlock, setVolume, crowd, bake, listen, debugAudio } from './audio.js';
+import { L, clamp } from '../shared/core.js';
 
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const store = { get(k, d) { try { return localStorage.getItem('ka_' + k) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('ka_' + k, v); } catch { /* egal */ } } };
-const opt = { volume: +store.get('volume', 0.7), quality: store.get('quality', 'high'), camera: store.get('camera', 'chase'), level: +store.get('level', 1), kit: cleanKit(+store.get('kit', 0)), nr: cleanNumber(+store.get('nr', 10)) || 10, rival: +store.get('rival', -1) };
+const opt = { volume: +store.get('volume', 0.7), fx: +store.get('fx', 1), crowd: +store.get('crowd', 0.8), quality: store.get('quality', 'high'), camera: store.get('camera', 'chase'), level: +store.get('level', 1), kit: cleanKit(+store.get('kit', 0)), nr: cleanNumber(+store.get('nr', 10)) || 10, rival: +store.get('rival', -1) };
 if (!KITS[opt.rival]) opt.rival = -1;
 if (!['low', 'mid', 'high'].includes(opt.quality)) opt.quality = 'high';
 
@@ -59,11 +59,11 @@ function finish(s) {
 }
 
 function onEvent([type, who, a, b], v) {
-  const p = game?.roster[who], loud = game && !paused;
+  const p = game?.roster[who], loud = game && !paused, spot = ['tackle', 'trick'].includes(type) && v.p[who] ? v.p[who] : v.b;
   if (type === 'goal') {
     const team = game?.mode === 'duel' ? p.team : v.s.gl; world.celebrate(team, v.b);
     if (game && game.mode !== 'duel') { const own = p && p.team === team ? who : v.p.findIndex((q, j) => game.roster[j].team === team && !q.off); if (own >= 0) replay.goal(own, v.b.x > 0 ? 1 : -1); }
-    if (loud) { sound.goal(); banner('TOR!', 2600, game.mode === 'duel' ? p.name : a ? `Eigentor von ${p.name}` : p ? p.name : `Team ${teamName(team)}`); }
+    if (loud) { sound.goal(!me() || me().team === team ? 1 : 0, v.b); banner('TOR!', 2600, game.mode === 'duel' ? p.name : a ? `Eigentor von ${p.name}` : p ? p.name : `Team ${teamName(team)}`); }
     return;
   }
   if (['shot', 'post', 'save'].includes(type)) world.stadium.joy(-1, { shot: 0.32, post: 0.65, save: 0.6 }[type]);
@@ -73,7 +73,7 @@ function onEvent([type, who, a, b], v) {
   else if (type === 'card') {
     sound.card(); const e = $('#cardBox'), c = ['', '#ffd400', '#e11d2e', '#ff9f43'][a]; e.querySelector('i').style.background = c; e.querySelector('b').textContent = ['', 'Gelbe Karte', b ? 'Gelb-Rote Karte' : 'Rote Karte', 'Verwarnung'][a]; e.querySelector('span').textContent = p.name + (a === 2 ? ' fehlt bis zum nächsten Tor' : ''); e.classList.add('on'); setTimeout(() => e.classList.remove('on'), 2800);
     if (a < 3) world.setCard(who, c);
-  } else sound[type]?.(a);
+  } else sound[type]?.(a, spot);
 }
 
 function hud(v, dt) {
@@ -121,7 +121,7 @@ function frame(now) {
     if (game && v && screen === 'game') hud(v, dt);
     const shooting = game && v && screen === 'game' && aim && (!v.duel || v.duel.sh === game.me); world.showAim(shooting && !paused && !shot ? aim : null);
     document.body.style.cursor = screen === 'game' && !paused && aim ? 'none' : '';
-    world.render(shot?.dt ?? dt, shot?.v ?? v, shot?.cam ?? { ...cam, panX: input.pan.x, panY: input.pan.y }, dt); crowd(world.stadium.mood, !!game);
+    world.render(shot?.dt ?? dt, shot?.v ?? v, shot?.cam ?? { ...cam, panX: input.pan.x, panY: input.pan.y }, dt); const cp = world.camera.position; listen(cp.x, cp.z, world.look.x - cp.x, world.look.z - cp.z); crowd(world.stadium.mood, !!game && !paused, v ? clamp((Math.abs(v.b.x) - 14) / 13, 0, 1) : 0, v?.ph === 'play');
     if (game && !game.solo && !net.online && !game.dead && !game.lostAt) { game.lostAt = now; say('Verbindung unterbrochen. Verbinde neu …'); }
     if (game?.lostAt && now - game.lostAt > 40000) { say('Verbindung verloren.'); toMenu(); }
   } catch (e) { console.error(e); if (failed++ < 2) say('Fehler: ' + e.message); }
@@ -188,8 +188,9 @@ const act = {
 document.addEventListener('click', e => { unlock(); const b = e.target.closest('[data-a]'); if (!b) return; sound.click(); const [k, v] = b.dataset.a.split(':'); act[k]?.(v); b.blur(); });
 $('#bots').onchange = e => net.send('set', { bots: e.target.checked ? 1 : 0 });
 $('#code').onkeydown = e => { if (e.key === 'Enter') act.code(); };
-$('#name').value = store.get('name', ''); $('#volume').value = opt.volume; $('#quality').value = opt.quality; $('#camera').value = opt.camera; drawLevel(); setVolume(opt.volume);
-$('#volume').oninput = e => { opt.volume = +e.target.value; setVolume(opt.volume); store.set('volume', opt.volume); };
+$('#name').value = store.get('name', ''); $('#quality').value = opt.quality; $('#camera').value = opt.camera; drawLevel(); setVolume({ all: opt.volume, fx: opt.fx, crowd: opt.crowd });
+for (const [id, k] of [['volume', 'all'], ['fx', 'fx'], ['crowd', 'crowd']]) { $('#' + id).value = opt[id]; $('#' + id).oninput = e => { opt[id] = +e.target.value; setVolume({ [k]: opt[id] }); store.set(id, opt[id]); }; }
+$('#fx').onchange = () => sound.shot(); $('#crowd').onchange = () => sound.miss();
 $('#rival').innerHTML = '<option value="-1">Zufall</option>' + KITS.map((k, i) => `<option value="${i}">${k[0].name}</option>`).join(''); $('#rival').onchange = e => { opt.rival = +e.target.value; saveKit(); };
 $('#nr').onchange = e => { opt.nr = cleanNumber(Math.round(+e.target.value)) || opt.nr; e.target.value = opt.nr; saveKit(); drawKits(); };
 $('#camera').onchange = e => { opt.camera = e.target.value; store.set('camera', opt.camera); };
@@ -198,6 +199,6 @@ input.onMenu = () => { if ($('#options').classList.contains('on')) closeOptions(
 addEventListener('gamepadconnected', () => { say('Controller verbunden'); net.send('set', { pad: 1 }); }); addEventListener('gamepaddisconnected', () => say('Controller getrennt'));
 
 setTimeout(async () => {
-  try { await loadFigures(); world = new World($('#c'), opt.quality); startDemo(); show('main'); net.connect(); requestAnimationFrame(frame); $('#load').classList.add('off'); } catch (e) { console.error(e); $('#loadText').textContent = 'Die 3D-Grafik konnte nicht gestartet werden: ' + e.message; }
+  try { await loadFigures(); world = new World($('#c'), opt.quality); startDemo(); show('main'); net.connect(); requestAnimationFrame(frame); $('#load').classList.add('off'); bake(); } catch (e) { console.error(e); $('#loadText').textContent = 'Die 3D-Grafik konnte nicht gestartet werden: ' + e.message; }
 }, 30);
-if (new URLSearchParams(location.search).has('debug')) window.KA = { get world() { return world; }, get game() { return game || demo; }, net, input, solo, opt };
+if (new URLSearchParams(location.search).has('debug')) window.KA = { get world() { return world; }, get game() { return game || demo; }, net, input, solo, opt, sound, debugAudio };
