@@ -24,13 +24,14 @@ function leave(c){const r=c.room;if(!r)return;c.room=null;r.pl=r.pl.filter(p=>p!
  if(!r.pl.length)rooms.delete(r.code);else push(r)}
 function join(c,d){leave(c);c.n=String(d.n||'Spieler').slice(0,12);c.d=d.d=='🎮'?'🎮':'⌨️';c.r=0;c.j=-1;const mode=d.mode==2?2:1;let r;
  if(d.kind=='q'){r=[...rooms.values()].find(x=>x.q&&!x.g&&x.mode==mode&&x.pl.length<cap(x))||mk(mode,1)}
+ else if(d.kind=='fkq'){r=[...rooms.values()].find(x=>x.fkd&&!x.g&&x.pl.length<2)||mk(1,0);if(r)r.fkd=1}
  else if(d.kind=='mk')r=mk(1,0);
  else{r=rooms.get(String(d.code||'').toUpperCase().replace(/[^A-Z0-9]/g,''));if(!r)return c.send('err','Keine Lobby mit diesem Code gefunden');if(r.g)return c.send('err','Match läuft bereits');if(r.pl.length>=cap(r))return c.send('err','Lobby ist voll')}
  c.t=tc(r,0)<=tc(r,1)?0:1;c.room=r;r.pl.push(c);push(r)}
 function start(c){const r=c.room;if(!r||c!==r.pl[0]||!okStart(r))return c.send('err','Start nicht möglich');
  const ro=r.pl.map((p,j)=>(p.j=j,{peer:p.id,name:p.n,team:p.t}));let k=0;
  for(const t of[0,1])while(ro.filter(x=>x.team==t).length<cap(r)/2)ro.push({peer:'bot'+k,name:'Bot '+(++k),team:t,bot:1});
- const S=Sim(cl,wrap,L,W,GW,GH,BR);S.init(ro,300);r.g={S,acc:0,sn:0,last:Date.now()};bc(r,'start',{id:Math.random().toString(36).slice(2,10),roster:ro,h:'srv',tl:300});push(r)}
+ const S=Sim(cl,wrap,L,W,GW,GH,BR);S.init(ro,300);r.g={S,acc:0,sn:0,last:Date.now(),fkd:r.fkd||0};bc(r,'start',{id:Math.random().toString(36).slice(2,10),roster:ro,h:'srv',tl:300,fkd:r.fkd});push(r)}
 function msg(c,k,d){d=d||{};
  if(k=='join')join(c,d);else if(k=='leave')leave(c);
  else if(k=='inp'){const r=c.room;if(r&&r.g&&c.j>=0)r.g.S.inp(c.j,d)}
