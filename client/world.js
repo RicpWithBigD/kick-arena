@@ -6,10 +6,11 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { buildStadium } from './stadium.js';
-import { Figure, KITS, WALL } from './figure.js';
+import { Figure, DUMMY, WALL } from './figure.js';
+import { getKit, pickOthers } from '../shared/kits.js';
 import { L, W, GD, BR, ACT, clamp } from '../shared/core.js';
 
-export const TEAM = ['#3b82f6', '#ef4444'], TEAM_NAME = ['BLAU', 'ROT'];
+export const css = h => '#' + h.toString(16).padStart(6, '0');
 
 function ballTexture() {
   const c = document.createElement('canvas'); c.width = 1024; c.height = 512;
@@ -91,24 +92,35 @@ export class World {
   }
 
   celebrate(team, ball) {
-    const c = [new THREE.Color(TEAM[team]), new THREE.Color('#fff'), new THREE.Color('#ffd23e')], { p, v, n } = this.conf;
+    const c = [new THREE.Color(this.kits[team].jersey), new THREE.Color('#fff'), new THREE.Color('#ffd23e')], { p, v, n } = this.conf;
     for (let i = 0; i < n; i++) { const s = i % 2 ? 1 : -1; p.set([ball.x > 0 ? L - 1 : -L + 1, 0.5, s * (W - 1)], i * 3); v.set([-Math.sign(ball.x) * Math.random() * 13, 9 + Math.random() * 9, -s * Math.random() * 15], i * 3); this.confMesh.setColorAt(i, c[i % 3]); }
     this.confMesh.instanceColor.needsUpdate = true; this.conf.t = 5; this.confMesh.visible = true; this.shake = 0.5; this.stadium.joy(team, 1); this.stadium.joy(1 - team, 0.15); this.stadium.netHit(ball, 0.7);
   }
 
   clear() { for (const f of [...this.players, ...this.keepers, ...this.wall, this.ref]) if (f) { f.tag?.material.map.dispose(); f.tag?.material.dispose(); f.dispose(); } this.players = []; this.keepers = []; this.wall = []; this.ref = null; }
 
-  setup(roster, me, duel) {
-    this.clear(); this.me = me;
-    const add = f => { this.scene.add(f.root); return f; }, nums = [0, 0];
+  /** kits: Trikotnummern beider Teams aus shared/kits.js */
+  setup(roster, me, duel, kits) {
+    this.clear(); this.me = me; this.kits = kits.map(getKit); const others = pickOthers(...kits); this.stadium.fans(...this.kits);
+    const add = f => { this.scene.add(f.root); return f; }, used = [new Set(), new Set()];
+    const number = r => { const n = [r.nr, 10, 7, 9].find(k => k && !used[r.team].has(k)); used[r.team].add(n); return String(n); };
     this.players = roster.map((r, j) => {
-      const f = add(new Figure(r.team ? KITS.red : KITS.blue, String([10, 7][nums[r.team]++] || 9), j * 2 + r.name.length)); f.name = r.name; f.tag = nameTag(j === me ? 'DU' : r.name, TEAM[r.team]); f.root.add(f.tag); return f;
+      const f = add(new Figure(this.kits[r.team], number(r), j * 2 + r.name.length)); f.name = r.name; f.tag = nameTag(j === me ? 'DU' : r.name, css(this.kits[r.team].jersey)); f.root.add(f.tag); return f;
     });
-    this.keepers = [0, 1].map(t => add(new Figure(t ? KITS.gk1 : KITS.gk0, '1', 3 + t)));
-    this.ref = add(new Figure(KITS.ref, '', 1));
+    this.keepers = [0, 1].map(t => add(new Figure(others.goalies[t], '1', 3 + t)));
+    this.ref = add(new Figure(others.referee, '', 1));
     this.card = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.125, 0.006), new THREE.MeshBasicMaterial({ color: 0xffd400 })); this.card.position.set(0, -0.17, 0.03); this.card.visible = false; this.ref.b.handR.add(this.card);
-    if (duel) this.wall = [0, 1, 2].map(i => add(new Figure(KITS.wall, '', i)));
+    if (duel) this.wall = [0, 1, 2].map(i => add(new Figure(DUMMY, '', i)));
     this.snapCam = true;
+  }
+
+  /** Umkleide: eine einzelne Figur im gewählten Trikot. kit = null beendet die Ansicht. */
+  showcase(kit, number, look = 0) {
+    if (this.model) { this.model.dispose(); this.model = null; } else if (kit !== null) this.snapCam = true;
+    const on = kit !== null; for (const o of [this.ball, this.shade]) o.visible = !on;
+    if (!on) { this.snapCam = true; return; }
+    for (const f of [...this.players, ...this.keepers, ...this.wall, this.ref]) if (f) f.root.visible = false;
+    this.marker.visible = false; this.model = new Figure(getKit(kit), String(number), look); this.model.full = null; this.scene.add(this.model.root);
   }
 
   setCard(j, color) { const f = this.players[j]; if (f) f.tag.draw(j === this.me ? 'DU' : f.name, color); }
@@ -127,7 +139,8 @@ export class World {
     this.stadium.near.visible = cam.mode !== 'tv';
     if (cam.mode !== this.mode) { if (this.closeup || this.mode === 'replay' || this.mode === 'cheer') { this.snapCam = true; this.trailPts.length = 0; } this.mode = cam.mode; }
     this.time += dt; this.pace(real ?? dt);
-    if (v) this.pose(dt, v);
+    if (this.model) { this.model.update({ x: 0, y: 0, z: 0, ry: this.time * 0.7, vx: 0, vz: 0, act: 0 }, dt, null); this.model.detail(this.quality !== 'low'); }
+    else if (v) this.pose(dt, v);
     this.moveCamera(dt, v, cam); this.effects(dt, v); this.stadium.update(dt);
     if (this.composer) this.composer.render(dt); else this.renderer.render(this.scene, this.camera);
   }
@@ -177,7 +190,8 @@ export class World {
   /** cam: { mode: 'chase'|'tv'|'shooter'|'keeper'|'menu', dir, panX, panY } */
   moveCamera(dt, v, cam) {
     const w = this.want, l = this.tmp; let fov = 50, ease = 4.5;
-    if (!v || cam.mode === 'menu') { const a = this.time * 0.05; w.set(Math.cos(a) * 25, 7.5 + Math.sin(this.time * 0.11) * 2.5, Math.sin(a) * 15.5); l.set(v ? v.b.x * 0.35 : 0, 1, v ? v.b.z * 0.35 : 0); ease = 1.5; fov = 46; }
+    if (cam.mode === 'kit') { const x = this.camera.aspect > 1 ? -0.42 * this.camera.aspect : 0; w.set(x, 1.35, 4.3); l.set(x, 0.98, 0); fov = 34; }
+    else if (!v || cam.mode === 'menu') { const a = this.time * 0.05; w.set(Math.cos(a) * 25, 7.5 + Math.sin(this.time * 0.11) * 2.5, Math.sin(a) * 15.5); l.set(v ? v.b.x * 0.35 : 0, 1, v ? v.b.z * 0.35 : 0); ease = 1.5; fov = 46; }
     else if (cam.mode === 'cheer') { const f = this.players[cam.who], p = f.root.position, a = f.root.rotation.y + 0.55 + cam.t * 0.16; w.set(clamp(p.x + Math.sin(a) * 4.3, -L + 0.6, L - 0.6), 1.55 + cam.t * 0.12, clamp(p.z + Math.cos(a) * 4.3, -W + 0.6, W - 0.6)); l.set(p.x, 1.22, p.z); fov = 36; ease = 9; }
     else if (cam.mode === 'replay') { const s = cam.side; if (cam.angle) { w.set(s * (L + GD + 1.7), 2.3, 3.2); fov = 48; } else { w.set(s * (L - 7), 2.1, W - 1.2); fov = 34; } l.set(v.b.x, Math.max(0.7, v.b.y * 0.8), v.b.z); ease = 7; }
     else if (cam.mode === 'shooter') { const d = v.duel, a = Math.atan2(L - d.bx, -d.bz), fly = d.st === 'flight' || d.st === 'result' ? 1 : 0; const o = 1.25 * (d.w[1][1] > d.bz * 0.6 ? 1 : -1), back = 5.4 - fly * 1.6; w.set(d.bx - Math.sin(a) * back - Math.cos(a) * o, 2.7, d.bz - Math.cos(a) * back + Math.sin(a) * o); l.set(L, 1.1, 0); fov = 44 - fly * 6; ease = 3; }

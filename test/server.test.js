@@ -46,6 +46,14 @@ test('Private 2v2-Lobby mit Code, Teamwechsel, Bots und Eingaben', async t => {
   assert.equal([...app.rooms.rooms.values()][0].match.level, 2);
 });
 
+test('Trikots: beide sehen dieselbe Auswahl, Ähnliches weicht aus, auch nach Wiedereinstieg', async t => {
+  const { client } = await setup(t), a = await client(), b = await client();
+  a.send('join', { kind: 'quick', mode: '1', name: 'A', kit: 3, nr: 23 }); await a.until(c => c.got.lobby, 'Lobby'); b.send('join', { kind: 'quick', mode: '1', name: 'B', kit: 999, nr: 'x' }); b.send('set', { kit: 3, nr: 5 });
+  await a.until(c => c.got.start, 'Start'); await b.until(c => c.got.start, 'Start');
+  assert.deepEqual(a.got.start.kits, [6, 7]); assert.deepEqual(b.got.start.kits, [6, 7]); assert.deepEqual(a.got.start.roster.map(r => r.nr), [23, 5]);
+  const token = b.got.hi.token; b.ws.terminate(); await a.until(c => c.got.note, 'Abbruch'); const back = await client(token); await back.until(c => c.got.start, 'Wiedereinstieg'); assert.deepEqual(back.got.start.kits, [6, 7]);
+});
+
 test('Verbindungsabbruch: Bot übernimmt, Rückkehr in dasselbe Match', async t => {
   const { client, app } = await setup(t), a = await client(), b = await client();
   a.send('join', { kind: 'quick', mode: '1', name: 'A' }); b.send('join', { kind: 'quick', mode: '1', name: 'B' });

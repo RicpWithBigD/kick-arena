@@ -168,15 +168,20 @@ function stands(scene, density) {
         transformed.x += sin(uTime * 1.3 + ph) * 0.04 * transformed.y;`);
   };
   const crowd = new THREE.InstancedMesh(geo, mat, spots.length); crowd.frustumCulled = false;
-  const blue = [0x1f4fb8, 0x1a3f94, 0xb9c4d8, 0x1c2438, 0x3f6fb5], red = [0xb32028, 0x8f1a22, 0xd0bcbc, 0x2c181c, 0xa8434a], mix = [0x555b66, 0xa4a8ae, 0x2a2b30, 0x6f5b3e, 0x23362c, 0x1a1c22, 0x3d4a5e, 0x787068];
+  const mix = [0x555b66, 0xa4a8ae, 0x2a2b30, 0x6f5b3e, 0x23362c, 0x1a1c22, 0x3d4a5e, 0x787068];
+  const fan = [];                                            // Anhänger tragen die Farben ihres Teams
   spots.forEach(([v, ry], i) => {
-    const red_ = v.x + (Math.random() - 0.5) * 16 > 0 ? 1 : 0, pal = Math.random() < 0.55 ? (red_ ? red : blue) : mix, k = 0.9 + Math.random() * 0.22;
-    o.position.set(v.x + (Math.random() - 0.5) * 0.12, v.y, v.z); o.rotation.y = ry + (Math.random() - 0.5) * 0.5; o.scale.setScalar(k); o.updateMatrix(); crowd.setMatrixAt(i, o.matrix); crowd.setColorAt(i, c.set(pal[Math.floor(Math.random() * pal.length)]));
+    const red_ = v.x + (Math.random() - 0.5) * 16 > 0 ? 1 : 0, own = Math.random() < 0.55, k = 0.9 + Math.random() * 0.22;
+    o.position.set(v.x + (Math.random() - 0.5) * 0.12, v.y, v.z); o.rotation.y = ry + (Math.random() - 0.5) * 0.5; o.scale.setScalar(k); o.updateMatrix(); crowd.setMatrixAt(i, o.matrix); crowd.setColorAt(i, c.set(mix[Math.floor(Math.random() * mix.length)])); if (own) fan.push([i, red_, Math.random()]);
     seed.set([Math.random(), Math.random(), red_], i * 3);
   });
   geo.setAttribute('aSeed', new THREE.InstancedBufferAttribute(seed, 3));
   scene.add(crowd);
-  return { uniforms, crowd, total: spots.length };
+  const fans = (...kits) => {
+    const pal = kits.map(k => [k.jersey, k.jersey, k.second, k.trim, k.shorts].map((h, i) => new THREE.Color(h).lerp(new THREE.Color(0x3a3d46), 0.12).multiplyScalar(i === 1 ? 0.72 : 0.92)));
+    for (const [i, side, r] of fan) crowd.setColorAt(i, pal[side][Math.floor(r * 5)]); crowd.instanceColor.needsUpdate = true;
+  };
+  return { uniforms, crowd, fans };
 }
 
 function floodlights(scene) {
@@ -208,6 +213,7 @@ export function buildStadium(scene, quality) {
   return {
     near: ads.near,                                            // Glaswand vor der TV-Kamera
     joy(team, v) { if (team < 0) { joy[0] = Math.max(joy[0], v); joy[1] = Math.max(joy[1], v); } else joy[team] = Math.max(joy[team], v); },
+    fans: crowd.fans,
     get mood() { return Math.max(joy[0], joy[1]); },
     netHit(ball, power) { const n = nets[ball.x > 0 ? 1 : 0]; n.set(ball.x, ball.y, ball.z, Math.min(0.75, power)); },
     update(dt) {

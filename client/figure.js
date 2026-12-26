@@ -4,14 +4,8 @@ import { ACT, GK, wrap, clamp } from '../shared/core.js';
 
 export const WALL = 40, WAIT = 41;   // zusätzliche Posen nur für die Anzeige
 
-export const KITS = {
-  blue: { jersey: 0x1449c4, dark: 0x0b2a78, trim: 0xf4f6fa, shorts: 0xf0f2f6, sock: 0x1449c4, boot: 0xc8f02c, accent: 0x14161c, num: '#ffffff' },
-  red: { jersey: 0xb81426, dark: 0x6d0a16, trim: 0xf6f0ea, shorts: 0x17161b, sock: 0xb81426, boot: 0xf2f3f5, accent: 0xd8202f, num: '#ffffff' },
-  gk0: { jersey: 0xe09a00, dark: 0xb87400, trim: 0x1b1d24, shorts: 0x1b1d24, sock: 0xe09a00, boot: 0x1d1f26, accent: 0xf2a900, num: '#17181d', glove: 0xf0f1f4 },
-  gk1: { jersey: 0x0f8f5a, dark: 0x0a5c3b, trim: 0xf2f4f3, shorts: 0x0b2f22, sock: 0x0f8f5a, boot: 0xf0f0f0, accent: 0x12a86b, num: '#ffffff', glove: 0xf0f1f4 },
-  ref: { jersey: 0x17191f, dark: 0x0d0e12, trim: 0xd9e23c, shorts: 0x131419, sock: 0x17191f, boot: 0x101013, accent: 0x30323a, num: '' },
-  wall: { jersey: 0x59626f, dark: 0x434b57, trim: 0xf0b400, shorts: 0x333944, sock: 0x59626f, boot: 0x23272e, accent: 0x8a919c, num: '' },
-};
+/** Dummys der Freistoßmauer. Alle übrigen Trikots stehen in shared/kits.js. */
+export const DUMMY = { pat: 1, jersey: 0x59626f, second: 0x434b57, trim: 0xf0b400, shorts: 0x333944, sock: 0x59626f, boot: 0x23272e, accent: 0x8a919c, plain: 1 };
 
 let data = null;
 /** Lädt Modelle und Texturen einmalig. Muss vor der ersten Figur abgeschlossen sein. */
@@ -58,16 +52,25 @@ function kitShader(s) {
   Object.assign(s.uniforms, this.userData.u);
   s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 ex; varying vec4 vKit;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvKit = vec4(uv, ex);');
   s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-    varying vec4 vKit; uniform vec3 uJersey, uDark, uTrim, uShorts, uSock, uGlove; uniform sampler2D uNum; uniform float uHasNum;
+    varying vec4 vKit; uniform vec3 uJersey, uDark, uTrim, uShorts, uSock, uGlove; uniform sampler2D uNum; uniform float uHasNum, uPat;
     float printed(vec2 p) { return all(greaterThan(p, vec2(0.0))) && all(lessThan(p, vec2(1.0))) ? texture2D(uNum, p).a * uHasNum : 0.0; }
     float cloth(vec2 p) { return sin(p.x * 46.0 + 2.2 * sin(p.y * 31.0)) * sin(p.y * 38.0 + 1.7 * sin(p.x * 27.0)) * 0.0011; }`)
     .replace('#include <color_fragment>', `#include <color_fragment>
     float region = floor(vKit.z + 0.5), face = (vKit.z - region) / 0.4, x = vKit.x, y = vKit.y, d = vKit.w, ink = 0.0; vec3 col;
     if (region < 0.5) {
-      col = mix(uJersey, uDark, 0.32 * smoothstep(0.35, 0.65, abs(fract(x * 11.0) - 0.5) * 2.0));
-      if (abs(x) < 0.225 && y < 1.34) col = mix(uDark, col, smoothstep(0.2, 0.26, abs(face)));
+      float m = 0.0, blank = face < 0.0 && abs(x) < 0.16 && y < 1.47 ? 0.0 : 1.0;      // Rückennummer steht immer auf einfarbigem Feld
+      if (uPat < 0.5) m = 0.32 * smoothstep(0.35, 0.65, abs(fract(x * 11.0) - 0.5) * 2.0);
+      else if (uPat < 1.5) m = 0.0;
+      else if (uPat < 2.5) m = blank * smoothstep(0.46, 0.54, abs(fract(y * 7.5) - 0.5) * 2.0);
+      else if (uPat < 3.5) m = blank * smoothstep(-0.002, 0.002, x);
+      else if (uPat < 4.5) m = blank * step(abs(x), 0.21) * smoothstep(0.052, 0.048, abs(y - 1.24 - x * 1.15));
+      else if (uPat < 5.5) m = blank * smoothstep(0.46, 0.54, abs(fract(x * 7.4 + 0.5) - 0.5) * 2.0);
+      else m = smoothstep(1.5, 0.98, y);
+      col = mix(uJersey, uDark, m);
+      if ((uPat < 1.5 || uPat > 5.5) && abs(x) < 0.225 && y < 1.34) col = mix(uDark, col, smoothstep(0.2, 0.26, abs(face)));
       col = mix(uTrim, col, smoothstep(0.013, 0.015, d));
       ink = face < 0.0 ? printed(vec2(0.5 - x / 0.25, (y - 1.3) / 0.27 + 0.5)) : printed(vec2(0.5 + x / 0.095, (y - 1.27) / 0.1 + 0.5));
+      if (uPat > 3.5 && uPat < 4.5 && face > 0.0) ink = 0.0;                          // die Schärpe ersetzt die Brustnummer
       col = mix(col, uTrim, ink);
       if (face > 0.0) {                                       // Wappen: Schild mit Rand und Balken
         vec2 q = vec2(x - 0.085, y - 1.375); float shield = max(abs(q.x) - 0.021 * sqrt(clamp((q.y + 0.03) / 0.034, 0.0, 1.0)), abs(q.y) - 0.028);
@@ -100,8 +103,8 @@ function numberTexture(text, color) {
 export class Figure {
   constructor(kit, number = '', look = 0) {
     const c = this.char = data.chars[look % data.chars.length], col = h => ({ value: new THREE.Color(h) });
-    this.num = numberTexture(kit.num ? number : '', '#fff');
-    const u = { uJersey: col(kit.jersey), uDark: col(kit.dark), uTrim: col(kit.trim), uShorts: col(kit.shorts), uSock: col(kit.sock), uGlove: col(kit.glove ?? 0xffffff), uNum: { value: this.num }, uHasNum: { value: kit.num ? 1 : 0 } };
+    this.num = numberTexture(kit.plain ? '' : number, '#fff');
+    const u = { uJersey: col(kit.jersey), uDark: col(kit.second), uTrim: col(kit.trim), uShorts: col(kit.shorts), uSock: col(kit.sock), uGlove: col(kit.glove ?? 0xffffff), uNum: { value: this.num }, uHasNum: { value: kit.plain ? 0 : 1 }, uPat: { value: kit.pat } };
     const cloth = this.cloth = new THREE.MeshStandardMaterial({ roughness: 0.82, side: THREE.DoubleSide }); cloth.userData.u = u; cloth.onBeforeCompile = kitShader; cloth.defines = { USE_UV: '' };
     const boot = this.boot = new THREE.MeshStandardMaterial({ roughness: 0.36 }); boot.userData.u = { uBoot: col(kit.boot), uAccent: col(kit.accent) }; boot.onBeforeCompile = bootShader; boot.defines = { USE_UV: '' };
     const bones = data.bones.map(() => new THREE.Bone());

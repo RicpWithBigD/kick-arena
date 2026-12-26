@@ -1,5 +1,6 @@
 // Einstieg: verbindet Menüs, Eingabe, Netzwerk, Match und Grafik.
-import { World, TEAM_NAME } from './world.js';
+import { World, css } from './world.js';
+import { KITS, getKit, pickKits, cleanKit, cleanNumber } from '../shared/kits.js';
 import { loadFigures } from './figure.js';
 import { Game } from './game.js';
 import { Replay } from './replay.js';
@@ -10,7 +11,8 @@ import { L } from '../shared/core.js';
 
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const store = { get(k, d) { try { return localStorage.getItem('ka_' + k) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('ka_' + k, v); } catch { /* egal */ } } };
-const opt = { volume: +store.get('volume', 0.7), quality: store.get('quality', 'high'), camera: store.get('camera', 'chase'), level: +store.get('level', 1) };
+const opt = { volume: +store.get('volume', 0.7), quality: store.get('quality', 'high'), camera: store.get('camera', 'chase'), level: +store.get('level', 1), kit: cleanKit(+store.get('kit', 0)), nr: cleanNumber(+store.get('nr', 10)) || 10, rival: +store.get('rival', -1) };
+if (!KITS[opt.rival]) opt.rival = -1;
 if (!['low', 'mid', 'high'].includes(opt.quality)) opt.quality = 'high';
 
 let world, game = null, demo = null, screen = 'main', lobby = null, lastSolo = null, paused = false, aim = null, resultAt = 0, hudOld = {}, playT = 0;
@@ -20,28 +22,29 @@ const input = new Input($('#c'), savedKeys()), replay = new Replay();
 const say = t => { const e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(say.t); say.t = setTimeout(() => e.classList.remove('on'), 3200); };
 const text = (id, v) => { if (hudOld[id] !== v) { hudOld[id] = v; $(id).textContent = v; } };
 const banner = (t, ms = 1500, small = '') => { const e = $('#banner'); e.textContent = t; if (small) { const s = document.createElement('small'); s.textContent = small; e.append(s); } e.classList.add('on'); clearTimeout(banner.t); banner.t = setTimeout(() => e.classList.remove('on'), ms); };
-function show(name) { screen = name; for (const s of ['main', 'lobby', 'options', 'result']) $('#' + s).classList.toggle('on', s === name); $('#hud').classList.toggle('on', name === 'game'); input.playing = name === 'game'; if (name !== 'game') pause(false); }
+function show(name) { if (screen === 'kit' && name !== 'kit') world?.showcase(null); screen = name; for (const s of ['main', 'lobby', 'options', 'result', 'kit']) $('#' + s).classList.toggle('on', s === name); $('#hud').classList.toggle('on', name === 'game'); input.playing = name === 'game'; if (name !== 'game') pause(false); }
 function pause(on) { paused = on && screen === 'game'; $('#pause').classList.toggle('on', paused); $('#pauseText').textContent = game && !game.solo ? 'Online läuft das Match weiter.' : ''; if (paused) $('#pause button').focus(); }
+const teamName = t => getKit(game.kits[t]).name + (t && game.kits[0] >> 1 === game.kits[1] >> 1 ? ' 2' : ''), ink = h => ((h >> 16 & 255) * 0.3 + (h >> 8 & 255) * 0.59 + (h & 255) * 0.11 > 150 ? '#10131c' : '#fff');
 const me = () => game && game.me >= 0 ? game.roster[game.me] : null;
 
 // ---------- Match ----------
 function begin(o) {
-  replay.stop(); demo = null; game = new Game({ ...o, send: (k, d) => net.send(k, d) }); input.reset(); hudOld = {}; resultAt = 0; playT = 0;
-  world.setup(o.roster, o.me, o.mode === 'duel'); show('game'); $('#duel').style.display = o.mode === 'duel' ? 'flex' : 'none'; $('#role').textContent = ''; $('#big').textContent = ''; $('#banner').classList.remove('on');
-  const duo = o.roster.length === 2; $('#n0').textContent = duo ? o.roster.find(r => !r.team).name : 'BLAU'; $('#n1').textContent = duo ? o.roster.find(r => r.team).name : 'ROT';
+  replay.stop(); demo = null; game = new Game({ ...o, send: (k, d) => net.send(k, d) }); game.kits = o.kits || [0, 2]; input.reset(); hudOld = {}; resultAt = 0; playT = 0;
+  world.setup(o.roster, o.me, o.mode === 'duel', game.kits); show('game'); $('#duel').style.display = o.mode === 'duel' ? 'flex' : 'none'; $('#role').textContent = ''; $('#big').textContent = ''; $('#banner').classList.remove('on');
+  const duo = o.roster.length === 2; for (const t of [0, 1]) { const e = $('#n' + t), c = getKit(game.kits[t]).jersey; e.textContent = duo ? o.roster.find(r => r.team === t).name : teamName(t); e.style.background = css(c); e.style.color = ink(c); }
   refreshKeys(); $('#keys').style.opacity = 1;
   if (o.mode === 'duel') $('#keys').textContent = '';
 }
 function solo(mode) {
   lastSolo = mode; if (lobby) { net.send('leave'); lobby = null; }
-  const n = mode === '2' ? 2 : 1, roster = [{ peer: 'me', name: playerName(), team: 0 }];
+  const n = mode === '2' ? 2 : 1, roster = [{ peer: 'me', name: playerName(), team: 0, nr: opt.nr }];
   for (let i = 1; i < n * 2; i++) roster.push({ peer: 'b' + i, name: 'Bot ' + i, team: i < n ? 0 : 1, bot: 1 });
-  begin({ roster, me: 0, mode: mode === 'duel' ? 'duel' : 'match', solo: true, level: opt.level });
+  begin({ roster, me: 0, mode: mode === 'duel' ? 'duel' : 'match', solo: true, level: opt.level, kits: pickKits(opt.kit, opt.rival < 0 ? null : opt.rival) });
 }
 function startDemo() {
   replay.stop();
   game = null; const roster = [0, 1, 2, 3].map(i => ({ peer: 'd' + i, name: '', team: i < 2 ? 0 : 1, bot: 1 }));
-  demo = new Game({ roster, me: -1, mode: 'match', solo: true, level: 2, time: 600 }); world.setup(roster, -1, false); world.players.forEach(f => { f.tag.scale.setScalar(0); });
+  demo = new Game({ roster, me: -1, mode: 'match', solo: true, level: 2, time: 600 }); world.setup(roster, -1, false, pickKits(opt.kit, opt.rival < 0 ? null : opt.rival)); world.players.forEach(f => { f.tag.scale.setScalar(0); });
 }
 function toMenu() { net.send('leave'); lobby = null; show('main'); startDemo(); }
 const playerName = () => { const n = $('#name').value.trim().slice(0, 12) || 'Spieler' + Math.floor(Math.random() * 90 + 10); $('#name').value = n; store.set('name', n); return n; };
@@ -49,7 +52,7 @@ const playerName = () => { const n = $('#name').value.trim().slice(0, 12) || 'Sp
 function finish(s) {
   const w = s.sc[0] > s.sc[1] ? 0 : 1, m = me(), won = m && m.team === w;
   $('#resTeam').textContent = game.mode === 'duel' ? 'Freistoß-Duell' : s.ot ? 'Entschieden durch Golden Goal' : 'Endstand';
-  $('#resTitle').textContent = !m ? `Team ${TEAM_NAME[w]} gewinnt` : won ? 'Sieg!' : 'Niederlage'; $('#resTitle').style.color = won ? 'var(--go)' : ''; $('#resScore').textContent = `${s.sc[0]} : ${s.sc[1]}`;
+  $('#resTitle').textContent = !m ? `${teamName(w)} gewinnt` : won ? 'Sieg!' : 'Niederlage'; $('#resTitle').style.color = won ? 'var(--go)' : ''; $('#resScore').textContent = `${s.sc[0]} : ${s.sc[1]}`;
   const st = s.s, sum = st ? st.poss[0] + st.poss[1] || 1 : 1, rows = !st || game.mode === 'duel' ? [] : [[Math.round(st.poss[0] / sum * 100) + ' %', 'Ballbesitz', 100 - Math.round(st.poss[0] / sum * 100) + ' %'], [st.shots[0], 'Schüsse', st.shots[1]], [st.saves[0], 'Paraden', st.saves[1]], [st.fouls[0], 'Fouls', st.fouls[1]]];
   $('#stats').innerHTML = rows.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join('');
   $('#toLobby').style.display = game.solo ? 'none' : ''; show('result');
@@ -60,7 +63,7 @@ function onEvent([type, who, a, b], v) {
   if (type === 'goal') {
     const team = game?.mode === 'duel' ? p.team : v.s.gl; world.celebrate(team, v.b);
     if (game && game.mode !== 'duel') { const own = p && p.team === team ? who : v.p.findIndex((q, j) => game.roster[j].team === team && !q.off); if (own >= 0) replay.goal(own, v.b.x > 0 ? 1 : -1); }
-    if (loud) { sound.goal(); banner('TOR!', 2600, game.mode === 'duel' ? p.name : a ? `Eigentor von ${p.name}` : p ? p.name : `Team ${TEAM_NAME[team]}`); }
+    if (loud) { sound.goal(); banner('TOR!', 2600, game.mode === 'duel' ? p.name : a ? `Eigentor von ${p.name}` : p ? p.name : `Team ${teamName(team)}`); }
     return;
   }
   if (['shot', 'post', 'save'].includes(type)) world.stadium.joy(-1, { shot: 0.32, post: 0.65, save: 0.6 }[type]);
@@ -90,7 +93,7 @@ function hud(v, dt) {
 }
 
 function cameraFor(v) {
-  const m = me(); if (!game || !m) return { mode: 'menu', dir: 1, fwd: [1, 0] };
+  const m = me(); if (!game || !m) return { mode: screen === 'kit' ? 'kit' : 'menu', dir: 1, fwd: [1, 0] };
   if (v?.duel) { const k = v.duel.sh !== game.me; return { mode: k ? 'keeper' : 'shooter', dir: 1, fwd: k ? [-1, 0] : [1, 0] }; }
   const dir = m.team ? -1 : 1; return { mode: opt.camera, dir, fwd: opt.camera === 'tv' ? [0, -1] : [dir, 0] };
 }
@@ -101,10 +104,10 @@ function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.1, Math.max(0.0005, (now - last) / 1000)); last = now;
   try {
-    let tap = false; const run = game || demo, cam = cameraFor(game?.cur), stop = paused && game?.solo;
+    let tap = false; const run = screen === 'kit' ? null : game || demo, cam = cameraFor(game?.cur), stop = paused && game?.solo;
     if (game && screen === 'game' && !paused) {
       const ph = game.cur?.ph, r = input.read(dt, cam.fwd, ph === 'play' || ph === 'fk' || ph === 'duel', () => world.pick(input.mouse.x, input.mouse.y, game.cur?.duel ? L : cam.dir * L)); aim = r.target; tap = r.tap;
-    } else input.menu($$('#pause.on button, .screen.on button:not(:disabled)').filter(b => b.offsetParent), () => { if (screen === 'options') closeOptions(); });
+    } else input.menu($$('#pause.on button, .screen.on button:not(:disabled)').filter(b => b.offsetParent), () => { if (screen === 'options') closeOptions(); else if (screen === 'kit') act.kitDone(); });
     const idle = { ...input.state, x: 0, z: 0, s: 0 }, v = stop ? game.cur : run?.update(dt, () => (screen === 'game' && !paused ? input.state : idle));
     if (v && !stop) for (const e of run.events) onEvent(e, v);
     if (demo && demo.cur?.ph === 'end') startDemo();
@@ -128,21 +131,37 @@ function frame(now) {
 const net = new Net({
   state(on, resumed) { $('#net').textContent = on ? 'Online' : 'Server nicht erreichbar, Solo geht immer'; if (on && !resumed && game && !game.solo) { say('Das Match ist nicht mehr verfügbar.'); toMenu(); } if (!on && screen === 'lobby') { say('Verbindung getrennt'); lobby = null; show('main'); } },
   lobby(d) { const first = !lobby; lobby = d; if (first && screen === 'main') show('lobby'); drawLobby(); },
-  start(d) { begin({ roster: d.roster, me: d.me, mode: d.mode, solo: false }); },
+  start(d) { begin({ roster: d.roster, kits: d.kits, me: d.me, mode: d.mode, solo: false }); },
   st(d, m) { if (game && !game.solo) game.receive(d, m); },
   err: say, note: say, abort(t) { say(t); if (game && !game.solo) { startDemo(); show(lobby ? 'lobby' : 'main'); } },
 });
-async function join(d) { if (!await net.ready()) { say('Server nicht erreichbar. Solo-Modus funktioniert trotzdem.'); return; } lobby = null; net.send('join', { ...d, name: playerName(), pad: input.pad() ? 1 : 0 }); }
+async function join(d) { if (!await net.ready()) { say('Server nicht erreichbar. Solo-Modus funktioniert trotzdem.'); return; } lobby = null; net.send('join', { ...d, name: playerName(), pad: input.pad() ? 1 : 0, kit: opt.kit, nr: opt.nr }); }
 
 function drawLobby() {
   const d = lobby; if (!d) return;
   const mine = d.players.find(p => p.id === net.id), host = d.host === net.id;
   $('#lobbyTitle').textContent = d.quick ? 'Gegner werden gesucht' : 'Private Lobby'; $('#lobbyCode').innerHTML = d.quick ? '' : `Code für Freunde: <b>${esc(d.code)}</b>`;
-  $('#teams').innerHTML = [0, 1].map(t => `<div class="team ${t ? 'r' : ''}"><h2>Team ${t ? 'Rot' : 'Blau'}</h2>` + Array.from({ length: d.size / 2 }, (_, i) => { const p = d.players.filter(q => q.team === t)[i]; return p ? `<div class="slot"><span>${esc(p.name)}${p.id === net.id ? ' (du)' : ''}${p.id === d.host ? ' ♛' : ''}</span><em>${p.ready ? 'bereit' : ''}</em></div>` : `<div class="slot free">${d.bots ? 'Bot' : 'frei'}</div>`; }).join('') + '</div>').join('');
+  const wish = [0, 1].map(t => d.players.find(p => p.team === t)?.kit ?? null), kits = wish.includes(null) ? wish.map(k => (k === null ? null : k * 2)) : pickKits(...wish);
+  $('#teams').innerHTML = [0, 1].map(t => `<div class="team" style="border-color:${kits[t] === null ? '#55607c' : css(getKit(kits[t]).jersey)}"><h2>${kits[t] === null ? '' : shirt(getKit(kits[t]))}Team ${t + 1}</h2>` + Array.from({ length: d.size / 2 }, (_, i) => { const p = d.players.filter(q => q.team === t)[i]; return p ? `<div class="slot"><span>${esc(p.name)}${p.id === net.id ? ' (du)' : ''}${p.id === d.host ? ' ♛' : ''}</span><em>${p.ready ? 'bereit' : ''}</em></div>` : `<div class="slot free">${d.bots ? 'Bot' : 'frei'}</div>`; }).join('') + '</div>').join('');
   $('#host').style.display = host ? '' : 'none'; $('#bots').checked = !!d.bots; $$('#lobbyMode button').forEach(b => { const m = b.dataset.a.slice(5); b.classList.toggle('on', m === d.mode); b.disabled = d.players.length > (m === '2' ? 4 : 2); });
   $('#readyBtn').textContent = mine?.ready ? 'Doch nicht bereit' : 'Bereit'; $('#startBtn').style.display = host ? '' : 'none'; $('#startBtn').disabled = !d.ok;
   $('#lobbyInfo').textContent = d.soon ? 'Alle da. Es geht gleich los!' : d.players.length < d.size && !d.bots ? `Warte auf Spieler (${d.players.length}/${d.size})` : !d.players.every(p => p.ready) ? 'Warte, bis alle bereit sind' : host ? 'Alles bereit' : 'Der Host startet das Match';
 }
+
+// ---------- Trikots ----------
+const SHIRT = 'M30 8 40 14Q50 19 60 14L70 8 94 22 85 42 74 37V92H26V37L15 42 6 22Z';
+let shirtId = 0;
+function shirt(k) {
+  const a = css(k.jersey), b = css(k.second), id = 's' + shirtId++;
+  const art = [`<path d="M36 0V99M50 0V99M64 0V99" stroke="${b}" stroke-width="3" opacity=".5"/>`, '', `<path d="M0 30H99M0 52H99M0 74H99" stroke="${b}" stroke-width="11"/>`, `<path d="M50 0H99V99H50Z" fill="${b}"/>`, `<path d="M20 88 80 24" stroke="${b}" stroke-width="13"/>`, `<path d="M34 0V99M50 0V99M66 0V99M18 0V99M82 0V99" stroke="${b}" stroke-width="8"/>`, `<path d="M0 0H99V99H0Z" fill="url(#g${id})"/>`][k.pat];
+  return `<svg viewBox="0 0 100 100" aria-hidden="true"><defs><clipPath id="${id}"><path d="${SHIRT}"/></clipPath><linearGradient id="g${id}" x2="0" y2="1"><stop offset=".2" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><g clip-path="url(#${id})"><path d="${SHIRT}" fill="${a}"/>${art}</g><path d="${SHIRT}" fill="none" stroke="${css(k.trim)}" stroke-width="3" stroke-linejoin="round"/></svg>`;
+}
+let away = 0, kitBefore = 'main';
+function drawKits() {
+  $('#kits').innerHTML = KITS.map((k, i) => `<button data-a="kit:${i}" class="${i === opt.kit ? 'on' : ''}" aria-pressed="${i === opt.kit}">${shirt(k[away])}<span>${k[0].name}</span></button>`).join('');
+  $$('#kitSide button').forEach((b, i) => b.classList.toggle('on', i === away)); world.showcase(opt.kit * 2 + away, opt.nr, 0);
+}
+const saveKit = () => { store.set('kit', opt.kit); store.set('nr', opt.nr); store.set('rival', opt.rival); net.send('set', { kit: opt.kit, nr: opt.nr }); };
 
 // ---------- Menüs ----------
 let before = 'main';
@@ -161,6 +180,7 @@ function closeOptions() { if (input.capture) input.finish(false); if (before ===
 const drawLevel = () => $$('#level button').forEach(b => b.classList.toggle('on', +b.dataset.a.slice(6) === opt.level));
 const act = {
   quick: m => join({ kind: 'quick', mode: m }), create: () => join({ kind: 'create', mode: '1' }), code: () => { const c = $('#code').value.trim().toUpperCase(); if (c.length === 6) join({ kind: 'code', code: c }); else say('Der Code hat 6 Zeichen'); },
+  kits: () => { kitBefore = screen; away = 0; $('#nr').value = opt.nr; $('#rival').value = opt.rival; show('kit'); drawKits(); }, kit: i => { opt.kit = cleanKit(+i); saveKit(); drawKits(); }, side: s => { away = +s; drawKits(); }, kitDone: () => { saveKit(); show(kitBefore); if (demo) startDemo(); },
   solo, level: l => { opt.level = +l; store.set('level', l); drawLevel(); }, options: openOptions, closeOptions, bind, bindReset: () => { input.binds = defaultBinds(); store.set('keys', JSON.stringify(input.binds)); refreshKeys(); drawBinds(); say('Standardbelegung wiederhergestellt'); }, menu: toMenu, resume: () => pause(false),
   mode: m => net.send('set', { mode: m, bots: lobby?.bots }), team: () => { const p = lobby?.players.find(q => q.id === net.id); if (p) net.send('set', { team: 1 - p.team }); }, ready: () => { const p = lobby?.players.find(q => q.id === net.id); if (p) net.send('set', { ready: p.ready ? 0 : 1 }); }, start: () => net.send('start'),
   again: () => { if (game.solo) solo(lastSolo); else { net.send('back', { ready: 1 }); startDemo(); show('lobby'); drawLobby(); } }, toLobby: () => { net.send('back', { ready: 0 }); startDemo(); show('lobby'); drawLobby(); },
@@ -170,9 +190,11 @@ $('#bots').onchange = e => net.send('set', { bots: e.target.checked ? 1 : 0 });
 $('#code').onkeydown = e => { if (e.key === 'Enter') act.code(); };
 $('#name').value = store.get('name', ''); $('#volume').value = opt.volume; $('#quality').value = opt.quality; $('#camera').value = opt.camera; drawLevel(); setVolume(opt.volume);
 $('#volume').oninput = e => { opt.volume = +e.target.value; setVolume(opt.volume); store.set('volume', opt.volume); };
+$('#rival').innerHTML = '<option value="-1">Zufall</option>' + KITS.map((k, i) => `<option value="${i}">${k[0].name}</option>`).join(''); $('#rival').onchange = e => { opt.rival = +e.target.value; saveKit(); };
+$('#nr').onchange = e => { opt.nr = cleanNumber(Math.round(+e.target.value)) || opt.nr; e.target.value = opt.nr; saveKit(); drawKits(); };
 $('#camera').onchange = e => { opt.camera = e.target.value; store.set('camera', opt.camera); };
 $('#quality').onchange = e => { store.set('quality', e.target.value); if (game) say('Grafik wird nach dem Match umgestellt'); else location.reload(); };
-input.onMenu = () => { if ($('#options').classList.contains('on')) closeOptions(); else if (screen === 'game') pause(!paused); };
+input.onMenu = () => { if ($('#options').classList.contains('on')) closeOptions(); else if (screen === 'kit') act.kitDone(); else if (screen === 'game') pause(!paused); };
 addEventListener('gamepadconnected', () => { say('Controller verbunden'); net.send('set', { pad: 1 }); }); addEventListener('gamepaddisconnected', () => say('Controller getrennt'));
 
 setTimeout(async () => {
