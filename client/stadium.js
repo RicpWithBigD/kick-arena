@@ -44,11 +44,11 @@ function pitch(scene) {
       float soft = max(0.05, px * 1.2), stripe = smoothstep(-soft, soft, sin((q.x + wob) * 3.14159 / 3.0)), cross_ = smoothstep(-soft, soft, sin((q.y + wob) * 3.14159 / 3.0));
       vec3 toCam = normalize(cameraPosition - vW);
       float lay = (stripe * 2.0 - 1.0) * toCam.x + (cross_ * 2.0 - 1.0) * toCam.z * 0.4;                  // gemähte Halme glänzen je nach Blickrichtung
-      vec3 g = mix(vec3(0.036, 0.098, 0.016), vec3(0.056, 0.134, 0.022), stripe * 0.72 + cross_ * 0.28) * (1.0 + lay * 0.24);
+      vec3 g = mix(vec3(0.034, 0.102, 0.013), vec3(0.058, 0.152, 0.019), stripe * 0.72 + cross_ * 0.28) * (1.0 + lay * 0.26);
       g *= 0.80 + big * 0.36; g = mix(g, g * vec3(1.28, 1.03, 0.72), vn(q * 0.8 + 31.0) * vn(q * 0.23 + 5.0) * 0.8);
       vec3 leaf = near1 * mix(vec3(1.0), far1, 0.55); g *= mix(leaf, leaf * leaf * 0.92, 0.35);
       float hole = smoothstep(0.66, 0.9, vn(q * 0.9 + 3.0)) * smoothstep(0.55, 0.8, vn(q * 4.3));
-      float wear = max(smoothstep(5.0, 0.0, length((q - vec2(sign(q.x) * ${(L - 1.2).toFixed(1)}, 0.0)) * vec2(1.4, 0.8))), 0.6 * smoothstep(2.2, 0.0, length(q)));
+      float wear = max(smoothstep(5.0, 0.0, length((q - vec2(sign(q.x) * ${(L - 1.2).toFixed(1)}, 0.0)) * vec2(1.4, 0.8))), 0.35 * smoothstep(2.0, 0.0, length(q)));
       wear = clamp(wear * (0.35 + vn(q * 2.6)) * 0.62 + hole * 0.16, 0.0, 0.62) * (1.0 - bl.b * 0.55);
       g = mix(g, vec3(0.105, 0.082, 0.042) * (0.55 + near1.g * 0.45), wear);
       g *= uTint;
@@ -184,7 +184,7 @@ function stands(scene, density, phone, { rows: ROWS, roof: covered, wall, seats:
     const X = bx + ROWS * DEPTH + 2.6, Z = bz + ROWS * DEPTH + 4.4, H = 1.2 + ROWS * RISE + 5, shell = new THREE.Mesh(new THREE.BoxGeometry(2 * X, H, 2 * Z), [0, 1, 2, 3, 4, 5].map(i => i === 2 || i === 3 ? new THREE.MeshBasicMaterial({ visible: false }) : new THREE.MeshStandardMaterial({ color: 0x0d1018, roughness: 1, side: THREE.BackSide }))); shell.position.y = H / 2; scene.add(shell);
     const n = lamps.length, disc = new THREE.InstancedMesh(new THREE.CircleGeometry(0.21, 14), new THREE.MeshBasicMaterial({ color: new THREE.Color(7, 7.4, 8.2) }), n), hood = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.25, 0.17, 0.3, 12, 1).rotateX(Math.PI / 2).translate(0, 0, -0.16), trim, n), q = new THREE.Object3D();
     lamps.forEach(([v], i) => { q.position.copy(v); q.lookAt(v.x * 0.25, 0, v.z * 0.1); q.updateMatrix(); disc.setMatrixAt(i, q.matrix); hood.setMatrixAt(i, q.matrix); });
-    const cloud = new THREE.BufferGeometry().setFromPoints(lamps.filter(l => l[1] === 0).map(l => l[0])); cloud.computeBoundingSphere(); const halo = new THREE.Points(cloud, new THREE.PointsMaterial({ map: glowMap(), size: 4.6, transparent: true, opacity: 0.34, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })); disc.frustumCulled = hood.frustumCulled = halo.frustumCulled = false; scene.add(disc, hood, halo);
+    const cloud = new THREE.BufferGeometry().setFromPoints(lamps.filter(l => l[1] === 0).map(l => l[0])); cloud.computeBoundingSphere(); const halo = new THREE.Points(cloud, new THREE.PointsMaterial({ map: glowMap(), size: 4.6, transparent: true, opacity: 0.2, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })); disc.frustumCulled = hood.frustumCulled = halo.frustumCulled = false; scene.add(disc, hood, halo);
   }
   const seatGeo = new THREE.BoxGeometry(0.5, 0.42, 0.12); seatGeo.translate(0, 0.34, 0.2);
   const seat = new THREE.InstancedMesh(seatGeo, new THREE.MeshStandardMaterial({ roughness: 0.6 }), seats.length), o = new THREE.Object3D(), c = new THREE.Color();
@@ -331,7 +331,7 @@ function rain(scene, low, time) {
 function screens(scene, wall, { rows, roof }) {
   const dark = new THREE.MeshStandardMaterial({ color: 0x141926, roughness: 0.6, metalness: 0.4 }), top = 1.2 + rows * RISE, x0 = L + 5 + rows * DEPTH - (roof ? 1.1 : -0.8), y = roof ? top + 2.05 : top + 3.6;
   for (const s of [-1, 1]) {
-    const g = new THREE.Group(); g.position.set(s * x0, y, 0); g.rotation.y = -s * Math.PI / 2; g.add(box(9.9, 3.1, 0.35, dark, 0, 0, -0.2)); if (!roof) for (const z of [-3.6, 3.6]) g.add(box(0.35, y, 0.35, dark, z, -y / 2, -0.35));
+    const g = new THREE.Group(); g.position.set(s * x0, y, s * 10.6); g.rotation.y = -s * Math.PI / 2; g.add(box(9.9, 3.1, 0.35, dark, 0, 0, -0.2)); if (!roof) for (const z of [-3.6, 3.6]) g.add(box(0.35, y, 0.35, dark, z, -y / 2, -0.35));
     const m = new THREE.Mesh(new THREE.PlaneGeometry(9.6, 2.8), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.2, 1.2, 1.2) })); m.material.map = wall.tex; g.add(m); scene.add(g);
   }
 }
@@ -370,7 +370,7 @@ export function buildStadium(scene, quality) {
       if (group) { group.removeFromParent(); group.traverse(o => { o.geometry?.dispose(); for (const m of [o.material].flat()) if (m) { if (m.map !== wall.tex) m.map?.dispose(); m.emissiveMap?.dispose(); m.dispose(); } o.dispose?.(); }); }
       group = new THREE.Group(); scene.add(group); heaven.set(look.sky, look.key[2]); turf(look.pitch);
       crowd = stands(group, (low ? 0.35 : 0.82) * look.stands.density, phone, look.stands);
-      if (look.flood && !look.stands.roof) floodlights(group); if (!look.trees) screens(group, wall, look.stands); if (look.trees) trees(group, low, phone); if (look.city) city(group); if (look.rain) rain(group, low || phone, time); if (phone) fuse(group);
+      if (look.flood && !look.stands.roof) floodlights(group); if (!look.trees) screens(group, wall, look.stands); if (look.trees) trees(group, low, phone); if (look.city) city(group); if (look.rain) rain(group, low || phone, time); fuse(group);
     },
     joy(team, v) { if (team < 0) { joy[0] = Math.max(joy[0], v); joy[1] = Math.max(joy[1], v); } else joy[team] = Math.max(joy[team], v); },
     thin: f => crowd.thin(f),                                  // Anteil der gezeichneten Zuschauer

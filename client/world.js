@@ -282,7 +282,7 @@ export class World {
       const by = v.ph === 'foul' && v.fc && v.r ? v.p[v.s?.fw] : null, me = v.p[this.me], b = by ? v.r : v.b, p = by || (me && !me.off ? me : b), gap = Math.hypot(p.x - b.x, p.z - b.z), cx = p.x * 0.58 + b.x * 0.42, cz = p.z * 0.58 + b.z * 0.42, zoom = clamp(gap / 16, 0, 1);
       if (cam.mode === 'tv') { w.set(clamp(cx * 0.62, -L + 10, L - 10) + cam.panX * 6, 10.4, W + 9.2); l.set(cx * 0.95, 0.4, cz * 0.62 - 0.6); fov = 27 + zoom * 9 - clamp((cz + W) / (2 * W), 0, 1) * -5; ease = 3; }
       else if (by) { const far = 8.5 + zoom * 8; w.set(clamp(cx - cam.dir * far, -L - 5.5, L + 5.5), 4.6 + zoom * 3, clamp(cz * 0.95, -W - 1, W + 1)); l.set(cx + cam.dir * 3, 2.2, cz); ease = 3; }      // Kartenszene: Bestrafter und Schiedsrichter unter der Kartentafel
-      else { w.set(clamp(cx - cam.dir * (11.5 + zoom * 6.5), -L - 5.5, L + 5.5), 6.6 + zoom * 3.6 + cam.panY * 3, clamp(cz * 0.88 + cam.panX * cam.dir * 6, -W - 1, W + 1)); l.set(cx + cam.dir * 5.5, 0.7, cz * 0.94); }
+      else { w.set(clamp(cam.dir * Math.min(cam.dir * cx - 10.6 - zoom * 7, cam.dir * p.x - 9.4), -L - 5.5, L + 5.5), 5.8 + zoom * 4 + cam.panY * 3, clamp(cz * 0.88 + cam.panX * cam.dir * 6, -W - 1, W + 1)); l.set(cx + cam.dir * 5.5, 0.7, cz * 0.94); }
     }
     if (this.snapCam) { this.camera.position.copy(w); this.look.copy(l); this.camera.fov = fov + 0.1; if (cam.stage) { this.camera.fov = fov; this.camera.updateProjectionMatrix(); } this.snapCam = false; }
     this.levels();

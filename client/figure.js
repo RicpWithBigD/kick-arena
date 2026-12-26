@@ -19,7 +19,7 @@ export async function loadFigures() {
     const pos = new Float32Array(n * 3), uv = new Float32Array(n * 2), ex = new Float32Array(n * 2);
     for (let i = 0; i < pos.length; i++) pos[i] = q[i] / 8192;
     for (let i = 0; i < n; i++) { uv[i * 2] = u[i * 4] / 8192; uv[i * 2 + 1] = u[i * 4 + 1] / 8192; ex[i * 2] = u[i * 4 + 2] / 8192; ex[i * 2 + 1] = u[i * 4 + 3] / 8192; }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(raw(Int8Array, 'nor'), 4, true)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('ex', new THREE.BufferAttribute(ex, 2));
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(raw(Int8Array, 'nor'), 4, true)); g.setAttribute('ao', new THREE.BufferAttribute(raw(Int8Array, 'nor').filter((_, i) => i % 4 === 3), 1, true)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('ex', new THREE.BufferAttribute(ex, 2));
     g.setAttribute('skinIndex', new THREE.BufferAttribute(raw(Uint8Array, 'si'), 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(raw(Uint8Array, 'sw'), 4, true)); g.setIndex(new THREE.BufferAttribute(raw(Uint16Array, 'idx'), 1));
     c.groups.forEach(([a, b], i) => g.addGroup(a, b, i));
     const low = new THREE.BufferGeometry(); for (const k in g.attributes) low.setAttribute(k, g.attributes[k]);       // leichte Fassung: gleiche Punkte, weniger Dreiecke
@@ -28,20 +28,28 @@ export async function loadFigures() {
     // Ruhehaltung ist ein A; durch die Knochendrehung Q bedeutet Winkel 0 trotzdem "Arm hängt gerade nach unten".
     const inv = J.map((j, i) => new THREE.Matrix4().compose(j, Q[i], one).invert()), local = J.map((j, i) => { const p = meta.parent[i]; return p < 0 ? j.clone() : j.clone().sub(J[p]).applyQuaternion(Q[p].clone().invert()); });
     const [skin, hair, brow] = await Promise.all([tex(c.skin), tex(c.hair), tex(c.brow)]), at = b => J[meta.bones.indexOf(b)];
-    const mat = o => new THREE.MeshStandardMaterial(o), tint = new THREE.Color(...c.tint);
+    const mat = o => { const m = new THREE.MeshStandardMaterial(o); m.onBeforeCompile = shade; return m; }, tint = new THREE.Color(...c.tint);
     return { geo: g, low, inv, local, hip: at('hips').y, thigh: at('legUL').distanceTo(at('legLL')), shin: at('legLL').distanceTo(at('footL')), drop: at('hips').y - at('legUL').y, sole: at('footL').y,
-      skin: skinMaterial(skin), hair: mat({ map: hair, color: tint, roughness: 0.62, alphaTest: 0.35, alphaToCoverage: true, side: THREE.DoubleSide }), brow: mat({ map: brow, color: tint, roughness: 0.9, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }) };
+      skin: skinMaterial(skin), hair: mat({ map: hair, color: tint, roughness: 0.88, envMapIntensity: 0.35, alphaTest: 0.35, alphaToCoverage: true, side: THREE.DoubleSide }), brow: mat({ map: brow, color: tint, roughness: 0.9, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }) };
   }));
   const eye = await tex('eye.webp');
   data = { bones: meta.bones, parent: meta.parent, chars, eye: new THREE.MeshStandardMaterial({ map: eye, roughness: 0.12 }), none: new THREE.MeshBasicMaterial({ visible: false }) };
 }
 
+/** Vorberechnete Verschattung (tools/bake_ao.py): wirkt voll auf Umgebungslicht, halb auf direktes Licht. */
+function shade(s) {
+  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float ao; varying float vAo;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAo = ao;');
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vAo;')
+    .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= vAo; reflectedLight.indirectSpecular *= vAo * vAo; reflectedLight.directDiffuse *= 0.45 + 0.55 * smoothstep(0.1, 0.85, vAo); reflectedLight.directSpecular *= vAo;');
+}
+
 /** Haut: Licht streut an der Schattengrenze rötlich weiter, sonst wirkt sie wie Plastik. */
 function skinMaterial(map) {
-  const m = new THREE.MeshStandardMaterial({ map, roughness: 0.56 });
+  const m = new THREE.MeshStandardMaterial({ map, roughness: 0.5 });
   m.onBeforeCompile = s => {
+    shade(s);
     s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `float edge = pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 2.5);
-      outgoingLight += diffuseColor.rgb * vec3(0.16, 0.05, 0.03) * (0.35 + edge);
+      outgoingLight += diffuseColor.rgb * vec3(0.13, 0.04, 0.022) * (0.35 + edge) * vAo;
       #include <opaque_fragment>`);
   };
   return m;
@@ -49,12 +57,27 @@ function skinMaterial(map) {
 
 /** Trikot, Hose und Stutzen. vKit = Lage am Körper, Bereich + Blickrichtung, Abstand zum Saum (Meter). */
 function kitShader(s) {
-  Object.assign(s.uniforms, this.userData.u);
-  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 ex; varying vec4 vKit;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvKit = vec4(uv, ex);');
+  Object.assign(s.uniforms, this.userData.u); shade(s);
+  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 ex; varying vec4 vKit; uniform vec2 uMove;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvKit = vec4(uv, ex);')
+    .replace('#include <begin_vertex>', `#include <begin_vertex>
+      if (ex.x < 1.5) { float loose = exp(-ex.y * 9.0) * uMove.y; transformed += normal * loose * (0.010 + 0.011 * sin(uMove.x * 2.0 + position.y * 14.0 + position.x * 9.0)); transformed.z -= loose * 0.012; }      // Saum flattert beim Laufen`);
   s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-    varying vec4 vKit; uniform vec3 uJersey, uDark, uTrim, uShorts, uSock, uGlove; uniform sampler2D uNum; uniform float uHasNum, uPat;
+    varying vec4 vKit; uniform vec3 uJersey, uDark, uTrim, uShorts, uSock, uGlove; uniform sampler2D uNum; uniform float uHasNum, uPat; uniform vec2 uMove;
     float printed(vec2 p) { return all(greaterThan(p, vec2(0.0))) && all(lessThan(p, vec2(1.0))) ? texture2D(uNum, p).a * uHasNum : 0.0; }
-    float cloth(vec2 p) { return sin(p.x * 46.0 + 2.2 * sin(p.y * 31.0)) * sin(p.y * 38.0 + 1.7 * sin(p.x * 27.0)) * 0.0011; }`)
+    float ch(vec2 p) { p = fract(p * vec2(127.1, 311.7)); p += dot(p, p + 19.19); return fract(p.x * p.y); }
+    float cn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(ch(i), ch(i + vec2(1,0)), f.x), mix(ch(i + vec2(0,1)), ch(i + vec2(1,1)), f.x), f.y); }
+    float fold(vec2 p) { float n = abs(cn(p) * 2.0 - 1.0); return 1.0 - sqrt(n * n + 0.012); }                       // schmale Grate, breite Täler wie bei Stoff
+    float cloth(vec2 p, float reg, float fc) {                                                      // Faltenhöhe in Metern
+      p.x += fc > 0.0 ? 0.0 : 3.7; float side = abs(fc > 0.0 ? p.x : p.x - 3.7), sway = sin(uMove.x) * uMove.y * 0.25, h;
+      if (reg < 0.5) {
+        vec2 arm = vec2(side - 0.165, p.y - 1.33); float r = length(arm), a = atan(arm.y, -arm.x);
+        h = cn(vec2(a * 3.4 + sway, r * 4.0)) * smoothstep(0.02, 0.09, r) * exp(-r * 8.0) * 1.5;                              // Zugfalten aus der Achsel
+        h += fold(vec2(p.x * 7.0 + p.y * 4.5 + sway, p.y * 3.1 - p.x * 1.4)) * 0.62 * smoothstep(1.52, 1.22, p.y);
+        h += fold(vec2(p.x * 5.0 - sway, p.y * 19.0 + p.x * 5.0)) * 0.5 * smoothstep(1.2, 1.02, p.y);      // Stauchfalten am Bund
+        h += cn(p * 31.0) * 0.10;
+      } else h = fold(vec2(p.x * 11.0 + p.y * 3.0 + sway, p.y * 3.6)) * 0.9 + fold(vec2(p.x * 6.0 - p.y * 7.0, p.y * 8.0)) * 0.4;
+      return h * 0.0125;
+    }`)
     .replace('#include <color_fragment>', `#include <color_fragment>
     float region = floor(vKit.z + 0.5), face = (vKit.z - region) / 0.4, x = vKit.x, y = vKit.y, d = vKit.w, ink = 0.0; vec3 col;
     if (region < 0.5) {
@@ -77,18 +100,23 @@ function kitShader(s) {
         float a = uHasNum * smoothstep(0.0008, -0.0008, shield); vec3 crest = mix(uDark, uTrim, step(-0.0035, shield)); crest = mix(crest, vec3(0.95, 0.72, 0.2), step(abs(q.y - 0.004 - q.x * 0.5), 0.0045) * step(shield, -0.005)); col = mix(col, crest, a);
       }
     } else if (region < 1.5) { col = mix(uTrim, uShorts, smoothstep(0.009, 0.011, d)); if (abs(x) > 0.12) col = mix(uJersey, col, smoothstep(0.1, 0.13, abs(face))); }
-    else if (region < 2.5) col = mix(uSock, uTrim, max(step(d, 0.012), step(0.026, d) * step(d, 0.04)));
+    else if (region < 2.5) { col = mix(uSock, uTrim, max(step(d, 0.012), step(0.026, d) * step(d, 0.04))); float w = length(fwidth(vKit.xy)); col *= 1.0 - 0.16 * smoothstep(0.004, 0.0015, w) * (0.5 + 0.5 * sin(x * 1150.0)); }      // Rippstrick
     else col = mix(uGlove, uDark, step(d, 0.035));
+    float wr = 0.0; if (region < 1.5) {
+      wr = cloth(vKit.xy, region, face); col *= 0.90 + 0.16 * smoothstep(0.002, 0.012, wr);                    // in den Tälern sammelt sich Schatten
+      float w = length(fwidth(vKit.xy)), knit = smoothstep(0.0022, 0.0008, w); vec2 k = vKit.xy * vec2(1500.0, 1150.0); col *= 1.0 - 0.13 * knit * (0.5 - 0.5 * sin(k.x) * sin(k.y + 1.57 * step(0.0, sin(k.x * 0.5))));
+      col *= 1.0 - 0.18 * smoothstep(0.0035, 0.0, abs(d - 0.02)) * step(region, 0.5) * step(y, 1.2);                          // Saumnaht
+    }
     diffuseColor.rgb = col;`)
     .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-    if (vKit.z < 1.5) { vec3 dx = dFdx(-vViewPosition), dy = dFdy(-vViewPosition), r1 = cross(dy, normal), r2 = cross(normal, dx); float h = cloth(vKit.xy), det = dot(dx, r1);
+    if (vKit.z < 1.5) { vec3 dx = dFdx(-vViewPosition), dy = dFdy(-vViewPosition), r1 = cross(dy, normal), r2 = cross(normal, dx); float h = wr, det = dot(dx, r1);
       normal = normalize(abs(det) * normal - sign(det) * (dFdx(h) * r1 + dFdy(h) * r2)); }`)
-    .replace('#include <opaque_fragment>', `outgoingLight += diffuseColor.rgb * 0.22 * pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 3.0);
+    .replace('#include <opaque_fragment>', `outgoingLight += diffuseColor.rgb * vAo * 0.16 * pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 3.0);
       #include <opaque_fragment>`);
 }
 
 function bootShader(s) {
-  Object.assign(s.uniforms, this.userData.u);
+  Object.assign(s.uniforms, this.userData.u); shade(s);
   s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 ex; varying vec4 vPart;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvPart = vec4(uv, ex);');
   s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vPart; uniform vec3 uBoot, uAccent;')
     .replace('#include <color_fragment>', '#include <color_fragment>\nvec4 q = smoothstep(0.35, 0.65, vPart); diffuseColor.rgb = mix(mix(mix(uBoot, uAccent, q.y), uAccent * 0.6, q.z), vec3(0.92), q.w * 0.8); diffuseColor.rgb = mix(diffuseColor.rgb, uAccent * 0.8, q.x);');
@@ -100,11 +128,23 @@ function numberTexture(text, color) {
   const t = new THREE.CanvasTexture(c); t.anisotropy = 8; return t;
 }
 
+// Gelenkwinkel über einen Doppelschritt aus der Ganganalyse, in Grad ab dem Auftreten: Hüfte, Knie, Sprunggelenk (Zehen nach unten positiv)
+const cycle = keys => { const n = 64, out = new Float32Array(n), m = keys.length, at = i => { const k = keys[(i % m + m) % m]; return [k[0] + Math.floor(i / m), k[1] * Math.PI / 180]; };
+  for (let j = 0; j < n; j++) { const t = j / n; let i = m - 1; for (let q = 0; q < m; q++) if (keys[q][0] <= t) i = q; const [a, b, c, d] = [at(i - 1), at(i), at(i + 1), at(i + 2)], u = (t - b[0]) / (c[0] - b[0]), s1 = (c[1] - a[1]) / (c[0] - a[0]) * (c[0] - b[0]), s2 = (d[1] - b[1]) / (d[0] - b[0]) * (c[0] - b[0]); out[j] = (2 * u ** 3 - 3 * u * u + 1) * b[1] + (u ** 3 - 2 * u * u + u) * s1 + (3 * u * u - 2 * u ** 3) * c[1] + (u ** 3 - u * u) * s2; }
+  return out; };
+const WALK = [[[0, 28], [0.1, 24], [0.2, 14], [0.3, 3], [0.4, -6], [0.5, -11], [0.6, -5], [0.7, 12], [0.8, 25], [0.9, 30]], [[0, 5], [0.1, 17], [0.2, 16], [0.3, 8], [0.4, 6], [0.5, 13], [0.6, 38], [0.7, 58], [0.8, 48], [0.9, 15]], [[0, 0], [0.07, 6], [0.2, -3], [0.4, -10], [0.5, -4], [0.6, 17], [0.7, 6], [0.85, -2]]].map(cycle);
+const RUN = [[[0, 42], [0.08, 34], [0.16, 16], [0.24, 0], [0.31, -11], [0.4, -10], [0.5, 6], [0.6, 34], [0.7, 56], [0.8, 62], [0.9, 54]], [[0, 24], [0.08, 36], [0.15, 38], [0.24, 33], [0.31, 34], [0.4, 48], [0.5, 96], [0.6, 118], [0.7, 98], [0.8, 58], [0.9, 24]], [[0, -4], [0.08, -18], [0.16, -20], [0.24, -6], [0.32, 16], [0.42, 20], [0.55, 10], [0.7, 0], [0.88, -6]]].map(cycle);
+const read = (t, c) => { c = (c - Math.floor(c)) * 64; const i = Math.floor(c), f = c - i; return t[i] * (1 - f) + t[(i + 1) % 64] * f; };
+/** Beinhaltung im Schrittzyklus c. w = Anteil Laufen gegenüber Gehen, a = Ausschlag. */
+export const gait = (c, w, a) => [0, 1, 2].map(k => (read(WALK[k], c) * (1 - w) + read(RUN[k], c) * w) * a);
+/** Doppelschritte pro Sekunde, bei denen der Standfuß nicht rutscht. */
+export function cadence(v, w, a) { const duty = 0.6 - 0.3 * w, foot = c => { const [h, k] = gait(c, w, a); return 0.45 * Math.sin(h) + 0.47 * Math.sin(h - k); }; return v * duty / Math.max(0.35, foot(0) - foot(duty)); }
+
 export class Figure {
   constructor(kit, number = '', look = 0) {
     const c = this.char = data.chars[look % data.chars.length], col = h => ({ value: new THREE.Color(h) });
     this.num = numberTexture(kit.plain ? '' : number, '#fff');
-    const u = { uJersey: col(kit.jersey), uDark: col(kit.second), uTrim: col(kit.trim), uShorts: col(kit.shorts), uSock: col(kit.sock), uGlove: col(kit.glove ?? 0xffffff), uNum: { value: this.num }, uHasNum: { value: kit.plain ? 0 : 1 }, uPat: { value: kit.pat } };
+    const u = { uJersey: col(kit.jersey), uDark: col(kit.second), uTrim: col(kit.trim), uShorts: col(kit.shorts), uSock: col(kit.sock), uGlove: col(kit.glove ?? 0xffffff), uNum: { value: this.num }, uHasNum: { value: kit.plain ? 0 : 1 }, uPat: { value: kit.pat }, uMove: { value: this.move = new THREE.Vector2() } };
     const cloth = this.cloth = new THREE.MeshStandardMaterial({ roughness: 0.82, side: THREE.DoubleSide }); cloth.userData.u = u; cloth.onBeforeCompile = kitShader; cloth.defines = { USE_UV: '' };
     const boot = this.boot = new THREE.MeshStandardMaterial({ roughness: 0.36 }); boot.userData.u = { uBoot: col(kit.boot), uAccent: col(kit.accent) }; boot.onBeforeCompile = bootShader; boot.defines = { USE_UV: '' };
     const bones = data.bones.map(() => new THREE.Bone());
@@ -139,17 +179,14 @@ export class Figure {
     // Körper neigt sich beim Antritt nach vorn, beim Bremsen zurück und in Kurven zur Seite
     const acc = clamp((fwd - this.vf) / Math.max(dt, 0.004), -25, 25), turn = this.ry === null ? 0 : clamp(wrap(s.ry - this.ry) / Math.max(dt, 0.004), -8, 8); this.vf = fwd; this.ry = s.ry;
     this.lean += (acc * 0.012 - this.lean) * soft; this.bank += (turn * run * 0.055 - this.bank) * soft;
-    this.phase += dt * dir * Math.PI * speed / (0.66 + speed * 0.172);
+    const w = clamp((speed - 1.7) / 1.9, 0, 1), jog = w * w * (3 - 2 * w), amp = clamp(speed / 1.1, 0, 1) * (1 - jog) + (0.7 + 0.32 * clamp((speed - 3) / 4.5, 0, 1)) * jog, go = clamp(speed / 0.6, 0, 1);
+    this.phase += dt * dir * cadence(speed, jog, Math.max(amp, 0.3)); this.move.set(this.phase * 6.283, run);
     const ph = this.phase, breathe = Math.sin(now * 2 + this.variant), shift = Math.sin(now * 0.55 + this.variant * 2) * (1 - Math.min(1, run * 4));
-    // Schrittzyklus: Oberschenkel schwingt, Knie beugt sich in der Schwungphase stark und beim Auftreten leicht
-    const leg = o => {
-      const f = ph + o, sw = Math.max(0, Math.cos(f + 0.35)), load = Math.max(0, Math.cos(f + Math.PI + 0.3));
-      return [-run * (0.24 + 0.82 * Math.sin(f)) - 0.03, 0.07 + run * (0.2 + 1.75 * sw ** 1.5 + 0.28 * load * load), run * (0.12 + 0.62 * Math.max(0, -Math.sin(f)) - 0.12 * Math.max(0, Math.sin(f)))];
-    };
-    const [hL, kL, fL] = leg(0), [hR, kR, fR] = leg(Math.PI), sn = Math.sin(ph), flat = 1 - Math.min(1, run * 3);
-    const p = { hipY: null, hx: 0.02 + run * 0.07, hz: shift * 0.035 - this.bank, hy: -sn * run * 0.16, sx: 0.03 + run * 0.13 + this.lean, sy: sn * run * 0.42, sz: -shift * 0.05 + this.bank * 0.35, headX: -run * 0.12 - this.lean * 0.6, headY: 0,
+    const leg = o => { const [h, k, f] = gait(ph + o, jog, amp); return [-h - 0.03 * (1 - go), k + 0.07 * (1 - go), f]; };
+    const [hL, kL, fL] = leg(0), [hR, kR, fR] = leg(0.5), sn = clamp((hR - hL) / 1.25, -1, 1), flat = 1 - go, sway = Math.cos((ph - 0.15) * 6.283) * go;      // sway > 0: links steht
+    const p = { hipY: null, hx: 0.02 + run * 0.08, hz: shift * 0.035 - this.bank - sway * (0.035 + run * 0.02), hy: -sn * (0.06 + run * 0.12), sx: 0.03 + run * 0.14 + this.lean, sy: sn * (0.1 + run * 0.34), sz: -shift * 0.05 + this.bank * 0.35 + sway * (0.03 + run * 0.025), headX: -run * 0.17 - this.lean * 0.6, headY: 0,
       lUx: hL, lUz: 0.05 + flat * 0.03 - shift * 0.03, lLx: kL, lF: fL, rUx: hR, rUz: -0.05 - flat * 0.03 - shift * 0.03, rLx: kR, rF: fR,
-      aLx: sn * run * 0.92 + breathe * 0.02 + 0.03, aLz: 0.17 + run * 0.1, eL: -0.24 - run * 1.25 + sn * run * 0.25, aRx: -sn * run * 0.92 + breathe * 0.02 + 0.03, aRz: -0.17 - run * 0.1, eR: -0.24 - run * 1.25 - sn * run * 0.25 };
+      aLx: sn * (0.38 * go + run * 0.55) + run * 0.12 + breathe * 0.02 + 0.03, aLz: 0.16 + run * 0.09, eL: -0.24 - jog * 1.3 + sn * (0.12 * go + run * 0.36), aRx: -sn * (0.38 * go + run * 0.55) + run * 0.12 + breathe * 0.02 + 0.03, aRz: -0.16 - run * 0.09, eR: -0.24 - jog * 1.3 - sn * (0.12 * go + run * 0.36) };
     let rate = 20;
     if (s.goalie) this.keeperPose(s, p, t, now, run); else rate = this.playerPose(s, p, t, now, rate);
     if (look && !p.lock) {
@@ -165,8 +202,8 @@ export class Figure {
     this.set('armUL', 'x', p.aLx, k); this.set('armUL', 'z', p.aLz, k); this.set('armLL', 'x', p.eL, k); this.set('handL', 'x', p.wL ?? -0.05, k);
     this.set('armUR', 'x', p.aRx, k); this.set('armUR', 'z', p.aRz, k); this.set('armLR', 'x', p.eR, k); this.set('handR', 'x', p.wR ?? -0.05, k);
     // Füße stehen auf dem Rasen: Hüfthöhe folgt aus der Beinstellung, nur Sprung- und Bodenposen geben sie vor
-    const stand = Math.max(this.reach(lu, ll, lf), this.reach(ru, rl, rf)) + run * run * 0.035 * Math.max(0, Math.cos(ph * 2 + 0.5)), goal = p.hipY === null ? stand : p.hipY + this.char.hip - 0.97;
-    this.hy = !this.hy ? goal : this.hy + (goal - this.hy) * (p.hipY === null ? Math.min(1, dt * 30) : Math.min(1, k * 1.3)); b.hips.position.y = this.hy;
+    const stand = Math.max(this.reach(lu, ll, lf), this.reach(ru, rl, rf)) + jog * amp * 0.075 * Math.sin(clamp(((ph * 2 % 1 + 1) % 1 - 0.6) / 0.4, 0, 1) * Math.PI), goal = p.hipY === null ? stand : p.hipY + this.char.hip - 0.97;
+    this.hy = !this.hy ? goal : this.hy + (goal - this.hy) * (p.hipY === null ? Math.min(1, dt * (30 - 15 * jog)) : Math.min(1, k * 1.3)); b.hips.position.y = this.hy;
     this.root.position.set(s.x, s.y || 0, s.z); this.root.rotation.y = s.ry;
   }
 
