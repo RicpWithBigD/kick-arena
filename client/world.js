@@ -42,16 +42,19 @@ function nameTag(text, color) {
   s.draw(text); return s;
 }
 
+// Handy ("auto"): Auflösung, volle Figuren in der Nähe, Anteil der Zuschauer und Schattengröße. Die Stufe passt sich an die Bildrate an.
+export const TIERS = [{ pr: 1.75, near: 1, crowd: 1, shadow: 2048 }, { pr: 1.5, near: 0, crowd: 0.85, shadow: 2048 }, { pr: 1.25, near: 0, crowd: 0.6, shadow: 1024 }, { pr: 1, near: 0, crowd: 0.4, shadow: 1024 }];
+
 export class World {
-  constructor(canvas, quality = 'high') {
-    this.quality = quality;
-    const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: quality === 'low', powerPreference: 'high-performance' });
+  constructor(canvas, quality = 'high', tier = 1) {
+    this.quality = quality; this.auto = quality === 'auto'; this.tier = clamp(Math.round(tier) || 0, 0, 3); this.meas = { t: -1.5, n: 0, good: 0, up: 0, stop: 0 };
+    const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: quality === 'low' || this.auto, powerPreference: 'high-performance' });
     r.toneMapping = THREE.NeutralToneMapping; r.toneMappingExposure = 1.04; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap;
     this.scene = new THREE.Scene(); this.scene.fog = new THREE.Fog(0x0a1020, 75, 190);
     this.camera = new THREE.PerspectiveCamera(50, 1, 0.1, 400); this.camera.position.set(-30, 14, 0);
     const env = new THREE.PMREMGenerator(r); this.scene.environment = env.fromScene(new RoomEnvironment(), 0.04).texture; this.scene.environmentIntensity = 0.28; env.dispose();
     this.scene.add(this.hemi = new THREE.HemisphereLight(0xc4d2ee, 0x2c3d24, 0.55)); this.fills = [];
-    const key = new THREE.DirectionalLight(0xfff6ea, 2.5); key.position.set(-24, 42, 26); key.castShadow = true; key.shadow.mapSize.setScalar(quality === 'high' ? 4096 : 2048);
+    const key = new THREE.DirectionalLight(0xfff6ea, 2.5); key.position.set(-24, 42, 26); key.castShadow = true; key.shadow.mapSize.setScalar(quality === 'high' ? 4096 : this.auto ? TIERS[this.tier].shadow : 2048);
     Object.assign(key.shadow.camera, { left: -38, right: 38, top: 28, bottom: -28, near: 5, far: 110 }); key.shadow.bias = -0.0004; key.shadow.normalBias = 0.03; this.scene.add(key); this.key = key;
     for (const [x, z, i] of [[34, -26, 1.7], [30, 28, 0.7]]) {      // Flutlicht aus mehreren Ecken; auf "Hoch" wirft auch das zweite Schatten
       const l = new THREE.DirectionalLight(0xe6eeff, i); l.position.set(x, 36, z); this.scene.add(l); this.fills.push(l);
@@ -67,7 +70,7 @@ export class World {
     this.marker = new THREE.Group(); const mm = new THREE.MeshBasicMaterial({ color: 0xffd23e, transparent: true, opacity: 0.8, depthWrite: false, toneMapped: false });
     const ring = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.58, 48), mm), tip = new THREE.Mesh(new THREE.CircleGeometry(0.17, 3), mm); ring.rotation.x = tip.rotation.x = -Math.PI / 2; tip.rotation.z = -Math.PI / 2; tip.position.z = 0.78; this.marker.add(ring, tip); this.marker.position.y = 0.02; this.scene.add(this.marker);
     this.look = new THREE.Vector3(); this.want = new THREE.Vector3(); this.tmp = new THREE.Vector3(); this.ray = new THREE.Raycaster(); this.shake = 0; this.players = []; this.keepers = []; this.wall = []; this.ref = null; this.time = 0;
-    if (quality !== 'low') {
+    if (quality !== 'low' && !this.auto) {
       this.composer = new EffectComposer(r, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
       this.composer.addPass(new RenderPass(this.scene, this.camera)); this.composer.addPass(new UnrealBloomPass(new THREE.Vector2(256, 256), 0.16, 0.55, 1.6)); this.composer.addPass(new OutputPass());
     }
@@ -75,7 +78,7 @@ export class World {
   }
 
   resize() {
-    const w = innerWidth || 1, h = innerHeight || 1, pr = Math.min(devicePixelRatio || 1, this.quality === 'high' ? 2 : this.quality === 'mid' ? 1.25 : 1) * (this.sharp ?? 1);
+    const w = innerWidth || 1, h = innerHeight || 1, pr = Math.min(devicePixelRatio || 1, this.quality === 'high' ? 2 : this.quality === 'mid' ? 1.25 : this.auto ? TIERS[this.tier].pr : 1) * (this.sharp ?? 1);
     this.renderer.setPixelRatio(pr); this.renderer.setSize(w, h, false); this.composer?.setPixelRatio(pr); this.composer?.setSize(w, h); this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
   }
 
@@ -103,7 +106,7 @@ export class World {
   /** Stadion wechseln (Index aus shared/venues.js): Kulisse, Licht, Himmel und Nebel. */
   setVenue(i) {
     if (i === this.venue) return; this.venue = i;
-    const v = LOOKS[i], k = this.key; this.stadium.change(v);
+    const v = LOOKS[i], k = this.key; this.stadium.change(v); if (this.auto) { this.stadium.thin(TIERS[this.tier].crowd); this.meas.t = -1.5; this.meas.n = 0; }
     k.color.set(v.key[0]); k.intensity = v.key[1]; k.position.set(...v.key[2]); this.fills.forEach((l, j) => { l.color.set(v.fill[0]); l.intensity = v.fill[j + 1]; l.castShadow = !j && this.quality === 'high' && v.fill[1] > 1; });
     this.hemi.color.set(v.hemi[0]); this.hemi.groundColor.set(v.hemi[1]); this.hemi.intensity = v.hemi[2];
     this.scene.fog.color.set(v.fog[0]); this.scene.fog.near = v.fog[1]; this.scene.fog.far = v.fog[2]; this.scene.environmentIntensity = v.env; this.renderer.toneMappingExposure = v.exposure;
@@ -187,15 +190,34 @@ export class World {
   /** Hoch: immer volle Figuren. Mittel: volle nur in der Nähe. Niedrig: immer die leichte Fassung. */
   levels() {
     for (const f of [...this.players, ...this.keepers, ...this.wall, this.ref]) if (f) {
-      const near = this.quality === 'high' || (this.quality === 'mid' && f.root.position.distanceTo(this.camera.position) < (f.full ? 9.5 : 8)); if (f.full !== near) { f.full = near; f.detail(near); }
+      const near = this.quality === 'high' || ((this.quality === 'mid' || (this.auto && TIERS[this.tier].near)) && f.root.position.distanceTo(this.camera.position) < (f.full ? 9.5 : 8)); if (f.full !== near) { f.full = near; f.detail(near); }
     }
   }
 
   /** Bricht die Bildrate dauerhaft ein, wird die Auflösung schrittweise gesenkt (bis 60 %). */
   pace(dt) {
+    if (this.auto) return this.adapt(dt);
     if (document.hidden || dt >= 0.1) { this.slow = 0; return; }
     this.avg = (this.avg ?? dt) + (dt - (this.avg ?? dt)) * 0.03; this.slow = this.avg > 1 / 42 ? (this.slow || 0) + dt : 0;
     if (this.slow > 2.5 && (this.sharp ?? 1) > 0.61) { this.sharp = Math.max(0.6, (this.sharp ?? 1) - 0.14); this.slow = 0; this.avg = 1 / 60; this.resize(); }
+  }
+
+  setTier(i) {
+    const s = this.key.shadow; this.tier = i; if (s.mapSize.x !== TIERS[i].shadow) { s.mapSize.setScalar(TIERS[i].shadow); s.map?.dispose(); s.map = null; }
+    this.stadium.thin(TIERS[i].crowd); this.resize(); Object.assign(this.meas, { t: -1, n: 0, good: 0 }); this.onTier?.(i);
+  }
+
+  /** Handy: misst alle 1,5 s die Bildrate. Zu langsam: sparsamere Stufe. 15 s lang flüssig: einmal eine schönere versuchen. */
+  adapt(dt) {
+    const m = this.meas; if (document.hidden || dt >= 0.25) { m.t = -1; m.n = 0; return; }
+    m.t += dt; if (m.t < dt) { m.n = 0; return; } m.n++; if (m.t < 1.5) return;
+    const fps = this.fps = m.n / m.t; m.t = m.n = 0;
+    if (m.stop) { if (fps < 27 && this.tier < 3) this.setTier(3); return; }
+    if (fps < 53) {
+      m.good = 0; if (m.up) m.up = 2;                          // der Versuch nach oben war zu viel, nicht wiederholen
+      if (this.tier < 3) this.setTier(this.tier + (fps < 38 && this.tier < 2 ? 2 : 1));
+      else if (fps > 28.5 && fps < 31.5) { m.stop = 1; this.setTier(1); }      // Energiesparmodus begrenzt auf 30 Bilder: Sparen bringt dann nichts
+    } else if (fps > 57 && ++m.good >= 10 && this.tier && m.up < 2) { m.up = 1; this.setTier(this.tier - 1); }
   }
 
   /** cam: { mode: 'chase'|'tv'|'shooter'|'keeper'|'menu', dir, panX, panY } */

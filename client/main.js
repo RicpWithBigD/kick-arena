@@ -8,15 +8,16 @@ import { Game } from './game.js';
 import { Replay } from './replay.js';
 import { Net } from './net.js';
 import { Input, defaultBinds } from './input.js';
-import { Touch } from './touch.js';
-import { sound, unlock, setVolume, crowd, bake, listen, setVenue, debugAudio } from './audio.js';
+import { Touch, phone } from './touch.js';
+import { sound, unlock, setVolume, crowd, bake, listen, setVenue, background, testSound, debugAudio } from './audio.js';
 import { L, clamp } from '../shared/core.js';
 
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const store = { get(k, d) { try { return localStorage.getItem('ka_' + k) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('ka_' + k, v); } catch { /* egal */ } } };
-const opt = { volume: +store.get('volume', 0.7), fx: +store.get('fx', 1), crowd: +store.get('crowd', 0.8), quality: store.get('quality', 'high'), camera: store.get('camera', 'chase'), level: +store.get('level', 1), kit: cleanKit(+store.get('kit', 0)), nr: cleanNumber(+store.get('nr', 10)) || 10, venue: cleanVenue(+store.get('venue', 0)), rival: +store.get('rival', -1) };
+const opt = { volume: +store.get('volume', 0.7), fx: +store.get('fx', 1), crowd: +store.get('crowd', 0.8), quality: store.get(phone ? 'quality_m' : 'quality', phone ? 'auto' : 'high'), perf: phone && store.get('perf', '0') === '1', camera: store.get('camera', 'chase'), level: +store.get('level', 1), kit: cleanKit(+store.get('kit', 0)), nr: cleanNumber(+store.get('nr', 10)) || 10, venue: cleanVenue(+store.get('venue', 0)), rival: +store.get('rival', -1) };
 if (!KITS[opt.rival]) opt.rival = -1;
-if (!['low', 'mid', 'high'].includes(opt.quality)) opt.quality = 'high';
+if (!['low', 'mid', 'high', ...(phone ? ['auto'] : [])].includes(opt.quality)) opt.quality = phone ? 'auto' : 'high';
+document.body.classList.toggle('phone', phone); if (!phone) $('#quality option[value=auto]').remove();
 
 let world, game = null, demo = null, screen = 'main', lobby = null, lastSolo = null, paused = false, aim = null, resultAt = 0, hudOld = {}, playT = 0;
 const savedKeys = () => { try { return JSON.parse(store.get('keys', 'null')); } catch { return null; } };
@@ -105,8 +106,8 @@ function cameraFor(v) {
 // ---------- Hauptschleife ----------
 let last = performance.now(), failed = 0;
 function frame(now) {
-  requestAnimationFrame(frame);
-  const dt = Math.min(0.1, Math.max(0.0005, (now - last) / 1000)); last = now;
+  requestAnimationFrame(frame); if (phone && now - last < 10) return;          // 120-Hz-Handys: gleichmäßige 60 Bilder statt schwankender 120, spart Wärme und Akku
+  const t0 = performance.now(), dt = Math.min(0.1, Math.max(0.0005, (now - last) / 1000)); last = now;
   try {
     let tap = false; const run = screen === 'kit' ? null : game || demo, cam = cameraFor(game?.cur), stop = paused && game?.solo;
     if (game && screen === 'game' && !paused) {
@@ -129,6 +130,15 @@ function frame(now) {
     if (game && !game.solo && !net.online && !game.dead && !game.lostAt) { game.lostAt = now; say('Verbindung unterbrochen. Verbinde neu …'); }
     if (game?.lostAt && now - game.lostAt > 40000) { say('Verbindung verloren.'); toMenu(); }
   } catch (e) { console.error(e); if (failed++ < 2) say('Fehler: ' + e.message); }
+  if (opt.perf) measure(now, performance.now() - t0);
+}
+/** Messwerte fürs Handy: trennt langsames Zeichnen (Bilder, Rechenzeit) von Netzproblemen (Ping, Puffer, Lücke). */
+const perf = { at: 0, n: 0, js: 0, worst: 0, gap: 0, prev: 0 };
+function measure(now, js) {
+  const p = perf; p.n++; p.js += js; p.worst = Math.max(p.worst, now - p.prev); p.prev = now; if (game && !game.solo) p.gap = Math.max(p.gap, game.silence * 1000);
+  if (now - p.at < 1000) return;
+  $('#perf').textContent = `${Math.round(p.n / (now - p.at) * 1000)} Bilder/s · längstes ${Math.round(p.worst)} ms\nRechnen ${(p.js / p.n).toFixed(1)} ms · Stufe ${world.auto ? world.tier : opt.quality}` + (game && !game.solo ? `\nNetz ${net.ping} ms · Puffer ${Math.round(game.delay * 1000)} ms · Lücke ${Math.round(p.gap)} ms` : '');
+  Object.assign(p, { at: now, n: 0, js: 0, worst: 0, gap: 0 });
 }
 
 // ---------- Netzwerk ----------
@@ -185,10 +195,13 @@ const drawLevel = () => $$('#level button').forEach(b => b.classList.toggle('on'
 const act = {
   quick: m => join({ kind: 'quick', mode: m }), create: () => join({ kind: 'create', mode: '1' }), code: () => { const c = $('#code').value.trim().toUpperCase(); if (c.length === 6) join({ kind: 'code', code: c }); else say('Der Code hat 6 Zeichen'); },
   kits: () => { kitBefore = screen; away = 0; $('#nr').value = opt.nr; $('#rival').value = opt.rival; show('kit'); drawKits(); }, kit: i => { opt.kit = cleanKit(+i); saveKit(); drawKits(); }, side: s => { away = +s; drawKits(); }, kitDone: () => { saveKit(); show(kitBefore); if (demo) startDemo(); },
+  tone: async () => { $('#toneText').textContent = 'Probe läuft …'; $('#toneText').textContent = await testSound(); },
   solo, level: l => { opt.level = +l; store.set('level', l); drawLevel(); }, options: openOptions, closeOptions, bind, bindReset: () => { input.binds = defaultBinds(); store.set('keys', JSON.stringify(input.binds)); refreshKeys(); drawBinds(); say('Standardbelegung wiederhergestellt'); }, menu: toMenu, resume: () => pause(false),
   mode: m => net.send('set', { mode: m, bots: lobby?.bots }), team: () => { const p = lobby?.players.find(q => q.id === net.id); if (p) net.send('set', { team: 1 - p.team }); }, ready: () => { const p = lobby?.players.find(q => q.id === net.id); if (p) net.send('set', { ready: p.ready ? 0 : 1 }); }, start: () => net.send('start'),
   again: () => { if (game.solo) solo(lastSolo); else { net.send('back', { ready: 1 }); startDemo(); show('lobby'); drawLobby(); } }, toLobby: () => { net.send('back', { ready: 0 }); startDemo(); show('lobby'); drawLobby(); },
 };
+for (const t of ['pointerup', 'touchend', 'keydown']) document.addEventListener(t, unlock, { capture: true, passive: true });      // beim Spielen mit zwei Daumen entsteht kein Klick
+if (phone) document.addEventListener('visibilitychange', () => background(document.hidden));
 document.addEventListener('click', e => { unlock(); const b = e.target.closest('[data-a]'); if (!b) return; sound.click(); const [k, v] = b.dataset.a.split(':'); act[k]?.(v); b.blur(); });
 $('#bots').onchange = e => net.send('set', { bots: e.target.checked ? 1 : 0 });
 $('#code').onkeydown = e => { if (e.key === 'Enter') act.code(); };
@@ -201,12 +214,13 @@ $('#lobbyVenue').onchange = e => net.send('set', { venue: +e.target.value });
 $('#rival').innerHTML = '<option value="-1">Zufall</option>' + KITS.map((k, i) => `<option value="${i}">${k[0].name}</option>`).join(''); $('#rival').onchange = e => { opt.rival = +e.target.value; saveKit(); };
 $('#nr').onchange = e => { opt.nr = cleanNumber(Math.round(+e.target.value)) || opt.nr; e.target.value = opt.nr; saveKit(); drawKits(); };
 $('#camera').onchange = e => { opt.camera = e.target.value; store.set('camera', opt.camera); };
-$('#quality').onchange = e => { store.set('quality', e.target.value); if (game) say('Grafik wird nach dem Match umgestellt'); else location.reload(); };
+$('#showPerf').checked = opt.perf; $('#showPerf').onchange = e => { opt.perf = e.target.checked; store.set('perf', opt.perf ? 1 : 0); $('#perf').textContent = ''; };
+$('#quality').onchange = e => { store.set(phone ? 'quality_m' : 'quality', e.target.value); if (game) say('Grafik wird nach dem Match umgestellt'); else location.reload(); };
 input.onMenu = () => { if ($('#options').classList.contains('on')) closeOptions(); else if (screen === 'kit') act.kitDone(); else if (screen === 'game') pause(!paused); };
 touch.onMenu = input.onMenu;
 addEventListener('gamepadconnected', () => { say('Controller verbunden'); net.send('set', { pad: 1 }); }); addEventListener('gamepaddisconnected', () => say('Controller getrennt'));
 
 setTimeout(async () => {
-  try { await loadFigures(); world = new World($('#c'), opt.quality); startDemo(); show('main'); net.connect(); requestAnimationFrame(frame); $('#load').classList.add('off'); bake(); } catch (e) { console.error(e); $('#loadText').textContent = 'Die 3D-Grafik konnte nicht gestartet werden: ' + e.message; }
+  try { await loadFigures(); world = new World($('#c'), opt.quality, +store.get('tier', 1)); world.onTier = i => store.set('tier', i); startDemo(); show('main'); net.connect(); requestAnimationFrame(frame); $('#load').classList.add('off'); bake(); } catch (e) { console.error(e); $('#loadText').textContent = 'Die 3D-Grafik konnte nicht gestartet werden: ' + e.message; }
 }, 30);
 if (new URLSearchParams(location.search).has('debug')) window.KA = { get world() { return world; }, get game() { return game || demo; }, net, input, solo, opt, sound, debugAudio };

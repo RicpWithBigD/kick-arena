@@ -3,6 +3,8 @@
 // nur beim eigenen Schuss im Duell verschiebt der Stick einen sichtbaren Zielpunkt im Tor.
 import { L, GW, GH } from '../shared/core.js';
 
+/** Handy oder Tablet: Bedienung hauptsächlich mit dem Finger. Steuert Grafikstufe und Tonmischung. */
+export const phone = !!globalThis.matchMedia?.('(hover: none) and (pointer: coarse)').matches;
 const R = 54, DEAD = 0.16, SPRINT = 1.3;                       // Stickradius in Pixel; ab dem 1,3-fachen Ausschlag wird gesprintet
 
 export class Touch {
@@ -10,7 +12,7 @@ export class Touch {
     this.root = root; this.active = false; this.mode = ''; this.curve = false; this.center(); this.clear();
     if (!root) return;
     this.base = root.querySelector('#stick'); this.knob = this.base.firstElementChild; this.buttons = [...root.querySelectorAll('[data-t]')];
-    this.enable(matchMedia('(hover: none) and (pointer: coarse)').matches);
+    this.enable(phone);
     // Wer tippt, bekommt die Touch-Knöpfe; wer eine echte Maus bewegt, nicht.
     addEventListener('pointerdown', e => { if (e.pointerType !== 'touch') return; this.enable(true); if (e.target.id === 'c') e.preventDefault(); }, true);
     addEventListener('pointermove', e => { if (e.pointerType === 'mouse' && (e.movementX || e.movementY)) this.enable(false); }, true);

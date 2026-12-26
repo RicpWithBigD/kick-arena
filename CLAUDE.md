@@ -41,4 +41,7 @@ Aktueller Stand, offene Punkte und Fahrplan: `docs/STATUS.md` (nach jeder Phase 
 - Reihenfolge in `shared/venues.js` und `client/venues.js` muss gleich sein.
 - `AudioContext` und berechnete Klänge brauchen dieselbe Abtastrate (`RATE`), sonst bleibt der Ton stumm.
 - Modusnamen an `#touch` sind CSS-Klassen: nichts wie `team` verwenden, das gestaltet schon die Lobby.
+- Handy-Sonderwege hängen an `phone` (`client/touch.js`), `World.auto`/`TIERS` (`client/world.js`) und den CSS-Klassen `body.phone`/`body.touch`. Desktop-Anordnung und -Grafik dabei nicht verändern.
+- Neue Anzeigen im Spiel auch für `body.touch` anordnen (quer, hochkant, Safe Area) und auf Überlagerung mit Stick und Knöpfen prüfen.
+- Ton erst nach Nutzeraktion: neue Startwege über `unlock()`, nie einen eigenen `AudioContext` anlegen.
 - Neue ausgelieferte Ordner in `server/static.js` freigeben.

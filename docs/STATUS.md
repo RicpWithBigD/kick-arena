@@ -1,6 +1,6 @@
 # Projektstand (26.12.2026, Version 3.0.0)
 
-Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 65 %** (Schätzung, kein Messwert).
+Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 67 %** (Schätzung, kein Messwert).
 
 ## Fertig und getestet
 - Gemeinsame Spiellogik für Server und Browser, reproduzierbar über Startwert
@@ -19,12 +19,15 @@ Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 65 %** (Schätz
 - Klang: berechnete Publikumsstimmen, Klatschrhythmen, Trillerpfeife, Stadionhall, Richtung und Entfernung, getrennte Regler. Pegel gemessen, aber noch nicht von Menschen angehört
 - Vier Stadien (Flutlicht-Arena, Abendrot, Stadtpark, Regennacht) mit eigenem Licht, Himmel und Klang; in der privaten Lobby wählt der Host, in der Schnellsuche der Zufall
 - Touch-Steuerung: Stick links (weit ziehen = Sprint), Knöpfe rechts passend zum Modus, im Duell sichtbarer Zielpunkt; quer und hochkant
+- Handy-Fassung (nach Test auf echtem Smartphone): Grafikstufe „Automatisch“ mit vier Stufen nach Bildrate, 0,65 statt 2,9 Mio. Dreiecke pro Bild, GPU-Zeit im Labor 1,55 statt 3,8 ms. Ausdauer unter dem Spielstand, Anzeigen in zehn Bildschirmgrößen auf Überlagerung geprüft
+- Ton auf dem Handy: Freigabe bei jeder Berührung, iPhone-Stummschalter berücksichtigt, lautere Mischung für kleine Lautsprecher, „Ton testen“ und „Messwerte anzeigen“ in den Einstellungen
 
 ## Nicht am echten Gerät bzw. im echten Einsatz geprüft
 - Controller, Klang, Spielgefühl durch Menschen, Partien über das Internet, schwächere PCs
 
 ## Bekannte Lücken
-- Touch-Steuerung nur mit simulierten Fingern geprüft, noch nicht auf einem echten Handy
+- Handy: Öffnen und Spielen auf einem echten Gerät bestätigt. Ton, neue Anordnung und Bildrate nach der Überarbeitung nur in der Nachbildung am PC geprüft, Safari/iPhone gar nicht
+- Hochkant ist der Bildausschnitt schmal, Knöpfe können die eigene Figur verdecken
 - Laufen am Controller fest auf dem linken Stick
 - Bewegungen sind berechnet, keine Aufnahmen echter Spieler (Motion Capture); Gesichter sind starr, Stoff schwingt nicht mit
 - Schüsse und Pässe werden online erst vom Server bestätigt, Verzögerungsausgleich gibt es nur bei Grätschen
@@ -42,5 +45,6 @@ Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 65 %** (Schätz
 - 26.12.2026: Three.js/Node.js bleiben. Vollständige Neuschreibung in Module statt Textausschneiden aus `index.html`.
 - 26.12.2026: Banden-Arena ohne Aus und Ecken, passend zu kurzen, schnellen Matches.
 - 26.12.2026: Der Besitzer hat sich für einen halbrealistischen Look nahe an TV-Fußball entschieden (statt Arcade-Look).
+- 26.12.2026: Handys bekommen eine eigene Grafikstufe statt einer kleineren Auflösung, weil die Dreiecke bremsten und nicht die Pixel. Desktop-Grafik bleibt unverändert.
 - 26.12.2026: Klänge werden berechnet statt heruntergeladen: keine Lizenzen, keine Ladezeit. Regen und Stadion ändern nur Optik und Klang, nie die Physik.
 - 26.12.2026: Figuren aus MakeHuman-Daten (CC0) statt Eigenbau: echte Anatomie ohne Lizenzkosten, Umwandlung per `tools/build_human.py`.

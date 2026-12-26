@@ -1,5 +1,6 @@
 // Stadion: Rasen, Tore mit beweglichem Netz, Banden, Tribünen, Zuschauer, Dach und Flutlicht.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { L, W, GW, GH, GD, POST } from '../shared/core.js';
 
 const canvas = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.anisotropy = 16; return t; };
@@ -38,7 +39,7 @@ function pitch(scene) {
       float fine = vn(q * vec2(34.0, 16.0)) * 0.55 + vn(q * vec2(75.0, 40.0)) * 0.45;
       float near_ = clamp(1.0 - px * 22.0, 0.0, 1.0);
       g *= 0.84 + big * 0.30; g = mix(g, g * vec3(1.18, 1.02, 0.82), vn(q * 0.8 + 31.0) * 0.45);
-      float blade = vn(q * vec2(120.0, 46.0) + vn(q * 9.0) * 5.0), near2 = clamp(1.0 - px * 70.0, 0.0, 1.0);
+      float near2 = clamp(1.0 - px * 70.0, 0.0, 1.0), blade = near2 > 0.0 ? vn(q * vec2(120.0, 46.0) + vn(q * 9.0) * 5.0) : 0.0;
       g *= mix(1.0, 0.58 + fine * 0.84, near_); g *= mix(1.0, 0.55 + blade * 0.95, near2);
       float wear = smoothstep(5.0, 0.0, length((q - vec2(sign(q.x) * ${(L - 1.2).toFixed(1)}, 0.0)) * vec2(1.4, 0.8))) * vn(q * 2.6);
       g = mix(g, vec3(0.16, 0.15, 0.07), wear * 0.28);
@@ -49,7 +50,7 @@ function pitch(scene) {
       float out_ = step(${W}.0, abs(q.y)) + step(${L}.0, abs(q.x)) * step(${GW.toFixed(1)}, abs(q.y));
       g = mix(g, uOut * (0.8 + big * 0.4), clamp(out_, 0.0, 1.0));
       diffuseColor.rgb = g;`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nfloat pool = smoothstep(0.25, 0.85, vn(q * 0.4 + 7.0) * 0.55 + vn(q * 1.7) * 0.3 + vn(q * 6.0) * 0.15); roughnessFactor += uWet * (0.1 - 0.16 * pool + (vn(q * vec2(60.0, 28.0)) - 0.5) * 0.22 * clamp(1.0 - px * 22.0, 0.0, 1.0));');
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nif (uWet > 0.0) { float pool = smoothstep(0.25, 0.85, vn(q * 0.4 + 7.0) * 0.55 + vn(q * 1.7) * 0.3 + vn(q * 6.0) * 0.15); roughnessFactor += uWet * (0.1 - 0.16 * pool + (vn(q * vec2(60.0, 28.0)) - 0.5) * 0.22 * clamp(1.0 - px * 22.0, 0.0, 1.0)); }');
   };
   const m = new THREE.Mesh(new THREE.PlaneGeometry(420, 420), mat); m.rotation.x = -Math.PI / 2; m.receiveShadow = true; scene.add(m);
   return p => { u.uTint.value.set(...p.tint); u.uOut.value.set(...p.out); u.uWet.value = p.rough < 0.6 ? 1 : 0; mat.roughness = p.rough; };
@@ -87,7 +88,7 @@ function goals(scene) {
   return nets;
 }
 
-function boards(scene) {
+function boards(scene, phone) {
   const ads = ['KICK ARENA', '★ 1v1 ★', 'SPIEL FAIR', 'KICK ARENA', '⚽ 2v2 ⚽', 'FREISTOSS-DUELL'];
   const tex = canvas(4096, 128, (g, w, h) => {
     g.font = "900 78px 'Bahnschrift','Arial Black',sans-serif"; g.textAlign = 'center'; g.textBaseline = 'middle';
@@ -101,7 +102,7 @@ function boards(scene) {
     if (!bottom) { const p = new THREE.Mesh(new THREE.PlaneGeometry(len, 0.82), new THREE.MeshBasicMaterial({ map: t, color: 0xc8c8c8 })); p.position.set(0, 0.45, 0.075); g.add(p, box(len, 0.95, 0.13, frame, 0, 0.475, 0)); }
     const y0 = bottom || 0.95, h = 3.4 - y0, pane = new THREE.Mesh(new THREE.PlaneGeometry(len, h), glass); pane.position.y = y0 + h / 2; g.add(pane, box(len, 0.05, 0.07, frame, 0, 3.4, 0));
     for (let i = 0, n = Math.max(1, Math.round(len / 5)); i <= n; i++) g.add(box(0.06, h, 0.06, frame, -len / 2 + i * len / n, y0 + h / 2, 0));
-    scene.add(g); return g;
+    scene.add(g); if (phone) fuse(g); return g;
   };
   wall(2 * L, 0, -W - 0.08, 0); mats.near = wall(2 * L, 0, W + 0.08, Math.PI);
   const side = W - GW - 0.1;
@@ -117,7 +118,7 @@ const ribbon = len => {
   t.wrapS = THREE.RepeatWrapping; t.repeat.x = len / 22; t.colorSpace = THREE.SRGBColorSpace; return t;
 };
 const RISE = 0.52, DEPTH = 0.85;
-function stands(scene, density, { rows: ROWS, roof: covered, wall, seats: seatCols, concrete: grey }) {
+function stands(scene, density, phone, { rows: ROWS, roof: covered, wall, seats: seatCols, concrete: grey }) {
   const concrete = new THREE.MeshStandardMaterial({ color: grey, roughness: 0.95 }), spots = [], seats = [];
   const block = (len, x, z, ry) => {                        // Tribünenblock; lokale +z-Richtung zeigt nach hinten
     const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = ry; scene.add(g); g.updateMatrixWorld();
@@ -150,6 +151,11 @@ function stands(scene, density, { rows: ROWS, roof: covered, wall, seats: seatCo
   // Zuschauer: eine einzige Zeichenoperation, Bewegung komplett auf der Grafikkarte
   // kind: 0 Kleidung, 1 Haut, 2 Haare, 3 Hose · arm: 1 = hebt sich beim Jubeln. Blick nach -z.
   const pos = [], nor = [], kind = [], idx = [], put = (g, k, arm = 0) => { const base = pos.length / 3; pos.push(...g.attributes.position.array); nor.push(...g.attributes.normal.array); for (let i = 0; i < g.attributes.position.count; i++) kind.push(k, arm); for (const i of g.index.array) idx.push(i + base); };
+  if (phone) {                                               // Handy: gleiche Form und Farben mit einem Drittel der Dreiecke
+    put(new THREE.CapsuleGeometry(0.14, 0.3, 1, 5).scale(1.42, 1, 0.92).translate(0, 0.64, 0), 0); put(new THREE.SphereGeometry(0.105, 5, 4).scale(0.9, 1.2, 1).translate(0, 1.055, -0.015), 1); put(new THREE.SphereGeometry(0.115, 5, 3, 0, 6.2832, 0, 1.9).scale(0.95, 1.12, 1.02).rotateX(0.35).translate(0, 1.075, 0.008), 2);
+    for (const s of [-1, 1]) { put(new THREE.CylinderGeometry(0.05, 0.05, 0.28, 3, 1, true).rotateX(0.25).translate(s * 0.205, 0.7, -0.03), 0, 1); put(new THREE.CylinderGeometry(0.038, 0.038, 0.26, 3, 1, true).rotateX(1.15).translate(s * 0.19, 0.55, -0.16), 1, 1); put(new THREE.CylinderGeometry(0.07, 0.07, 0.36, 4, 1, true).rotateX(1.35).translate(s * 0.09, 0.42, -0.17), 3); }
+    for (let i = spots.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [spots[i], spots[j]] = [spots[j], spots[i]]; }      // gemischt, damit thin() überall gleichmäßig ausdünnt
+  } else {
   put(new THREE.CapsuleGeometry(0.135, 0.3, 2, 8).scale(1.42, 1, 0.92).translate(0, 0.64, 0), 0);
   put(new THREE.SphereGeometry(0.1, 8, 6).scale(0.9, 1.2, 1).translate(0, 1.055, -0.015), 1);
   put(new THREE.SphereGeometry(0.108, 8, 5, 0, 6.2832, 0, 1.9).scale(0.95, 1.12, 1.02).rotateX(0.35).translate(0, 1.075, 0.008), 2);
@@ -157,6 +163,7 @@ function stands(scene, density, { rows: ROWS, roof: covered, wall, seats: seatCo
     put(new THREE.CapsuleGeometry(0.048, 0.2, 1, 5).rotateX(0.25).translate(s * 0.205, 0.7, -0.03), 0, 1);
     put(new THREE.CapsuleGeometry(0.036, 0.2, 1, 5).rotateX(1.15).translate(s * 0.19, 0.55, -0.16), 1, 1);
     put(new THREE.CapsuleGeometry(0.068, 0.26, 1, 5).rotateX(1.35).translate(s * 0.09, 0.42, -0.17), 3);
+  }
   }
   const geo = new THREE.InstancedBufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); geo.setAttribute('aKind', new THREE.Float32BufferAttribute(kind, 2)); geo.setIndex(idx);
   const seed = new Float32Array(spots.length * 3), uniforms = { uTime: { value: 0 }, uJoy: { value: new THREE.Vector2(0.1, 0.1) } };
@@ -186,7 +193,7 @@ function stands(scene, density, { rows: ROWS, roof: covered, wall, seats: seatCo
     const pal = kits.map(k => [k.jersey, k.jersey, k.second, k.trim, k.shorts].map((h, i) => new THREE.Color(h).lerp(new THREE.Color(0x3a3d46), 0.12).multiplyScalar(i === 1 ? 0.72 : 0.92)));
     for (const [i, side, r] of fan) crowd.setColorAt(i, pal[side][Math.floor(r * 5)]); crowd.instanceColor.needsUpdate = true;
   };
-  return { uniforms, crowd, fans };
+  return { uniforms, crowd, fans, thin: f => { crowd.count = Math.round(spots.length * f); } };
 }
 
 function floodlights(scene) {
@@ -223,14 +230,25 @@ function sky(scene) {
   return { set, time: u.uTime };
 }
 
+/** Fasst feste Teile mit gleichem Material zu einem zusammen: gleiches Bild, viel weniger Zeichenaufrufe. */
+function fuse(root) {
+  root.updateMatrixWorld(true); const back = root.matrixWorld.clone().invert(), sets = new Map();
+  root.traverse(o => { if (!o.isMesh || o.isInstancedMesh || o.children.length || Array.isArray(o.material) || o.material.transparent) return; const k = [o.material.uuid, o.castShadow, o.receiveShadow].join(); if (!sets.has(k)) sets.set(k, []); sets.get(k).push(o); });
+  for (const l of sets.values()) {
+    if (l.length < 2) continue;
+    const m = new THREE.Mesh(mergeGeometries(l.map(o => { const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone(); g.clearGroups(); return g.applyMatrix4(back.clone().multiply(o.matrixWorld)); })), l[0].material); m.castShadow = l[0].castShadow; m.receiveShadow = l[0].receiveShadow;
+    for (const o of l) { o.removeFromParent(); o.geometry.dispose(); } root.add(m);
+  }
+}
+
 const dice = seed => () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };       // immer dieselbe Kulisse
-function trees(scene, low) {
+function trees(scene, low, phone) {
   const r = dice(77), blobs = [], trunks = [], o = new THREE.Object3D(), c = new THREE.Color();
-  for (let i = 0; i < (low ? 80 : 190); i++) {
+  for (let i = 0; i < (low ? 80 : phone ? 120 : 190); i++) {
     const a = r() * 6.283, far = r(), x = Math.cos(a) * (L + 17 + far * 48), z = Math.sin(a) * (W + 15 + far * 46), s = 0.8 + r() * 0.75; if (Math.abs(x) < L + 13 && Math.abs(z) < W + 11) continue;
     trunks.push([x, z, s]); const tone = r(); for (let k = 0; k < 9; k++) { const b = r() * 6.283, h = r(), w = 2.1 * Math.sin(0.5 + h * 2.3); blobs.push([x + Math.cos(b) * w * s, (3.7 + h * 4.3) * s, z + Math.sin(b) * w * s, (1.75 - h * 0.55) * s, tone + (r() - 0.5) * 0.3]); }
   }
-  const g = new THREE.SphereGeometry(1, low ? 8 : 14, low ? 6 : 10), p = g.attributes.position, v = new THREE.Vector3();
+  const g = new THREE.SphereGeometry(1, low || phone ? 8 : 14, low || phone ? 6 : 10), p = g.attributes.position, v = new THREE.Vector3();
   for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const w = 1 + 0.16 * Math.sin(v.x * 7 + v.y * 3) * Math.sin(v.y * 8 + v.z * 5) + 0.09 * Math.sin(v.z * 17 + v.x * 13) * Math.sin(v.y * 19); p.setXYZ(i, v.x * w, v.y * w * 0.86, v.z * w); }
   // Laub: Rauschen färbt die Blätter und franst den Umriss aus, statt jedes Blatt zu modellieren
   const mat = new THREE.MeshStandardMaterial({ roughness: 0.95, envMapIntensity: 0.4 }); mat.onBeforeCompile = s => {
@@ -266,7 +284,7 @@ function rain(scene, low, time) {
 }
 
 export function buildStadium(scene, quality) {
-  const low = quality === 'low', heaven = sky(scene), turf = pitch(scene), nets = goals(scene), ads = boards(scene), joy = [0.1, 0.1], time = { value: 0 };
+  const low = quality === 'low', phone = quality === 'auto', heaven = sky(scene), turf = pitch(scene), nets = goals(scene), ads = boards(scene, phone), joy = [0.1, 0.1], time = { value: 0 };
   let crowd = null, group = null;
   return {
     near: ads.near,                                            // Glaswand vor der TV-Kamera
@@ -274,10 +292,11 @@ export function buildStadium(scene, quality) {
     change(look) {
       if (group) { group.removeFromParent(); group.traverse(o => { o.geometry?.dispose(); for (const m of [o.material].flat()) if (m) { m.map?.dispose(); m.emissiveMap?.dispose(); m.dispose(); } o.dispose?.(); }); }
       group = new THREE.Group(); scene.add(group); heaven.set(look.sky, look.key[2]); turf(look.pitch);
-      crowd = stands(group, (low ? 0.35 : 0.82) * look.stands.density, look.stands);
-      if (look.flood) floodlights(group); if (look.trees) trees(group, low); if (look.city) city(group); if (look.rain) rain(group, low, time);
+      crowd = stands(group, (low ? 0.35 : 0.82) * look.stands.density, phone, look.stands);
+      if (look.flood) floodlights(group); if (look.trees) trees(group, low, phone); if (look.city) city(group); if (look.rain) rain(group, low || phone, time); if (phone) fuse(group);
     },
     joy(team, v) { if (team < 0) { joy[0] = Math.max(joy[0], v); joy[1] = Math.max(joy[1], v); } else joy[team] = Math.max(joy[team], v); },
+    thin: f => crowd.thin(f),                                  // Anteil der gezeichneten Zuschauer
     fans: (...kits) => crowd.fans(...kits),
     get mood() { return Math.max(joy[0], joy[1]); },
     netHit(ball, power) { const n = nets[ball.x > 0 ? 1 : 0]; n.set(ball.x, ball.y, ball.z, Math.min(0.75, power)); },
