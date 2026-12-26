@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { L, W, GW, GH, GD, POST } from '../shared/core.js';
+import { ASSET_V } from './figure.js';
 
 const canvas = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.anisotropy = 16; return t; };
 const box = (w, h, d, mat, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); return m; };
@@ -10,7 +11,7 @@ export const tex = {};
 /** Rasen- und Balltexturen (tools/build_textures.py). Muss vor dem Stadion geladen sein. */
 export async function loadTextures() {
   const loader = new THREE.TextureLoader();
-  await Promise.all(['grass_c', 'grass_n', 'ball_c', 'ball_n'].map(async n => { const t = tex[n] ??= await loader.loadAsync(new URL(`./assets/${n}.webp`, import.meta.url).href); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 16; if (n === 'ball_c') t.colorSpace = THREE.SRGBColorSpace; }));
+  await Promise.all(['grass_c', 'grass_n', 'ball_c', 'ball_n'].map(async n => { const t = tex[n] ??= await loader.loadAsync(new URL(`./assets/${n}.webp?v=${ASSET_V}`, import.meta.url).href); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 16; if (n === 'ball_c') t.colorSpace = THREE.SRGBColorSpace; }));
   // weiches Zufallsmuster zum Nachschlagen (64 Zellen, kachelt): viel billiger als im Shader zu rechnen
   const N = 256, r = dice(9), grid = Float32Array.from({ length: 4096 }, r), d = new Uint8Array(N * N), at = (x, y) => grid[(y & 63) * 64 + (x & 63)], s = t => t * t * (3 - 2 * t);
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const i = x >> 2, j = y >> 2, a = s((x & 3) / 4), b = s((y & 3) / 4); d[y * N + x] = 255 * ((at(i, j) * (1 - a) + at(i + 1, j) * a) * (1 - b) + (at(i, j + 1) * (1 - a) + at(i + 1, j + 1) * a) * b); }

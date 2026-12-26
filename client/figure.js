@@ -2,6 +2,8 @@
 import * as THREE from 'three';
 import { ACT, GK, wrap, clamp } from '../shared/core.js';
 
+/** Erhöhen, wenn sich Modelle oder Texturen ändern: Browser behalten sie sonst bis zu einer Stunde und mischen alt mit neu. */
+export const ASSET_V = 2;
 export const WALL = 40, WAIT = 41;   // zusätzliche Posen nur für die Anzeige
 
 /** Dummys der Freistoßmauer. Alle übrigen Trikots stehen in shared/kits.js. */
@@ -11,7 +13,7 @@ let data = null;
 /** Lädt Modelle und Texturen einmalig. Muss vor der ersten Figur abgeschlossen sein. */
 export async function loadFigures() {
   if (data) return;
-  const url = n => new URL('./assets/' + n, import.meta.url).href, get = async n => { const r = await fetch(url(n)); if (!r.ok) throw new Error('Spielermodell fehlt: ' + n); return r; };
+  const url = n => new URL(`./assets/${n}?v=${ASSET_V}`, import.meta.url).href, get = async n => { const r = await fetch(url(n)); if (!r.ok) throw new Error('Spielermodell fehlt: ' + n); return r; };
   const [meta, buf] = await Promise.all([get('players.json').then(r => r.json()), get('players.bin').then(r => r.arrayBuffer())]), loader = new THREE.TextureLoader(), cache = {};
   const tex = n => cache[n] ??= loader.loadAsync(url(n)).then(t => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; });
   const chars = await Promise.all(meta.chars.map(async c => {

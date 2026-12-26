@@ -32,3 +32,7 @@ test('Spielermodelle enthalten die Körperschatten (tools/bake_ao.py)', () => {
   const buf = readFileSync(asset('players.bin')), meta = JSON.parse(readFileSync(asset('players.json'), 'utf8'));
   for (const c of meta.chars) { const [o, n] = c.nor; let dark = 0, light = 0; for (let i = 3; i < n; i += 4) { const v = buf.readInt8(o + i); assert.ok(v >= 0); if (v < 50) dark++; if (v > 110) light++; } assert.ok(dark > n / 400 && light > n / 16, `${dark} ${light}`); }
 });
+
+test('Modelle und Texturen werden mit Versionsnummer geladen', () => {
+  for (const f of ['figure.js', 'stadium.js']) { const s = readFileSync(new URL('../client/' + f, import.meta.url), 'utf8'), all = s.match(/\.\/assets\/[^\`']*[\`']/g); assert.ok(all?.length); for (const a of all) assert.match(a, /\?v=\$\{ASSET_V\}/, f + ' ' + a); }
+});

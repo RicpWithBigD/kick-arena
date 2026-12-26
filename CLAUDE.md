@@ -48,6 +48,7 @@ Aktueller Stand, offene Punkte und Fahrplan: `docs/STATUS.md` (nach jeder Phase 
 - Neue Hilfsobjekte in der Szene in `reflect()` ausblenden, sonst landen sie in den Spiegelungen.
 - Laufbewegung: Tempo und Schritt hängen über `cadence()` zusammen, nie getrennt ändern (Füße rutschen sonst, `test/graphics.test.js`).
 - Rauschen im Rasen-Shader nur über `vn()` (Nachschlagetextur); im Shader gerechnet kostete es am Handy 40 % mehr.
+- Nach jeder Änderung an Modellen oder Texturen `ASSET_V` (`client/figure.js`) erhöhen, sonst mischen Browser bis zu einer Stunde alte Modelle mit neuem Code.
 - Knochengewichte der Figuren müssen exakt 255 ergeben, sonst zittern Säume.
 - Trikots und Stadion eines Matches legt der Server fest (`start`-Nachricht), der Browser wählt nur im Solo-Modus selbst. Neue Trikots müssen `test/kits.test.js` bestehen.
 - Reihenfolge in `shared/venues.js` und `client/venues.js` muss gleich sein.
