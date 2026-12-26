@@ -28,13 +28,14 @@ Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 73 %** (Schätz
 - Bedienung am Handy weicht bei Tor, Foul, Abpfiff, eigenem Platzverweis und Duell-Ergebnis aus dem Bild (`staged()` in `client/touch.js`, nur nach Spielzustand, `test/stage.test.js`). Pause und Spielstand bleiben, kurzes Tippen überspringt die Wiederholung
 - Umkleide am Handy mit eigener Anordnung: Figur füllt die freie Fläche, lässt sich mit dem Finger drehen und zeigt beim Ändern der Nummer den Rücken. Hauptmenü und Einstellungen am Handy verdichtet, Tastaturbelegung nur bei verbundenem Controller
 - Alte Figuren werden erst nach dem Zeichnen der neuen freigegeben, das spart am PC etwa 20 ms je Menü- oder Matchwechsel. Achtung beim Messen: Bildlücken von genau 1000 ms im Testfenster sind Drosselung des Browsers, nicht das Spiel
-- Rauschen am Handy: Oberhalb von 1,5 kHz bestanden die Publikumsschleifen fast nur aus künstlichem Atemrauschen. Anteil dort 5 dB (Gemurmel und Jubel, gegenüber den Stimmen) gesenkt, Stimmen gleich laut, Regen weicher; 48 kHz und größerer Tonpuffer gegen Knistern
+- Publikum am Handy (`people()` in `client/audio.js`): einzelne rufende Stimmen mit Pausen statt Dauerstimmen, Schleifen 19,5 und 13,3 s, ohne Live-Hall. Der alte Klang war statistisch fast Rauschen, sobald der Lautsprecher den Bass wegließ, und der Hall machte die Tonberechnung siebenmal teurer. Messen mit `tools/audiocheck.js`
 
 ## Nicht am echten Gerät bzw. im echten Einsatz geprüft
 - Controller, Klang, Spielgefühl durch Menschen, Partien zwischen echten Menschen über das Internet (nur mit simulierten Spielern geprüft), schwächere PCs
 
 ## Bekannte Lücken
 - Freies Zielen und neue Kartenanzeige noch nicht auf einem echten Smartphone geprüft
+- Neuer Publikumsklang am Handy: nur gemessen und in der Nachbildung am PC geprüft, noch nicht auf einem echten Smartphone gehört
 - 1 gegen 1: Nach einem Platzverweis steht nur noch der Torwart da; wer führt, könnte bis zum Abpfiff auf Zeit spielen, statt das Tor zu schießen, das die Sperre beendet
 - Handy: Öffnen und Spielen auf einem echten Gerät bestätigt. Ton, neue Anordnung und Bildrate nach der Überarbeitung nur in der Nachbildung am PC geprüft, Safari/iPhone gar nicht
 - Hochkant ist der Bildausschnitt schmal, im Match können Knöpfe die eigene Figur verdecken (im Duell durch eigene Kamera gelöst)
