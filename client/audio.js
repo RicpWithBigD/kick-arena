@@ -2,7 +2,9 @@
 // Weg des Tons: Geräusch → Effekte/Publikum → Gesamtlautstärke → Begrenzer. Ein Teil geht zusätzlich durch den Stadionhall.
 import { phone } from './touch.js';
 
-const RATE = 44100, buf = {}, vol = { all: 0.7, fx: 1, crowd: 0.8 }, ear = { x: 0, z: 0, rx: 0, rz: 1 };
+// Handys geben mit 48 kHz aus: gleiche Rate, damit nichts umgerechnet werden muss. AIR: Anteil des Atemrauschens in den Dauerschleifen;
+// auf kleinen Lautsprechern bleibt davon sonst nur ein Rauschteppich übrig.
+const RATE = phone ? 48000 : 44100, AIR = phone ? 0.15 : 1, buf = {}, vol = { all: 0.7, fx: 1, crowd: 0.8 }, ear = { x: 0, z: 0, rx: 0, rz: 1 };
 let ctx = null, bus = null, loops = {}, hall = null, baking = null, broken = 0, silent = null, meter = null, venue = { crowd: 1, wet: 0.3, rain: 0 }, chantAt = 0, joyAt = 0;
 const rnd = (a = 1, b = 0) => b + Math.random() * (a - b), pick = l => l[Math.floor(Math.random() * l.length)];
 
@@ -88,9 +90,9 @@ export function bake() {
         const calls = [0, 1].flatMap(r => shout.map(h => (r * 8.5 + h) * beat));
         voices(o, d, { n: 30, vowel: 'e', len: 8.2, level: 1.4, breath: 0.15, glide: () => 1.25, env: g => { g.gain.setValueAtTime(0, 0); for (const c of calls) { const t = c + rnd(0.07, 0.01); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(rnd(1, 0.5), t + 0.05); g.gain.linearRampToValueAtTime(0, t + 0.3); } } });
       }, 2),
-      () => offline(11, o => { const low = filt(o, 'lowpass', 1500, 0.5); low.connect(o.destination); const talk = g => { g.gain.setValueAtTime(rnd(0.4), 0); for (let t = rnd(0.3); t < 11; t += rnd(0.34, 0.12)) g.gain.linearRampToValueAtTime(Math.random() < 0.3 ? 0.02 : rnd(1, 0.15), t); }; for (const vowel of ['a', 'o', 'e']) voices(o, low, { n: 18, vowel, len: 11, env: talk, breath: 0.5 }); }).then(b => { buf.murmur = [level(loopable(b, 1.5), 0.6)]; }),
-      () => offline(7.5, o => voices(o, o.destination, { n: 48, vowel: 'a', len: 7.5, env: g => { g.gain.setValueAtTime(rnd(0.8, 0.3), 0); for (let t = rnd(0.5); t < 7.5; t += rnd(0.9, 0.35)) g.gain.linearRampToValueAtTime(rnd(1, 0.3), t); }, glide: () => 1.22, breath: 0.6 })).then(b => { buf.cheer = [level(loopable(b, 1.2), 0.6)]; }),
-      () => offline(6, o => { const s = o.createBufferSource(); s.buffer = noise(o, 6); chain(s, filt(o, 'highpass', 900, 0.4), filt(o, 'lowpass', 6500, 0.4), gain(o, 0.4), o.destination); s.start(); for (let i = 0; i < 420; i++) { const p = pan(o, rnd(0.95, -0.95)); p.connect(o.destination); burst(o, p, rnd(5.9), 0.012, 'bandpass', rnd(5200, 1600), 3, rnd(0.9, 0.2)); } }).then(b => { buf.rain = [level(loopable(b, 0.8), 0.5)]; }),
+      () => offline(11, o => { const low = filt(o, 'lowpass', 1500, 0.5); low.connect(o.destination); const talk = g => { g.gain.setValueAtTime(rnd(0.4), 0); for (let t = rnd(0.3); t < 11; t += rnd(0.34, 0.12)) g.gain.linearRampToValueAtTime(Math.random() < 0.3 ? 0.02 : rnd(1, 0.15), t); }; for (const vowel of ['a', 'o', 'e']) voices(o, low, { n: 18, vowel, len: 11, env: talk, breath: 0.5 * AIR }); }).then(b => { buf.murmur = [level(loopable(b, 1.5), 0.6)]; }),
+      () => offline(7.5, o => voices(o, o.destination, { n: 48, vowel: 'a', len: 7.5, env: g => { g.gain.setValueAtTime(rnd(0.8, 0.3), 0); for (let t = rnd(0.5); t < 7.5; t += rnd(0.9, 0.35)) g.gain.linearRampToValueAtTime(rnd(1, 0.3), t); }, glide: () => 1.22, breath: 0.6 * AIR })).then(b => { buf.cheer = [level(loopable(b, 1.2), 0.6)]; }),
+      () => offline(6, o => { const s = o.createBufferSource(); s.buffer = noise(o, 6); chain(s, filt(o, 'highpass', 900, 0.4), filt(o, 'lowpass', phone ? 2600 : 6500, 0.4), gain(o, phone ? 0.16 : 0.4), o.destination); s.start(); for (let i = 0; i < 420; i++) { const p = pan(o, rnd(0.95, -0.95)); p.connect(o.destination); burst(o, p, rnd(5.9), 0.012, 'bandpass', rnd(5200, 1600), 3, rnd(0.9, 0.2)); } }).then(b => { buf.rain = [level(loopable(b, 0.8), 0.5)]; }),
       () => offline(2.2, o => { for (const p of [-1, 1]) { const q = pan(o, p); q.connect(o.destination); const s = o.createBufferSource(), g = gain(o), l = filt(o, 'lowpass', 5200); s.buffer = noise(o, 2.2); g.gain.setValueAtTime(0, 0); g.gain.setValueAtTime(0.5, 0.03); g.gain.exponentialRampToValueAtTime(0.0008, 2.1); l.frequency.setValueAtTime(5200, 0); l.frequency.exponentialRampToValueAtTime(700, 1.6); chain(s, l, g, q); s.start(); for (const t of [0.085, 0.14, 0.21, 0.29]) burst(o, q, t + rnd(0.02), 0.03, 'lowpass', 2600, 0.7, 1.4 - t * 3); } }).then(b => { buf.hall = [b]; }),
     ]);
   })();
@@ -114,7 +116,7 @@ export function unlock() {
   try {
     if (phone) speaker();
     if (!ctx) {
-      ctx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: RATE });      // der Hall braucht dieselbe Abtastrate wie die berechneten Geräusche
+      ctx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: RATE, latencyHint: phone ? 'balanced' : 'interactive' });      // Handy: etwas größerer Puffer gegen Knistern; der Hall braucht dieselbe Abtastrate wie die berechneten Geräusche
       const lim = ctx.createDynamicsCompressor(); lim.threshold.value = -9; lim.knee.value = 6; lim.ratio.value = 14; lim.attack.value = 0.002; lim.release.value = 0.18;
       bus = { all: gain(ctx, vol.all), fx: gain(ctx, vol.fx), crowd: gain(ctx, vol.crowd), ui: gain(ctx, 1), wet: gain(ctx, venue.wet), rain: gain(ctx, 0) };
       for (const k of ['fx', 'crowd', 'ui', 'rain']) bus[k].connect(bus.all); 
@@ -124,7 +126,7 @@ export function unlock() {
       wire(); bake();
     }
     if (ctx.state !== 'running') ctx.resume().catch(() => {});
-  } catch (e) { console.error('Klang', e); ctx = null; loops = {}; hall = null; }
+  } catch (e) { console.error('Klang', e); ctx?.close().catch(() => {}); ctx = null; loops = {}; hall = null; }
 }
 function wire() {
   if (!hall && buf.hall) { hall = ctx.createConvolver(); hall.buffer = buf.hall[0]; chain(bus.fx, bus.wet, hall, bus.all); chain(bus.crowd, gain(ctx, 0.12), hall); }
@@ -154,7 +156,7 @@ export function listen(x, z, dx, dz) { const l = Math.hypot(dx, dz) || 1; ear.x 
 /** Pro Bild: Stimmung 0 bis 1. near: Ball in Tornähe, live: Match läuft, on: im Spiel statt im Menü */
 export function crowd(mood, on, near = 0, live = false) {
   if (!ctx || ctx.state !== 'running') return;
-  const t = ctx.currentTime, heat = Math.max(mood, 0.1 + near * 0.24) * venue.crowd, set = (g, v, s) => g?.gain.setTargetAtTime(v, t, s);
+  const t = ctx.currentTime, heat = Math.max(mood, 0.1 + near * 0.24) * venue.crowd, set = (g, v, s) => { if (!g || Math.abs(v - (g.want ?? -1)) < 0.004 && (v || !g.want)) return; g.want = v; g.gain.setTargetAtTime(v, t, s); };      // nur echte Änderungen, nicht 60-mal pro Sekunde
   set(loops.murmur, on ? (0.3 + heat * 0.35) * venue.crowd : 0.07, 0.4); set(loops.cheer, on ? Math.max(0, heat - 0.14) * 0.85 : 0, heat > 0.5 ? 0.18 : 0.6); set(loops.rain, (on ? 0.32 : 0.12) * venue.rain, 0.5);
   if (!on || !live || mood > 0.3) { chantAt = Math.max(chantAt, t + 5); return; }
   if (t > chantAt) { chantAt = t + rnd(34, 17); play('chant', 0.42 * venue.crowd, { to: 'crowd', rate: rnd(1.04, 0.97) }); }

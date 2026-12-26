@@ -69,7 +69,7 @@ export class World {
     this.aim.add(new THREE.Mesh(new THREE.RingGeometry(0.3, 0.37, 40), am), new THREE.Mesh(new THREE.CircleGeometry(0.06, 16), am)); this.aim.children.forEach(m => { m.renderOrder = 4; }); this.scene.add(this.aim);
     this.marker = new THREE.Group(); const mm = new THREE.MeshBasicMaterial({ color: 0xffd23e, transparent: true, opacity: 0.8, depthWrite: false, toneMapped: false });
     const ring = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.58, 48), mm), tip = new THREE.Mesh(new THREE.CircleGeometry(0.17, 3), mm); ring.rotation.x = tip.rotation.x = -Math.PI / 2; tip.rotation.z = -Math.PI / 2; tip.position.z = 0.78; this.marker.add(ring, tip); this.marker.position.y = 0.02; this.scene.add(this.marker);
-    this.look = new THREE.Vector3(); this.want = new THREE.Vector3(); this.tmp = new THREE.Vector3(); this.ray = new THREE.Raycaster(); this.shake = 0; this.players = []; this.keepers = []; this.wall = []; this.ref = null; this.time = 0;
+    this.look = new THREE.Vector3(); this.want = new THREE.Vector3(); this.tmp = new THREE.Vector3(); this.ray = new THREE.Raycaster(); this.shake = 0; this.players = []; this.keepers = []; this.wall = []; this.ref = null; this.time = 0; this.turn = 0.35; this.held = false;
     if (quality !== 'low' && !this.auto) {
       this.composer = new EffectComposer(r, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
       this.composer.addPass(new RenderPass(this.scene, this.camera)); this.composer.addPass(new UnrealBloomPass(new THREE.Vector2(256, 256), 0.16, 0.55, 1.6)); this.composer.addPass(new OutputPass());
@@ -92,7 +92,7 @@ export class World {
 
   buildConfetti() {
     const n = 420; this.conf = { t: 0, p: new Float32Array(n * 3), v: new Float32Array(n * 3), n };
-    this.confMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.13, 0.08), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), n); this.confMesh.visible = false; this.confMesh.frustumCulled = false; this.confMesh.setColorAt(0, new THREE.Color(1, 1, 1)); this.scene.add(this.confMesh); this.dummy = new THREE.Object3D();
+    this.confMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.13, 0.08), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), n); this.confMesh.frustumCulled = false; this.confMesh.setColorAt(0, new THREE.Color(1, 1, 1)); this.scene.add(this.confMesh); this.dummy = new THREE.Object3D();
   }
 
   celebrate(team, ball) {
@@ -153,10 +153,11 @@ export class World {
     this.stadium.near.visible = cam.mode !== 'tv';
     if (cam.mode !== this.mode) { if (this.closeup || this.mode === 'replay' || this.mode === 'cheer') { this.snapCam = true; this.trailPts.length = 0; } this.mode = cam.mode; }
     this.time += dt; this.pace(real ?? dt);
-    if (this.model) { this.model.update({ x: 0, y: 0, z: 0, ry: this.time * 0.7, vx: 0, vz: 0, act: 0 }, dt, null); this.model.detail(this.quality !== 'low'); }
+    if (this.model) { this.model.update({ x: 0, y: 0, z: 0, ry: cam.stage ? (this.held ? this.turn : this.turn += dt * 0.45) : this.time * 0.7, vx: 0, vz: 0, act: 0 }, dt, null); this.model.detail(this.quality !== 'low'); }
     else if (v) this.pose(dt, v);
     this.moveCamera(dt, v, cam); this.effects(dt, v); this.stadium.update(dt);
     if (this.composer) this.composer.render(dt); else this.renderer.render(this.scene, this.camera);
+    if (!this.warm) { this.warm = true; this.confMesh.visible = this.conf.t > 0; }      // Konfetti einmal unsichtbar klein mitzeichnen, sonst hakt das erste Tor beim Vorbereiten
   }
 
   pose(dt, v) {
@@ -223,18 +224,23 @@ export class World {
   /** cam: { mode: 'chase'|'tv'|'shooter'|'keeper'|'menu', dir, panX, panY } */
   moveCamera(dt, v, cam) {
     const w = this.want, l = this.tmp; let fov = 50, ease = 4.5;
-    if (cam.mode === 'kit') { const x = this.camera.aspect > 1 ? -0.42 * this.camera.aspect : 0; w.set(x, 1.35, 4.3); l.set(x, 0.98, 0); fov = 34; }
+    if (cam.stage) {                                                    // Handy-Umkleide: Figur füllt genau die freie Fläche neben der Auswahl
+      const s = cam.stage, W1 = innerWidth, H1 = innerHeight, h = Math.max(2.12 * H1 / Math.max(80, s.height), 1.25 * H1 / Math.max(80, s.width)); fov = 26;
+      const d = h / 2 / Math.tan(fov * Math.PI / 360), x = -((s.left + s.width / 2) / W1 - 0.5) * h * W1 / H1, y = 0.95 + ((s.top + s.height / 2) / H1 - 0.5) * h; w.set(x, y + 0.12, d); l.set(x, y, 0); ease = 12;
+    }
+    else if (cam.mode === 'kit') { const x = this.camera.aspect > 1 ? -0.42 * this.camera.aspect : 0; w.set(x, 1.35, 4.3); l.set(x, 0.98, 0); fov = 34; }
     else if (!v || cam.mode === 'menu') { const a = this.time * 0.05; w.set(Math.cos(a) * 25, 7.5 + Math.sin(this.time * 0.11) * 2.5, Math.sin(a) * 15.5); l.set(v ? v.b.x * 0.35 : 0, 1, v ? v.b.z * 0.35 : 0); ease = 1.5; fov = 46; }
-    else if (cam.mode === 'cheer') { const f = this.players[cam.who], p = f.root.position, a = f.root.rotation.y + 0.55 + cam.t * 0.16; w.set(clamp(p.x + Math.sin(a) * 4.3, -L + 0.6, L - 0.6), 1.55 + cam.t * 0.12, clamp(p.z + Math.cos(a) * 4.3, -W + 0.6, W - 0.6)); l.set(p.x, 1.22, p.z); fov = 36; ease = 9; }
+    else if (cam.mode === 'cheer') { const f = this.players[cam.who], p = f.root.position, a = f.root.rotation.y + 0.55 + cam.t * 0.16; w.set(clamp(p.x + Math.sin(a) * 4.3, -L + 0.6, L - 0.6), 1.55 + cam.t * 0.12, clamp(p.z + Math.cos(a) * 4.3, -W + 0.6, W - 0.6)); l.set(p.x, 1.22, p.z); fov = this.camera.aspect < 0.8 ? 52 : 36; ease = 9; }
     else if (cam.mode === 'replay') { const s = cam.side; if (cam.angle) { w.set(s * (L + GD + 1.7), 2.3, 3.2); fov = 48; } else { w.set(s * (L - 7), 2.1, W - 1.2); fov = 34; } l.set(v.b.x, Math.max(0.7, v.b.y * 0.8), v.b.z); ease = 7; }
-    else if (cam.mode === 'shooter') { const d = v.duel, a = Math.atan2(L - d.bx, -d.bz), fly = d.st === 'flight' || d.st === 'result' ? 1 : 0; const o = 1.25 * (d.w[1][1] > d.bz * 0.6 ? 1 : -1), back = 5.4 - fly * 1.6; w.set(d.bx - Math.sin(a) * back - Math.cos(a) * o, 2.7, d.bz - Math.cos(a) * back + Math.sin(a) * o); l.set(L, 1.1, 0); fov = 44 - fly * 6; ease = 3; }
+    else if (cam.mode === 'shooter') { const d = v.duel, a = Math.atan2(L - d.bx, -d.bz), fly = d.st === 'flight' || d.st === 'result' ? 1 : 0; const o = 1.25 * (d.w[1][1] > d.bz * 0.6 ? 1 : -1), back = 5.4 - fly * 1.6; w.set(d.bx - Math.sin(a) * back - Math.cos(a) * o, 2.7, d.bz - Math.cos(a) * back + Math.sin(a) * o); l.set(L, 1.1, 0); fov = 44 - fly * 6; ease = 3;
+      if (this.camera.aspect < 0.8) { const q = o * 0.3, far = back + 2.6; w.set(d.bx - Math.sin(a) * far - Math.cos(a) * q, 3.8, d.bz - Math.cos(a) * far + Math.sin(a) * q); l.set(L, -2.4 + fly * 1.6, 0); } }      // hochkant: Ball und Schütze stehen über den Knöpfen
     else if (cam.mode === 'keeper') { w.set(L + GD + 1.9, 3.8, v.g[1].z * 0.35); l.set(v.duel.bx, 0.6, v.duel.bz * 0.6); fov = 52; }
     else {
       const me = v.p[this.me], b = v.b, p = me && !me.off ? me : b, gap = Math.hypot(p.x - b.x, p.z - b.z), cx = p.x * 0.58 + b.x * 0.42, cz = p.z * 0.58 + b.z * 0.42, zoom = clamp(gap / 16, 0, 1);
       if (cam.mode === 'tv') { w.set(clamp(cx * 0.62, -L + 10, L - 10) + cam.panX * 6, 10.4, W + 9.2); l.set(cx * 0.95, 0.4, cz * 0.62 - 0.6); fov = 27 + zoom * 9 - clamp((cz + W) / (2 * W), 0, 1) * -5; ease = 3; }
       else { w.set(clamp(cx - cam.dir * (11.5 + zoom * 6.5), -L - 5.5, L + 5.5), 6.6 + zoom * 3.6 + cam.panY * 3, clamp(cz * 0.88 + cam.panX * cam.dir * 6, -W - 1, W + 1)); l.set(cx + cam.dir * 5.5, 0.7, cz * 0.94); }
     }
-    if (this.snapCam) { this.camera.position.copy(w); this.look.copy(l); this.camera.fov = fov + 0.1; this.snapCam = false; }
+    if (this.snapCam) { this.camera.position.copy(w); this.look.copy(l); this.camera.fov = fov + 0.1; if (cam.stage) { this.camera.fov = fov; this.camera.updateProjectionMatrix(); } this.snapCam = false; }
     this.levels();
     this.camera.position.lerp(w, 1 - Math.exp(-dt * ease)); this.look.lerp(l, 1 - Math.exp(-dt * ease * 1.5));
     this.shake = Math.max(0, this.shake - dt); const s = this.shake * 0.12; this.camera.lookAt(this.look.x + Math.sin(this.time * 47) * s, this.look.y + Math.sin(this.time * 61) * s, this.look.z);

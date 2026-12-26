@@ -5,11 +5,18 @@ import { L, GW, GH } from '../shared/core.js';
 
 /** Handy oder Tablet: Bedienung hauptsächlich mit dem Finger. Steuert Grafikstufe und Tonmischung. */
 export const phone = !!globalThis.matchMedia?.('(hover: none) and (pointer: coarse)').matches;
+/** Szenen, in denen man nichts steuern kann: Die Bedienung macht dem Bild Platz. Hängt nur am Spielzustand, nie an einer Uhr.
+ *  v: Anzeigezustand aus game.js, me: eigene Nummer */
+export function staged(v, me) {
+  if (!v) return false;
+  if (v.duel && v.ph === 'duel') return v.duel.st === 'result' || (v.duel.st === 'flight' && v.duel.sh === me);      // der Torwart braucht seinen Knopf, solange der Ball fliegt
+  return v.ph === 'goal' || v.ph === 'foul' || v.ph === 'end' || !!v.p[me]?.off && !v.duel;
+}
 const R = 54, DEAD = 0.16, SPRINT = 1.3;                       // Stickradius in Pixel; ab dem 1,3-fachen Ausschlag wird gesprintet
 
 export class Touch {
   constructor(root = null) {
-    this.root = root; this.active = false; this.mode = ''; this.curve = false; this.center(); this.clear();
+    this.root = root; this.active = false; this.mode = ''; this.curve = false; this.hidden = false; this.center(); this.clear();
     if (!root) return;
     this.base = root.querySelector('#stick'); this.knob = this.base.firstElementChild; this.buttons = [...root.querySelectorAll('[data-t]')];
     this.enable(phone);
@@ -18,7 +25,7 @@ export class Touch {
     addEventListener('pointermove', e => { if (e.pointerType === 'mouse' && (e.movementX || e.movementY)) this.enable(false); }, true);
     addEventListener('blur', () => this.clear()); document.addEventListener('visibilitychange', () => this.clear());
     root.addEventListener('pointerdown', e => {
-      e.preventDefault(); const b = e.target.closest('[data-t]');
+      e.preventDefault(); const b = e.target.closest('[data-t]'); this.spot = this.hidden && !b ? { id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp } : null;
       if (b) { if (b.dataset.t !== 'menu') this.hold(b, e.pointerId); this.press(b.dataset.t); this.draw(); return; }
       if (this.finger !== null || e.clientX > innerWidth * 0.5) return;
       this.finger = e.pointerId; this.cx = e.clientX; this.cy = e.clientY; this.hold(root, e.pointerId); this.draw();
@@ -28,7 +35,8 @@ export class Touch {
       const dx = e.clientX - this.cx, dy = e.clientY - this.cy, d = Math.hypot(dx, dy), far = R * 1.6; if (d > far) { this.cx += dx * (1 - far / d); this.cy += dy * (1 - far / d); }    // Stick wandert mit
       this.move((e.clientX - this.cx) / R, (this.cy - e.clientY) / R); this.draw();
     });
-    const end = e => { if (e.pointerId === this.finger) { this.finger = null; this.move(0, 0); } const a = this.held[e.pointerId]; if (a) { delete this.held[e.pointerId]; this.lift(a); } this.draw(); };
+    const end = e => { const s = this.spot; if (s?.id === e.pointerId) { this.spot = null; if (e.type === 'pointerup' && this.hidden && e.timeStamp - s.t < 350 && Math.hypot(e.clientX - s.x, e.clientY - s.y) < 14) this.hits.skip = true; }
+      if (e.pointerId === this.finger) { this.finger = null; this.move(0, 0); } const a = this.held[e.pointerId]; if (a) { delete this.held[e.pointerId]; this.lift(a); } this.draw(); };
     for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) root.addEventListener(t, end);
   }
 
@@ -36,7 +44,10 @@ export class Touch {
   enable(on) { if (on === this.active) return; this.active = on; if (!on) this.clear(); if (this.root) document.body.classList.toggle('touch', on); }
 
   /** Welche Knöpfe sinnvoll sind: 'solo' (1 gegen 1), 'duo' (2 gegen 2), 'shooter' oder 'keeper' im Duell */
-  show(mode) { if (mode === this.mode) return; this.mode = mode; this.curve = false; this.center(); if (this.root) { this.root.className = mode; this.root.querySelector('[data-t=shoot]').textContent = mode === 'keeper' ? 'Hechten' : 'Schuss'; this.draw(); } }
+  show(mode) { if (mode === this.mode) return; this.mode = mode; this.curve = false; this.center(); if (this.root) { this.root.className = mode + (this.hidden ? ' staged' : ''); this.root.querySelector('[data-t=shoot]').textContent = mode === 'keeper' ? 'Hechten' : 'Schuss'; this.draw(); } }
+
+  /** Blendet Stick und Knöpfe aus oder ein (Pause bleibt). Gedrückte Knöpfe lösen sich dabei, ein aufliegender Daumen steuert danach sofort weiter. */
+  hide(on) { if (on === this.hidden) return; this.hidden = on; this.down = {}; this.hits = {}; this.held = {}; if (!this.root) return; this.root.classList.toggle('staged', on); document.body.classList.toggle('staged', on); this.draw(); }
 
   center() { this.goal = { x: L, y: GH / 2, z: 0 }; }
   /** Zielpunkt im Duell, sonst null. Bleibt stehen, wenn der Daumen den Stick loslässt. */

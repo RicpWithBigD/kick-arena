@@ -1,6 +1,6 @@
 # Projektstand (26.12.2026, Version 3.0.0)
 
-Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 67 %** (Schätzung, kein Messwert).
+Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 68 %** (Schätzung, kein Messwert).
 
 ## Fertig und getestet
 - Gemeinsame Spiellogik für Server und Browser, reproduzierbar über Startwert
@@ -21,13 +21,17 @@ Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 67 %** (Schätz
 - Touch-Steuerung: Stick links (weit ziehen = Sprint), Knöpfe rechts passend zum Modus, im Duell sichtbarer Zielpunkt; quer und hochkant
 - Handy-Fassung (nach Test auf echtem Smartphone): Grafikstufe „Automatisch“ mit vier Stufen nach Bildrate, 0,65 statt 2,9 Mio. Dreiecke pro Bild, GPU-Zeit im Labor 1,55 statt 3,8 ms. Ausdauer unter dem Spielstand, Anzeigen in zehn Bildschirmgrößen auf Überlagerung geprüft
 - Ton auf dem Handy: Freigabe bei jeder Berührung, iPhone-Stummschalter berücksichtigt, lautere Mischung für kleine Lautsprecher, „Ton testen“ und „Messwerte anzeigen“ in den Einstellungen
+- Bedienung am Handy weicht bei Tor, Foul, Abpfiff, eigenem Platzverweis und Duell-Ergebnis aus dem Bild (`staged()` in `client/touch.js`, nur nach Spielzustand, `test/stage.test.js`). Pause und Spielstand bleiben, kurzes Tippen überspringt die Wiederholung
+- Umkleide am Handy mit eigener Anordnung: Figur füllt die freie Fläche, lässt sich mit dem Finger drehen und zeigt beim Ändern der Nummer den Rücken. Hauptmenü und Einstellungen am Handy verdichtet, Tastaturbelegung nur bei verbundenem Controller
+- Rauschen am Handy: Oberhalb von 1,5 kHz bestanden die Publikumsschleifen fast nur aus künstlichem Atemrauschen. Anteil dort 5 dB (Gemurmel und Jubel, gegenüber den Stimmen) gesenkt, Stimmen gleich laut, Regen weicher; 48 kHz und größerer Tonpuffer gegen Knistern
 
 ## Nicht am echten Gerät bzw. im echten Einsatz geprüft
 - Controller, Klang, Spielgefühl durch Menschen, Partien über das Internet, schwächere PCs
 
 ## Bekannte Lücken
 - Handy: Öffnen und Spielen auf einem echten Gerät bestätigt. Ton, neue Anordnung und Bildrate nach der Überarbeitung nur in der Nachbildung am PC geprüft, Safari/iPhone gar nicht
-- Hochkant ist der Bildausschnitt schmal, Knöpfe können die eigene Figur verdecken
+- Hochkant ist der Bildausschnitt schmal, im Match können Knöpfe die eigene Figur verdecken (im Duell durch eigene Kamera gelöst)
+- Handy-Überarbeitung 2 noch nicht am echten Gerät geprüft. In der Nachbildung offen geblieben: Tonausgabe im laufenden Match nach der Änderung, Online-Match mit ausweichender Bedienung, letzter Desktop-Blick, Figurgröße in der Umkleide auf 360x640, 430x932, 800x360, 932x430 und 1024x768 (Messung kam vor dem ersten Bild)
 - Laufen am Controller fest auf dem linken Stick
 - Bewegungen sind berechnet, keine Aufnahmen echter Spieler (Motion Capture); Gesichter sind starr, Stoff schwingt nicht mit
 - Schüsse und Pässe werden online erst vom Server bestätigt, Verzögerungsausgleich gibt es nur bei Grätschen

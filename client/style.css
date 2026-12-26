@@ -80,7 +80,7 @@ input:not([type]), input[type=number], select { font: 16px 'Segoe UI', sans-seri
 /* Handy-Anordnung der Anzeigen: Ausdauer unter dem Spielstand, Schusskraft zwischen Stick und Knöpfen. Gilt nur bei Touch, die Desktop-Anordnung bleibt. */
 .mob, #perf { display: none; } body.phone .mob { display: grid; gap: 12px; justify-items: start; }
 body.phone #perf { display: block; position: absolute; left: calc(env(safe-area-inset-left, 0px) + 14px); top: calc(env(safe-area-inset-top, 0px) + 122px); font-size: 11px; line-height: 1.35; white-space: pre; background: #080d1b99; padding: 3px 7px; border-radius: 6px; font-variant-numeric: tabular-nums; } body.phone #perf:empty { display: none; }
-body.touch { --t: env(safe-area-inset-top, 0px); --l: env(safe-area-inset-left, 0px); --rr: env(safe-area-inset-right, 0px); --pw: clamp(110px, calc(100vw - 440px - var(--l) - var(--rr)), 260px); -webkit-text-size-adjust: 100%; }
+body.touch, body.phone { --t: env(safe-area-inset-top, 0px); --l: env(safe-area-inset-left, 0px); --rr: env(safe-area-inset-right, 0px); --pw: clamp(110px, calc(100vw - 440px - var(--l) - var(--rr)), 260px); -webkit-text-size-adjust: 100%; }
 body.touch #bars { display: contents; } body.touch #stamina { position: absolute; top: calc(var(--t) + 64px); left: 50%; width: 168px; margin-left: -84px; box-shadow: 0 0 0 1px #ffffff2e; }
 body.touch #power { position: absolute; bottom: calc(env(safe-area-inset-bottom, 0px) + 24px); left: calc(var(--l) + 160px + (100vw - 440px - var(--l) - var(--rr) - var(--pw)) / 2); width: var(--pw); } body.touch #power i { background-size: var(--pw) 100%; }
 body.touch #score span { max-width: 112px; padding: 0 10px; } body.touch #duel { top: calc(var(--t) + 64px); } body.touch #role { top: calc(var(--t) + 80px); padding: 0 76px; font-size: 16px; line-height: 1.2; } body.touch #hud:has(#duel[style*=flex]) #role { top: calc(var(--t) + 106px); }
@@ -96,3 +96,37 @@ body.touch #hud.scene #banner { bottom: 6%; } body.touch .screen { padding-left:
 }
 @media (max-width: 359px) and (orientation: portrait) { #stick { left: 76px; } }
 @media (max-width: 600px) and (orientation: landscape) { body.phone #hud:has(#duel[style*=flex]) #perf { display: none; } }
+
+/* Inszenierung (Tor, Foul, Abpfiff, Ergebnis im Duell): Bedienung weicht aus dem Bild, Spielstand und Einblendungen bleiben */
+#replay small { display: none; } body.touch #replay small { display: block; font: 600 12px var(--display); color: var(--dim); }
+#stick, #touch button { transition: opacity .32s ease, transform .32s ease; } #touch.staged #stick { opacity: 0; transform: translate(-28px, 22px); } #touch.staged button:not([data-t=menu]) { opacity: 0; transform: translate(28px, 22px); pointer-events: none; } #touch.staged [data-t=menu] { opacity: .45; }
+body.touch #stamina, body.touch #ping, body.touch #role { transition: opacity .32s ease; } body.touch.staged #hud #stamina, body.touch.staged #hud #power, body.touch.staged #hud #ping:not(.bad) { opacity: 0; }
+@keyframes rise { from { opacity: 0; } } body.phone .screen.on, body.phone #hud.on, body.phone #pause.on { animation: rise .22s ease-out; }
+
+/* Menüs am Handy: kompakt und ohne Tastaturbelegung (erscheint, sobald ein Controller verbunden ist) */
+body.phone:not(.pad) :is(#options > h2, #options > .hint, #binds, #options [data-a=bindReset]) { display: none; }
+body.phone .screen { gap: 14px; background: linear-gradient(90deg, #060a15f2 0, #060a15d8 60%, #060a1580 100%); } body.phone .screen button { min-height: 44px; } body.phone .field { flex-wrap: nowrap; } body.phone .field :is(input:not([type]), input[type=range], select) { width: auto; min-width: 0; flex: 0 1 240px; } body.phone .field input[type=range] { height: 32px; flex: 0 0 56%; }
+body.phone .cards { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; } body.phone .cards button, body.phone section:nth-of-type(2) .cards button { min-height: 60px; padding: 10px; justify-content: center; } body.phone .cards b { font-size: 16px; } body.phone .cards small { font-size: 11px; }
+body.phone #main .row { gap: 8px; } body.phone #main .row button { padding: 0 12px; } body.phone #main #code { flex: 1 1 70px; width: 70px; min-width: 0; }
+@media (orientation: portrait) { body.phone .cards small { display: none; } body.phone #main .logo { font-size: 52px; } body.phone #level button { flex: 1; } }
+@media (orientation: landscape) { body.phone #main.on { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px 26px; align-content: safe center; } body.phone #main > * { width: auto; margin: 0; } body.phone #main .logo { font-size: 40px; } body.phone #main > section { align-content: start; } body.phone #main > .row { grid-column: 1 / -1; } body.phone #main .cards small { display: none; } }
+/* Umkleide am Handy: eigene Anordnung mit der Figur als Bühne */
+#stage, #nrStep { display: none; }
+body.phone #stage { display: block; touch-action: none; cursor: grab; }
+body.phone #kit.on { display: grid; gap: 10px 12px; align-content: stretch; padding: calc(var(--t) + 12px) calc(var(--rr) + 14px) calc(env(safe-area-inset-bottom, 0px) + 12px) calc(var(--l) + 14px); }
+body.phone #kit > * { width: auto; margin: 0; min-width: 0; } body.phone #kit h1 { grid-area: title; font-size: 26px; align-self: center; } body.phone #stage { grid-area: stage; } body.phone #kits { grid-area: kits; } body.phone #kitSide { grid-area: side; } body.phone #kit [data-a=kitDone] { grid-area: done; justify-self: end; min-height: 44px; }
+body.phone #kit label:has(#nr) { grid-area: nr; font-size: 0; gap: 0; } body.phone #nrStep { grid-area: step; display: flex; gap: 6px; } body.phone #nrStep button { width: 46px; height: 46px; padding: 0; font-size: 24px; } body.phone #kit #nr { width: 58px; height: 46px; padding: 0; text-align: center; font: 700 20px var(--display); appearance: textfield; -moz-appearance: textfield; } #nr::-webkit-inner-spin-button { appearance: none; }
+body.phone #kitSide { flex-wrap: nowrap; gap: 6px; } body.phone #kitSide button { flex: 1; min-height: 46px; padding: 0 10px; } body.phone #kit label:has(#rival) { grid-area: rival; flex-wrap: nowrap; font-size: 14px; } body.phone #kit #rival { width: auto; min-width: 0; flex: 0 1 200px; } body.phone #kit .hint { grid-area: hint; font-size: 12px; line-height: 1.3; }
+body.phone #kits button { min-height: 72px; padding: 6px 4px; font-size: 13px; background: #14203fd9; } body.phone #kits button.on { background: #2f4378; } body.phone #kits svg { width: 46px; height: 46px; }
+@media (orientation: portrait) {
+  body.phone #kit { background: linear-gradient(#060a15d9 0, #060a1500 92px, #060a1500 48%, #060a15eb 66%); } body.phone #kit.on { grid-template: "title title done" auto "stage stage stage" minmax(200px, 1fr) "kits kits kits" auto "side nr step" auto "rival rival rival" auto "hint hint hint" auto / 1fr auto auto; }
+  body.phone #kits { display: flex; gap: 8px; margin: 0 -14px; padding: 2px 14px; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; } body.phone #kits button { flex: 0 0 82px; }
+}
+@media (orientation: landscape) {
+  body.phone #kit { background: linear-gradient(90deg, #060a1500 34%, #060a15e6 54%); } body.phone #kit.on { grid-template: "stage title title done" auto "stage kits kits kits" auto "stage side nr step" auto "stage rival rival rival" auto "stage hint hint hint" 1fr / 40% minmax(0, 1fr) auto auto; }
+  body.phone #stage { position: sticky; top: 0; height: calc(100vh - var(--t) - env(safe-area-inset-bottom, 0px) - 24px); height: calc(100dvh - var(--t) - env(safe-area-inset-bottom, 0px) - 24px); } body.phone #kits { gap: 6px; } body.phone #kits button { min-height: 0; padding: 4px 2px; }
+}
+@media (orientation: portrait) and (max-height: 700px) { body.phone #kit .hint { display: none; } }
+@media (orientation: portrait) and (max-width: 374px), (orientation: landscape) and (max-width: 720px) { body.phone #kit.on { column-gap: 7px; } body.phone #kitSide { gap: 4px; } body.phone #kitSide button { padding: 0 6px; font-size: 14px; } body.phone #nrStep { gap: 4px; } body.phone #nrStep button { width: 42px; } body.phone #kit #nr { width: 44px; } body.phone #kit label:has(#rival) { font-size: 13px; gap: 8px; } body.phone #kit #rival { flex-basis: 150px; } }
+@media (orientation: landscape) and (max-height: 350px) { body.phone #kit.on { row-gap: 7px; } body.phone #kits svg { width: 32px; height: 32px; } body.phone #kits button { font-size: 12px; gap: 1px; } body.phone #kit #rival { padding: 8px 10px; } }
+@media (orientation: landscape) { body.touch #hud.scene #banner { text-align: left; padding-left: calc(var(--l) + 28px); width: 40%; bottom: 9%; } }

@@ -120,7 +120,7 @@ export class Input {
     const right = [-fwd[1], fwd[0]];
     s.x = fwd[0] * y + right[0] * x; s.z = fwd[1] * y + right[1] * x; s.s = sprint && active ? 1 : 0; s.rq = ask && active ? 1 : 0;
     const target = byMouse ? aim() : finger && active ? this.touch.aim : null; s.m = target ? 1 : 0; if (target) { s.tx = target.x; s.ty = target.y; s.tz = target.z; }
-    const hit = n => now[n] && !this.was[n] && active, tap = now.shoot && !this.was.shoot;            // tap: auch außerhalb des Spiels, z. B. zum Überspringen der Wiederholung
+    const hit = n => now[n] && !this.was[n] && active, tap = (now.shoot && !this.was.shoot) || !!finger?.skip;            // tap: auch außerhalb des Spiels, z. B. zum Überspringen der Wiederholung
     if (!active) this.charge = 0;
     else if (now.shoot && !(this.was.shoot && !this.charge)) this.charge = Math.min(1, this.charge + dt / 0.9);
     else if (this.was.shoot && this.charge) { s.sh++; s.pw = Math.max(0.2, this.charge); s.fs = curve ? (x < -0.25 ? -1 : x > 0.25 ? 1 : (target ? Math.sign(this.mouse.x) || 1 : 1)) : 0; this.charge = 0; if (finger) this.touch.fired(); }

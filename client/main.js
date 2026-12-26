@@ -8,7 +8,7 @@ import { Game } from './game.js';
 import { Replay } from './replay.js';
 import { Net } from './net.js';
 import { Input, defaultBinds } from './input.js';
-import { Touch, phone } from './touch.js';
+import { Touch, phone, staged } from './touch.js';
 import { sound, unlock, setVolume, crowd, bake, listen, setVenue, background, testSound, debugAudio } from './audio.js';
 import { L, clamp } from '../shared/core.js';
 
@@ -34,6 +34,7 @@ const me = () => game && game.me >= 0 ? game.roster[game.me] : null;
 // ---------- Match ----------
 function ground(i) { i = LOOKS[i] ? i : 0; world.setVenue(i); setVenue(LOOKS[i].sound); }
 function begin(o) {
+  touch.hide(false);
   replay.stop(); demo = null; game = new Game({ ...o, send: (k, d) => net.send(k, d) }); game.kits = o.kits || [0, 2]; input.reset(); hudOld = {}; resultAt = 0; playT = 0;
   ground(o.venue); world.setup(o.roster, o.me, o.mode === 'duel', game.kits); show('game'); $('#duel').style.display = o.mode === 'duel' ? 'flex' : 'none'; $('#role').textContent = ''; $('#big').textContent = ''; $('#banner').classList.remove('on');
   const duo = o.roster.length === 2; for (const t of [0, 1]) { const e = $('#n' + t), c = getKit(game.kits[t]).jersey; e.textContent = duo ? o.roster.find(r => r.team === t).name : teamName(t); e.style.background = css(c); e.style.color = ink(c); }
@@ -85,7 +86,7 @@ function hud(v, dt) {
   const s = v.s, m = me(), sec = Math.max(0, Math.ceil(s.tl)), p = v.p[game.me]; playT += dt;
   text('#s0', s.sc[0]); text('#s1', s.sc[1]); text('#clock', s.d ? (s.d.n < 10 ? `Runde ${Math.floor(s.d.n / 2) + 1}/5` : 'Sudden Death') : s.ot ? 'Golden Goal' : `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`);
   const n = s.ph === 'cd' ? Math.ceil(s.ct) : 0; if (n && hudOld['#big'] !== String(n)) sound.count(); text('#big', n ? String(n) : '');
-  let role = ''; touch.show(s.d ? (s.d.sh === game.me ? 'shooter' : 'keeper') : game.roster.length > 2 ? 'duo' : 'solo');
+  let role = ''; touch.hide(staged(v, game.me)); touch.show(s.d ? (s.d.sh === game.me ? 'shooter' : 'keeper') : game.roster.length > 2 ? 'duo' : 'solo');
   if (s.ph === 'fk') role = s.fk[0] === game.me ? (s.fk[1] ? 'Elfmeter: zielen und schießen' : 'Freistoß: zielen und schießen') : s.fk[1] ? 'Elfmeter' : 'Freistoß'; else if (p?.off) role = 'Platzverweis: zurück nach dem nächsten Tor';
   if (s.d) {
     const mine = s.d.sh === game.me, t = Math.ceil(s.d.t); role = s.d.st === 'prep' ? (mine ? 'Du schießt' : 'Du bist Torwart') : s.d.st === 'aim' ? (mine ? `Schieß! ${t} s` : touch.active ? 'Stick bewegt, „Hechten“ springt (Stick hoch: hoch, runter: flach)' : `${input.keyName(input.binds.keys.left.find(Boolean))}/${input.keyName(input.binds.keys.right.find(Boolean))} bewegen, ${input.label('shoot')} hechtet (${input.keyName(input.binds.keys.up.find(Boolean))} hoch, ${input.keyName(input.binds.keys.down.find(Boolean))} flach)`) : '';
@@ -98,7 +99,7 @@ function hud(v, dt) {
 }
 
 function cameraFor(v) {
-  const m = me(); if (!game || !m) return { mode: screen === 'kit' ? 'kit' : 'menu', dir: 1, fwd: [1, 0] };
+  const m = me(); if (!game || !m) return { mode: screen === 'kit' ? 'kit' : 'menu', stage: screen === 'kit' && phone ? $('#stage').getBoundingClientRect() : null, dir: 1, fwd: [1, 0] };
   if (v?.duel) { const k = v.duel.sh !== game.me; return { mode: k ? 'keeper' : 'shooter', dir: 1, fwd: k ? [-1, 0] : [1, 0] }; }
   const dir = m.team ? -1 : 1; return { mode: opt.camera, dir, fwd: opt.camera === 'tv' ? [0, -1] : [dir, 0] };
 }
@@ -174,6 +175,7 @@ let away = 0, kitBefore = 'main';
 function drawKits() {
   $('#kits').innerHTML = KITS.map((k, i) => `<button data-a="kit:${i}" class="${i === opt.kit ? 'on' : ''}" aria-pressed="${i === opt.kit}">${shirt(k[away])}<span>${k[0].name}</span></button>`).join('');
   $$('#kitSide button').forEach((b, i) => b.classList.toggle('on', i === away)); world.showcase(opt.kit * 2 + away, opt.nr, 0);
+  if (phone) { const l = $('#kits'), b = l.children[opt.kit]; l.scrollTo({ left: b.offsetLeft - l.offsetLeft - (l.clientWidth - b.offsetWidth) / 2 }); }
 }
 const saveKit = () => { store.set('kit', opt.kit); store.set('nr', opt.nr); store.set('rival', opt.rival); net.send('set', { kit: opt.kit, nr: opt.nr }); };
 
@@ -194,7 +196,8 @@ function closeOptions() { if (input.capture) input.finish(false); if (before ===
 const drawLevel = () => $$('#level button').forEach(b => b.classList.toggle('on', +b.dataset.a.slice(6) === opt.level));
 const act = {
   quick: m => join({ kind: 'quick', mode: m }), create: () => join({ kind: 'create', mode: '1' }), code: () => { const c = $('#code').value.trim().toUpperCase(); if (c.length === 6) join({ kind: 'code', code: c }); else say('Der Code hat 6 Zeichen'); },
-  kits: () => { kitBefore = screen; away = 0; $('#nr').value = opt.nr; $('#rival').value = opt.rival; show('kit'); drawKits(); }, kit: i => { opt.kit = cleanKit(+i); saveKit(); drawKits(); }, side: s => { away = +s; drawKits(); }, kitDone: () => { saveKit(); show(kitBefore); if (demo) startDemo(); },
+  kits: () => { kitBefore = screen; away = 0; $('#nr').value = opt.nr; $('#rival').value = opt.rival; world.turn = 0.35; show('kit'); drawKits(); }, kit: i => { opt.kit = cleanKit(+i); saveKit(); drawKits(); }, side: s => { away = +s; drawKits(); }, kitDone: () => { saveKit(); show(kitBefore); if (demo) startDemo(); },
+  nr: d => { opt.nr = (opt.nr - 1 + +d + 99) % 99 + 1; $('#nr').value = opt.nr; saveKit(); world.turn = Math.PI - 0.3; drawKits(); },      // Figur zeigt den Rücken mit der Nummer
   tone: async () => { $('#toneText').textContent = 'Probe läuft …'; $('#toneText').textContent = await testSound(); },
   solo, level: l => { opt.level = +l; store.set('level', l); drawLevel(); }, options: openOptions, closeOptions, bind, bindReset: () => { input.binds = defaultBinds(); store.set('keys', JSON.stringify(input.binds)); refreshKeys(); drawBinds(); say('Standardbelegung wiederhergestellt'); }, menu: toMenu, resume: () => pause(false),
   mode: m => net.send('set', { mode: m, bots: lobby?.bots }), team: () => { const p = lobby?.players.find(q => q.id === net.id); if (p) net.send('set', { team: 1 - p.team }); }, ready: () => { const p = lobby?.players.find(q => q.id === net.id); if (p) net.send('set', { ready: p.ready ? 0 : 1 }); }, start: () => net.send('start'),
@@ -218,7 +221,10 @@ $('#showPerf').checked = opt.perf; $('#showPerf').onchange = e => { opt.perf = e
 $('#quality').onchange = e => { store.set(phone ? 'quality_m' : 'quality', e.target.value); if (game) say('Grafik wird nach dem Match umgestellt'); else location.reload(); };
 input.onMenu = () => { if ($('#options').classList.contains('on')) closeOptions(); else if (screen === 'kit') act.kitDone(); else if (screen === 'game') pause(!paused); };
 touch.onMenu = input.onMenu;
-addEventListener('gamepadconnected', () => { say('Controller verbunden'); net.send('set', { pad: 1 }); }); addEventListener('gamepaddisconnected', () => say('Controller getrennt'));
+{ const s = $('#stage'); let x = null;                                    // Umkleide am Handy: Figur mit dem Finger drehen
+  s.onpointerdown = e => { x = e.clientX; world.held = true; s.setPointerCapture(e.pointerId); }; s.onpointermove = e => { if (x === null) return; world.turn += (e.clientX - x) * 0.012; x = e.clientX; };
+  s.onpointerup = s.onpointercancel = () => { x = null; world.held = false; }; }
+addEventListener('gamepadconnected', () => { document.body.classList.add('pad'); say('Controller verbunden'); net.send('set', { pad: 1 }); }); addEventListener('gamepaddisconnected', () => { document.body.classList.remove('pad'); say('Controller getrennt'); });
 
 setTimeout(async () => {
   try { await loadFigures(); world = new World($('#c'), opt.quality, +store.get('tier', 1)); world.onTier = i => store.set('tier', i); startDemo(); show('main'); net.connect(); requestAnimationFrame(frame); $('#load').classList.add('off'); bake(); } catch (e) { console.error(e); $('#loadText').textContent = 'Die 3D-Grafik konnte nicht gestartet werden: ' + e.message; }

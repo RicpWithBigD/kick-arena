@@ -43,5 +43,8 @@ Aktueller Stand, offene Punkte und Fahrplan: `docs/STATUS.md` (nach jeder Phase 
 - Modusnamen an `#touch` sind CSS-Klassen: nichts wie `team` verwenden, das gestaltet schon die Lobby.
 - Handy-Sonderwege hängen an `phone` (`client/touch.js`), `World.auto`/`TIERS` (`client/world.js`) und den CSS-Klassen `body.phone`/`body.touch`. Desktop-Anordnung und -Grafik dabei nicht verändern.
 - Neue Anzeigen im Spiel auch für `body.touch` anordnen (quer, hochkant, Safe Area) und auf Überlagerung mit Stick und Knöpfen prüfen.
+- Wann die Handy-Bedienung ausweicht, entscheidet allein `staged()` (`client/touch.js`) aus dem Spielzustand, nie ein Timer. Neue Spielphasen dort und in `test/stage.test.js` eintragen.
+- Umkleide am Handy: `#stage` ist die freie Fläche, die Kamera richtet sich danach (`cam.stage` in `client/world.js`). Auswahl nie darüberlegen.
+- Dauerschleifen im Ton ohne breites Rauschen (`AIR`, `client/audio.js`): Handy-Lautsprecher geben davon fast nur das Rauschen wieder.
 - Ton erst nach Nutzeraktion: neue Startwege über `unlock()`, nie einen eigenen `AudioContext` anlegen.
 - Neue ausgelieferte Ordner in `server/static.js` freigeben.
