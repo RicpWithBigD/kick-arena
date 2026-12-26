@@ -18,8 +18,9 @@ export class Rooms {
   /** Neue Verbindung oder Rückkehr mit bekanntem Token. */
   attach(send, token) {
     const old = typeof token === 'string' ? this.tokens.get(token) : null;
-    if (old && !old.send && old.room) {
-      old.send = send; old.gone = 0;
+    if (old && old.room) {
+      old.send?.close?.(4001, 'An anderer Stelle geöffnet');  // Leitung brach unbemerkt weg: die neue Verbindung zählt
+      old.send = send; old.gone = 0; old.missed = null;
       send('hi', { id: old.id, token: old.token, resumed: 1 });
       const r = old.room;
       if (r.match && old.j >= 0) { setBot(r.match, old.j, false); this.sendStart(r, old); this.note(r, `${old.name} ist zurück`, old); }
@@ -172,8 +173,12 @@ export class Rooms {
     r.since += dt;
     if (r.since < SNAP && m.ph !== 'end') return;
     r.since = r.since > 2 * SNAP ? 0 : r.since - SNAP;
-    const shared = JSON.stringify(snapshot(m));
-    for (const p of r.members) p.send?.raw(`{"k":"st","d":${shared},"me":${p.j >= 0 ? JSON.stringify(selfState(m, p.j)) : 0}}`);
+    const snap = snapshot(m), shared = JSON.stringify(snap), last = m.ph === 'end';
+    for (const p of r.members) if (p.send) {                 // ausgelassene Spielstände dürfen keine Ereignisse (Tor, Karte) verschlucken
+      const body = p.missed ? JSON.stringify({ ...snap, ev: [...p.missed, ...snap.ev] }) : shared;
+      const ok = p.send.raw(`{"k":"st","d":${body},"me":${p.j >= 0 ? JSON.stringify(selfState(m, p.j)) : 0}}`, last);
+      p.missed = ok ? null : [...(p.missed || []), ...snap.ev].slice(-30);
+    }
     if (m.ph === 'end') r.over = m;                          // Endstand wurde verschickt, danach keine Last mehr
   }
 }

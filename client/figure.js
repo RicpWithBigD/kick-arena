@@ -28,12 +28,14 @@ export async function loadFigures() {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(raw(Int8Array, 'nor'), 4, true)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('ex', new THREE.BufferAttribute(ex, 2));
     g.setAttribute('skinIndex', new THREE.BufferAttribute(raw(Uint8Array, 'si'), 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(raw(Uint8Array, 'sw'), 4, true)); g.setIndex(new THREE.BufferAttribute(raw(Uint16Array, 'idx'), 1));
     c.groups.forEach(([a, b], i) => g.addGroup(a, b, i));
+    const low = new THREE.BufferGeometry(); for (const k in g.attributes) low.setAttribute(k, g.attributes[k]);       // leichte Fassung: gleiche Punkte, weniger Dreiecke
+    low.setIndex(new THREE.BufferAttribute(raw(Uint16Array, 'idxLow'), 1)); c.groupsLow.forEach(([a, b], i) => low.addGroup(a, b, i));
     const J = c.joints.map(j => new THREE.Vector3(...j)), Q = c.quats.map(k => new THREE.Quaternion(...k)), one = new THREE.Vector3(1, 1, 1);
     // Ruhehaltung ist ein A; durch die Knochendrehung Q bedeutet Winkel 0 trotzdem "Arm hängt gerade nach unten".
     const inv = J.map((j, i) => new THREE.Matrix4().compose(j, Q[i], one).invert()), local = J.map((j, i) => { const p = meta.parent[i]; return p < 0 ? j.clone() : j.clone().sub(J[p]).applyQuaternion(Q[p].clone().invert()); });
     const [skin, hair, brow] = await Promise.all([tex(c.skin), tex(c.hair), tex(c.brow)]), at = b => J[meta.bones.indexOf(b)];
     const mat = o => new THREE.MeshStandardMaterial(o), tint = new THREE.Color(...c.tint);
-    return { geo: g, inv, local, hip: at('hips').y, thigh: at('legUL').distanceTo(at('legLL')), shin: at('legLL').distanceTo(at('footL')), drop: at('hips').y - at('legUL').y, sole: at('footL').y,
+    return { geo: g, low, inv, local, hip: at('hips').y, thigh: at('legUL').distanceTo(at('legLL')), shin: at('legLL').distanceTo(at('footL')), drop: at('hips').y - at('legUL').y, sole: at('footL').y,
       skin: skinMaterial(skin), hair: mat({ map: hair, color: tint, roughness: 0.62, alphaTest: 0.35, alphaToCoverage: true, side: THREE.DoubleSide }), brow: mat({ map: brow, color: tint, roughness: 0.9, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }) };
   }));
   const eye = await tex('eye.webp');
@@ -111,6 +113,9 @@ export class Figure {
     this.root.add(this.mesh); this.b = Object.fromEntries(data.bones.map((k, i) => [k, bones[i]]));
     this.phase = look * 1.7; this.act = 0; this.actT = 0; this.cur = {}; this.hy = 0; this.lean = 0; this.bank = 0; this.vf = 0; this.ry = null; this.variant = look;
   }
+
+  /** Leichte Fassung für schwache PCs und weit entfernte Figuren. */
+  detail(full) { this.mesh.geometry = full ? this.char.geo : this.char.low; }
 
   dispose() { this.root.removeFromParent(); this.mesh.skeleton.dispose(); this.cloth.dispose(); this.boot.dispose(); this.num.dispose(); }
 

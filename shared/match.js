@@ -2,19 +2,19 @@
 // Phasen: cd (Countdown) · play · goal · foul · fk (Standard) · duel (Freistoß-Duell) · end
 import { L, GW, TICK, ACT, GK, BR, createRng } from './core.js';
 import { createBall, placeBall, flyBall, collideArena, goalAt, ballSpeed } from './ball.js';
-import { createPlayer, resetPlayer, stepPlayer, cleanInput, emptyInput, packSelf } from './player.js';
+import { createPlayer, resetPlayer, stepPlayer, cleanInput, emptyInput, packSelf, packMove } from './player.js';
 import { canKick, shoot, pass, controlBall, resolveTackle, trickOnBall } from './kick.js';
 import { createKeeper, resetKeeper, stepKeeper, keeperContact } from './keeper.js';
 import { createRef, callFoul, stepFoul, stepRef, botSetPiece } from './referee.js';
 import { startDuel, stepDuel, duelGoal, wallContact, packDuel } from './duel.js';
 import { thinkBot } from './bot.js';
 
-const MAX_QUEUE = 8;
+const MAX_QUEUE = 8, KEEP = 3, CATCH_UP = 36, WINDOW = 45, HISTORY = 20;
 
 export function createMatch({ roster, time = 300, mode = 'match', level = 1, seed = (Math.random() * 2 ** 32) >>> 0 }) {
   const m = { mode, level, rng: createRng(seed), time: 0, tl: time, ph: 'cd', ct: 3, ot: 0, sc: [0, 0], gl: 0, round: 0,
     p: roster.map(createPlayer), g: [createKeeper(0), createKeeper(1)], b: createBall(), rf: createRef(),
-    order: roster.map((_, i) => i), kicks: 0, touch: -1, shot: null, ownT: 9, foul: null, fk: null, duel: null, events: [], stats: { shots: [0, 0], saves: [0, 0], fouls: [0, 0], poss: [0, 0] } };
+    order: roster.map((_, i) => i), kicks: 0, touch: -1, shot: null, ownT: 9, foul: null, fk: null, duel: null, events: [], past: [], stats: { shots: [0, 0], saves: [0, 0], fouls: [0, 0], poss: [0, 0] } };
   m.emit = (type, who = -1, a = 0, b = 0) => {
     m.events.push([type, who, a, b]);
     if (m.events.length > 60) m.events.shift();
@@ -44,17 +44,59 @@ export function setInput(m, j, raw) { const p = m.p[j]; if (p && !p.bot) p.i = c
 export function queueInput(m, j, list) {
   const p = m.p[j];
   if (!p || p.bot || !Array.isArray(list)) return;
-  for (const raw of list.slice(-MAX_QUEUE)) {
+  for (const raw of list.slice(-CATCH_UP - KEEP)) {
     const i = cleanInput(raw), last = p.queue.length ? p.queue[p.queue.length - 1].n : p.ack;
     if (i.n > last) p.queue.push(i);
   }
-  while (p.queue.length > MAX_QUEUE) p.queue.shift();
+  while (p.queue.length > (p.idle ? CATCH_UP + KEEP : MAX_QUEUE)) p.queue.shift();
+}
+
+/**
+ * Nächste Eingabe holen. Fehlt sie, läuft die Figur mit der letzten Eingabe weiter, und p.mark merkt sich den Stand bis zur
+ * letzten echten Eingabe. Kommen die Eingaben nach, wird ab dort neu gerechnet: Keine Zeit zählt doppelt, nichts geht verloren.
+ */
+function nextInput(m, p) {
+  if (m.ph !== 'play' || p.stun > 0) p.mark = null;
+  if (p.idle && p.queue.length) catchUp(m, p);
+  if (!p.queue.length) {
+    p.low = 0;
+    if (!p.ack) return;
+    if (!p.idle++ && m.ph === 'play' && p.stun <= 0) p.mark = packMove(p);
+    if (p.idle > CATCH_UP) p.mark = null;
+    if (p.idle > 30) p.i = { ...p.i, x: 0, z: 0, s: 0 };       // halbe Sekunde ohne Nachricht: stehen bleiben statt blind weiterlaufen
+    return;
+  }
+  p.i = p.queue.shift(); p.idle = 0; p.mark = null; p.low = Math.min(p.low, p.queue.length);
+  // Der Puffer passt sich an: Schwankt die Leitung weniger, wird er wieder kürzer.
+  if (++p.lowT >= WINDOW) { if (p.low > 1) p.i = p.queue.shift(); p.lowT = 0; p.low = 99; }
+  p.ack = p.i.n;
+}
+
+function catchUp(m, p) {
+  if (!p.mark) { while (p.queue.length > KEEP) p.i = p.queue.shift(); return; }   // zu lange weg: Altes verwerfen, sonst bliebe die Steuerung verzögert
+  const { x, z, has } = p, mine = m.b.own === m.p.indexOf(p), run = () => { const s = stepPlayer(p, p.i, TICK, false); if (s) startAct(m, p, s); };
+  Object.assign(p, p.mark, { last: { ...p.last, ...p.mark.last } });
+  while (p.idle && p.queue.length) { p.i = p.queue.shift(); p.ack = p.i.n; p.idle--; run(); }
+  if (p.idle) { p.mark = packMove(p); for (let n = p.idle; n > 0; n--) run(); }
+  p.has = has; if (mine) { m.b.x += p.x - x; m.b.z += p.z - z; }     // Ball am Fuß bleibt am Fuß
+}
+
+function startAct(m, p, started) {
+  p.act = started === 'tackle' ? ACT.TACKLE : ACT.TRICK; p.actT = started === 'tackle' ? 0.55 : 0.38;
+  if (started === 'trick') { trickOnBall(m, p); m.emit('trick', m.p.indexOf(p)); }
+}
+
+/** Kurzes Gedächtnis für den Verzögerungsausgleich bei Zweikämpfen (siehe seenBy in kick.js). */
+function remember(m) {
+  if (!m.p.some(p => !p.bot && p.i.vt)) return;
+  m.past.push({ t: m.time, x: m.b.x, z: m.b.z, y: m.b.y, kicks: m.kicks, own: m.b.own, p: m.p.map(q => [q.x, q.z]) });
+  if (m.past.length > HISTORY) m.past.shift();
 }
 
 export function setBot(m, j, on) {
   const p = m.p[j];
   if (!p) return;
-  p.bot = on ? 1 : 0; p.queue = []; p.ai = {};
+  p.bot = on ? 1 : 0; p.queue = []; p.ai = {}; p.idle = 0; p.low = 99; p.lowT = 0; p.mark = null;
   p.i = { ...emptyInput(), sh: p.last.sh, p: p.last.p, t: p.last.t, k: p.last.k };
   if (!on) { p.ack = 0; p.last = { sh: 0, p: 0, t: 0, k: 0 }; p.i = emptyInput(); }
   if (m.duel) { const g = m.g[1], k = 1 - m.duel.sh; g.human = m.p[k].bot ? -1 : k; g.last = 0; }
@@ -79,7 +121,7 @@ function stepPlayers(m, dt) {
     p.kcd -= dt; p.actT -= dt; if (p.actT <= 0) p.act = 0;
     if (p.off) continue;
     const started = stepPlayer(p, p.i, dt, m.ph !== 'play');
-    if (started) { p.act = started === 'tackle' ? ACT.TACKLE : ACT.TRICK; p.actT = started === 'tackle' ? 0.55 : 0.38; if (started === 'trick') { trickOnBall(m, p); m.emit('trick', k); } }
+    if (started) startAct(m, p, started);
   }
   for (const k of m.order) if (!m.p[k].off) { actions(m, m.p[k], m.p[k].i, m.p[k] === kicker); }
   if (m.ph === 'play') for (const k of m.order) resolveTackle(m, m.p[k], (p, q, behind) => callFoul(m, p, q, behind));
@@ -116,8 +158,8 @@ function stepBall(m, dt) {
 
 export function stepMatch(m, dt = TICK) {
   if (m.ph === 'end') return;
-  m.time += dt;
-  for (const p of m.p) if (!p.bot && p.queue.length) { p.i = p.queue.shift(); p.ack = p.i.n; }
+  remember(m); m.time += dt;
+  for (const p of m.p) if (!p.bot) nextInput(m, p);
   stepRef(m, dt);
   if (m.ph === 'cd') {
     for (const p of m.p) { p.last = { sh: p.i.sh, p: p.i.p, t: p.i.t, k: p.i.k }; }
@@ -171,5 +213,6 @@ export function snapshot(m, exact = false) {
     fk: m.ph === 'fk' ? [m.fk.k, m.fk.pen] : 0, d: m.duel ? packDuel(m.duel) : 0,
     s: m.ph === 'end' ? { shots: m.stats.shots, saves: m.stats.saves, fouls: m.stats.fouls, poss: m.stats.poss.map(Math.round) } : 0 };
 }
-export const selfState = (m, j) => packSelf(m.p[j]);
+/** Stand der eigenen Figur passend zur letzten bestätigten Eingabe, nicht zur überbrückten Zeit. */
+export const selfState = (m, j) => { const p = m.p[j]; return packSelf(p.mark ? { ...p, ...p.mark } : p); };
 export { GW, BR };

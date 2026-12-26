@@ -83,7 +83,7 @@ function hud(v, dt) {
     const key = JSON.stringify(s.d.res) + s.d.sh; if (hudOld.duel !== key) { hudOld.duel = key; $('#duel').innerHTML = [0, 1].map(t => { const j = game.roster.findIndex(r => (r.team ? 1 : 0) === t), res = s.d.res[j], from = Math.max(0, res.length - (res.length >= 5 ? 4 : 5)); return '<div>' + Array.from({ length: 5 }, (_, i) => { const r = res[from + i]; return `<i class="${r === 1 ? 'g' : r === 0 ? 'x' : i + from === res.length && s.d.sh === j ? 'now' : ''}"></i>`; }).join('') + '</div>'; }).join(''); }
   }
   text('#role', role); $('#power').classList.toggle('on', input.charge > 0); $('#power i').style.width = input.charge * 100 + '%'; $('#stamina').style.visibility = p && !s.d ? 'visible' : 'hidden'; if (p) { $('#stamina i').style.width = p.st * 100 + '%'; $('#stamina').classList.toggle('low', p.st < 0.25); }
-  if (playT > 14) $('#keys').style.opacity = 0; text('#ping', game.solo ? '' : `${net.ping} ms`);
+  if (playT > 14) $('#keys').style.opacity = 0; const slow = game.silence > 0.7; text('#ping', game.solo ? '' : slow ? 'Verbindung stockt …' : `${net.ping} ms`); $('#ping').classList.toggle('bad', slow || net.ping > 180);
   if (s.ph === 'end' && !resultAt) { resultAt = performance.now() + 2200; if (m) banner(m.team === (s.sc[0] > s.sc[1] ? 0 : 1) ? 'SIEG!' : 'ABPFIFF', 2000); }
   if (resultAt && performance.now() > resultAt && screen === 'game') finish(s);
 }
@@ -100,9 +100,9 @@ function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.1, Math.max(0.0005, (now - last) / 1000)); last = now;
   try {
-    const run = game || demo, cam = cameraFor(game?.cur), stop = paused && game?.solo;
+    let tap = false; const run = game || demo, cam = cameraFor(game?.cur), stop = paused && game?.solo;
     if (game && screen === 'game' && !paused) {
-      const ph = game.cur?.ph, r = input.read(dt, cam.fwd, ph === 'play' || ph === 'fk' || ph === 'duel', () => world.pick(input.mouse.x, input.mouse.y, game.cur?.duel ? L : cam.dir * L)); aim = r.target;
+      const ph = game.cur?.ph, r = input.read(dt, cam.fwd, ph === 'play' || ph === 'fk' || ph === 'duel', () => world.pick(input.mouse.x, input.mouse.y, game.cur?.duel ? L : cam.dir * L)); aim = r.target; tap = r.tap;
     } else input.menu($$('#pause.on button, .screen.on button:not(:disabled)').filter(b => b.offsetParent), () => { if (screen === 'options') closeOptions(); });
     const idle = { ...input.state, x: 0, z: 0, s: 0 }, v = stop ? game.cur : run?.update(dt, () => (screen === 'game' && !paused ? input.state : idle));
     if (v && !stop) for (const e of run.events) onEvent(e, v);
@@ -110,14 +110,14 @@ function frame(now) {
     let shot = null;
     if (game && v && !stop) {
       replay.record(v, dt); if (replay.on && v.ph !== 'goal') replay.stop();
-      if (replay.on && replay.on.t > 0.6 && screen === 'game' && !paused && (input.state.sh !== replay.on.sh)) { if (replay.on.sh !== undefined) replay.skip(); replay.on.sh = input.state.sh; }
+      if (replay.on?.t > 0.5 && tap) replay.skip();
       shot = replay.view(v, dt);
     }
     $('#hud').classList.toggle('scene', !!shot); $('#replay').classList.toggle('on', !!shot?.slow);
     if (game && v && screen === 'game') hud(v, dt);
     const shooting = game && v && screen === 'game' && aim && (!v.duel || v.duel.sh === game.me); world.showAim(shooting && !paused && !shot ? aim : null);
     document.body.style.cursor = screen === 'game' && !paused && aim ? 'none' : '';
-    world.render(shot?.dt ?? dt, shot?.v ?? v, shot?.cam ?? { ...cam, panX: input.pan.x, panY: input.pan.y }); crowd(world.stadium.mood, !!game);
+    world.render(shot?.dt ?? dt, shot?.v ?? v, shot?.cam ?? { ...cam, panX: input.pan.x, panY: input.pan.y }, dt); crowd(world.stadium.mood, !!game);
     if (game && !game.solo && !net.online && !game.dead && !game.lostAt) { game.lostAt = now; say('Verbindung unterbrochen. Verbinde neu …'); }
     if (game?.lostAt && now - game.lostAt > 40000) { say('Verbindung verloren.'); toMenu(); }
   } catch (e) { console.error(e); if (failed++ < 2) say('Fehler: ' + e.message); }

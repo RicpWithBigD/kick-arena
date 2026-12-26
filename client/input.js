@@ -4,10 +4,10 @@ import { clamp } from '../shared/core.js';
 
 export class Input {
   constructor(canvas) {
-    this.keys = {}; this.was = {}; this.state = emptyInput(); this.charge = 0; this.mouse = { x: 0, y: 0, used: 0 }; this.pan = { x: 0, y: 0 }; this.onMenu = null; this.pads = {}; this.focus = 0;
-    addEventListener('keydown', e => { if (/^(INPUT|SELECT)$/.test(e.target.tagName)) return; if (!e.repeat) this.keys[e.code] = 1; if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(e.code) && this.playing) e.preventDefault(); if (e.code === 'Escape') this.onMenu?.(); });
-    addEventListener('keyup', e => { this.keys[e.code] = 0; }); addEventListener('blur', () => { this.keys = {}; this.charge = 0; });
-    canvas.addEventListener('mousedown', e => { this.keys['M' + e.button] = 1; e.preventDefault(); }); addEventListener('mouseup', e => { this.keys['M' + e.button] = 0; });
+    this.keys = {}; this.hits = {}; this.was = {}; this.state = emptyInput(); this.charge = 0; this.mouse = { x: 0, y: 0, used: 0 }; this.pan = { x: 0, y: 0 }; this.onMenu = null; this.pads = {}; this.focus = 0;
+    addEventListener('keydown', e => { if (/^(INPUT|SELECT)$/.test(e.target.tagName)) return; if (!e.repeat) this.keys[e.code] = this.hits[e.code] = 1; if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(e.code) && this.playing) e.preventDefault(); if (e.code === 'Escape') this.onMenu?.(); });
+    addEventListener('keyup', e => { this.keys[e.code] = 0; }); addEventListener('blur', () => { this.keys = {}; this.hits = {}; this.charge = 0; });
+    canvas.addEventListener('mousedown', e => { this.keys['M' + e.button] = this.hits['M' + e.button] = 1; e.preventDefault(); }); addEventListener('mouseup', e => { this.keys['M' + e.button] = 0; });
     addEventListener('contextmenu', e => e.preventDefault());
     addEventListener('mousemove', e => { this.mouse.x = e.clientX / innerWidth * 2 - 1; this.mouse.y = 1 - e.clientY / innerHeight * 2; this.mouse.used = performance.now(); });
   }
@@ -16,11 +16,12 @@ export class Input {
   get padType() { const g = this.pad(); return !g ? '' : /054c|dualsense|dualshock|playstation|wireless controller/i.test(g.id) ? 'ps' : 'xb'; }
 
   /** Neues Match: Zähler zurücksetzen, damit alte Tastendrücke nicht nachwirken. */
-  reset() { this.state = emptyInput(); this.charge = 0; this.was = { shoot: 1, pass: 1, tackle: 1, trick: 1 }; }
+  reset() { this.state = emptyInput(); this.charge = 0; this.hits = {}; this.was = { shoot: 1, pass: 1, tackle: 1, trick: 1 }; }
 
   /** fwd: Blickrichtung der Kamera als [x, z]; aim(): Zielpunkt der Maus */
   read(dt, fwd, active, aim) {
-    const k = this.keys, g = this.pad(), s = this.state;
+    const k = { ...this.keys }, g = this.pad(), s = this.state;
+    for (const c in this.hits) k[c] = 1; this.hits = {};                    // ganz kurze Tastendrücke zählen auch bei niedriger Bildrate
     let x = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0), y = (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0);
     let sprint = k.ShiftLeft || k.ShiftRight, shootKey = k.Space || k.M0, passKey = k.KeyE || k.M2, tackle = k.KeyQ || k.ControlLeft, trick = k.KeyF || k.M1, curve = k.KeyR, ask = k.KeyC;
     this.pan.x = this.pan.y = 0; let padUsed = false;
@@ -42,12 +43,14 @@ export class Input {
     else if (now.shoot && !(this.was.shoot && !this.charge)) this.charge = Math.min(1, this.charge + dt / 0.9);
     else if (this.was.shoot && this.charge) { s.sh++; s.pw = Math.max(0.2, this.charge); s.fs = curve ? (x < -0.25 ? -1 : x > 0.25 ? 1 : (target ? Math.sign(this.mouse.x) || 1 : 1)) : 0; this.charge = 0; }
     if (hit('pass')) s.p++; if (hit('tackle')) s.t++; if (hit('trick')) s.k++;
+    const tap = !!shootKey && !this.held; this.held = !!shootKey;           // auch außerhalb des Spiels, z. B. zum Überspringen der Wiederholung
     this.was = now;
-    return { target, usesPad: padUsed };
+    return { target, tap, usesPad: padUsed };
   }
 
   /** Menübedienung per Controller. */
   menu(buttons, back) {
+    this.hits = {};
     const g = this.pad(); if (!g) return;
     const once = (n, v) => { const r = v && !this.pads[n]; this.pads[n] = v; return r; }, b = i => !!g.buttons[i]?.pressed;
     if (once('start', b(9))) { this.onMenu?.(); return; }

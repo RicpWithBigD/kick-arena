@@ -3,11 +3,12 @@ import { createMatch, stepMatch, snapshot, setInput } from '../shared/match.js';
 import { createPlayer, stepPlayer, unpackSelf, emptyInput } from '../shared/player.js';
 import { TICK, lerp, wrap, clamp } from '../shared/core.js';
 
-const DELAY = 0.1;                                            // Online-Anzeige läuft 100 ms hinterher, um Schwankungen zu verstecken
+// Online läuft die Anzeige etwas hinterher, um Schwankungen zu verstecken. Wie viel, richtet sich nach der Leitung.
+const MIN_DELAY = 0.075, MAX_DELAY = 0.32, AHEAD = 0.2, SNAP_DIST = 4;
 
 export class Game {
   constructor({ roster, me, mode, solo, level = 1, time = 300, send }) {
-    Object.assign(this, { roster, me, mode, solo, send, buf: [], acc: 0, n: 0, out: [], pending: [], fired: -1, cur: null, dead: false, lastRx: performance.now() });
+    Object.assign(this, { roster, me, mode, solo, send, buf: [], acc: 0, n: 0, out: [], pending: [], fired: -1, cur: null, dead: false, lastRx: performance.now(), late: [], delay: 0.1, time: undefined });
     if (solo) { this.match = createMatch({ roster, mode, level, time }); this.receive(snapshot(this.match, true)); }
     else if (me >= 0) { this.self = createPlayer(roster[me]); this.old = { x: 0, z: 0, ry: 0 }; this.err = { x: 0, z: 0 }; this.stick = 0; }
   }
@@ -19,13 +20,16 @@ export class Game {
     if (this.solo) return;
     const off = s.ts - now;                                   // kleinste Laufzeit bestimmt die Uhr, langsam nachgeführt
     this.clock = this.clock === undefined || Math.abs(off - this.clock) > 1 ? off : Math.max(off, this.clock - 0.0004);
+    this.late.push(this.clock - off); if (this.late.length > 120) this.late.shift();
+    const want = clamp([...this.late].sort((a, b) => a - b)[Math.floor(this.late.length * 0.95)] + 0.045, MIN_DELAY, MAX_DELAY);
+    this.delay += (want - this.delay) * (want > this.delay ? 0.2 : 0.01);                      // schnell vorsichtig werden, langsam wieder mutig
     if (!me || !this.self) return;
     const p = this.self, bx = p.x, bz = p.z;
     unpackSelf(p, me); this.pending = this.pending.filter(i => i.n > p.ack);
     this.phase = s.ph;
     if (s.ph === 'play') for (const i of this.pending) stepPlayer(p, i, TICK, false);
     const ex = bx + this.err.x - p.x, ez = bz + this.err.z - p.z;
-    if (Math.hypot(ex, ez) < 2.5) { this.err.x = ex; this.err.z = ez; } else { this.err.x = this.err.z = 0; }
+    if (Math.hypot(ex, ez) < SNAP_DIST) { this.err.x = ex; this.err.z = ez; } else { this.err.x = this.err.z = 0; }
     this.old.x += p.x - bx; this.old.z += p.z - bz;
   }
 
@@ -37,7 +41,7 @@ export class Game {
       const i = { ...input() };
       if (this.solo) { if (this.me >= 0) setInput(this.match, this.me, i); if (this.match.ph !== 'end') { stepMatch(this.match); this.receive(snapshot(this.match, true)); } continue; }
       if (!this.self || this.dead) continue;
-      i.n = ++this.n; this.pending.push(i); if (this.pending.length > 90) this.pending.shift();
+      i.n = ++this.n; i.vt = Math.round((this.time || 0) * 1000) / 1000; this.pending.push(i); if (this.pending.length > 90) this.pending.shift();
       Object.assign(this.old, { x: this.self.x, z: this.self.z, ry: this.self.ry });
       if (this.phase === 'play') stepPlayer(this.self, i, TICK, false);
       this.out.push(i); if (this.out.length >= 2) { this.send('in', { list: this.out }); this.out = []; }
@@ -45,11 +49,20 @@ export class Game {
     return this.view(dt);
   }
 
+  /** Anzeigezeit: folgt dem Ziel gleitend, damit eine Anpassung nie als Ruck sichtbar wird. */
+  playTime(dt) {
+    const goal = performance.now() / 1000 + this.clock - this.delay, off = this.time === undefined ? 9 : goal - this.time - dt;
+    return this.time = Math.abs(off) > 0.8 ? goal : this.time + dt * (1 + clamp(off * 2, -0.15, 0.3));
+  }
+
+  /** Sekunden ohne Nachricht vom Server. */
+  get silence() { return this.solo ? 0 : (performance.now() - this.lastRx) / 1000; }
+
   view(dt) {
     if (!this.buf.length) return null;
-    const newest = this.buf[this.buf.length - 1].ts, t = this.solo ? newest - TICK + this.acc : performance.now() / 1000 + this.clock - DELAY;
+    const newest = this.buf[this.buf.length - 1].ts, t = this.solo ? newest - TICK + this.acc : this.playTime(dt);
     let k = this.buf.length - 1; while (k > 0 && this.buf[k - 1].ts >= t) k--;
-    const b = this.buf[k], a = this.buf[Math.max(0, k - 1)], span = b.ts - a.ts, f = span > 0 ? clamp((t - a.ts) / span, 0, 1) : 1, ahead = clamp(t - b.ts, 0, 0.12), dt_ = dt;
+    const b = this.buf[k], a = this.buf[Math.max(0, k - 1)], span = b.ts - a.ts, f = span > 0 ? clamp((t - a.ts) / span, 0, 1) : 1, ahead = clamp(t - b.ts, 0, AHEAD), dt_ = dt;
     const mix = (u, v, max = 3) => Math.abs(u - v) > max ? v : lerp(u, v, f);
     this.events = [];
     for (const s of this.buf) if (s.ts > this.fired && (s.ts <= t || s === b)) { this.fired = s.ts; for (const e of s.ev) this.events.push(e); }

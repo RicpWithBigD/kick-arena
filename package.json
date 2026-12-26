@@ -6,6 +6,7 @@
   "scripts": {
     "start": "node server.js",
     "test": "node --test test/*.test.js",
+    "netcheck": "node tools/netcheck.js",
     "balance": "node tools/balance.js"
   },
   "engines": { "node": ">=22" },

@@ -17,6 +17,7 @@ Aktueller Stand, offene Punkte und Fahrplan: `docs/STATUS.md` (nach jeder Phase 
 ## Befehle
 - `npm install`, `npm start` (http://localhost:8080, Port über `PORT`), `npm test` (ca. 15 s)
 - `npm run balance -- 30`: misst Fairness, Tore, Pässe und Trefferquoten. Nach jeder Änderung an Physik, Bots oder Torwart ausführen.
+- `npm run netcheck`: misst Ruckler und Zweikämpfe über künstlich schlechte Leitungen (ca. 25 s). Nach jeder Änderung am Netzcode ausführen.
 - `http://localhost:8080/?debug` stellt `window.KA` für Tests in der Konsole bereit.
 
 ## Aufbau
@@ -30,8 +31,10 @@ Aktueller Stand, offene Punkte und Fahrplan: `docs/STATUS.md` (nach jeder Phase 
 - Ergebnisse dürfen nie von der Reihenfolge der Spieler abhängen. Früher gewann das zuerst berechnete Team 78 von 80 Matches.
 - Aktionen (`sh`, `p`, `t`, `k`) sind hochzählende Zähler, keine An/Aus-Werte.
 - Im Duell schießen beide auf das rechte Tor: `attackDir(m, p)` statt Teamfarbe verwenden.
+- Fehlende Eingaben überbrückt der Server und rechnet sie in `catchUp()` (`shared/match.js`) nach. Neue Bewegungswerte gehören deshalb in `SELF` (`shared/player.js`).
 - Netzwerkeingaben immer durch `cleanInput()` schicken.
 - Neue Ereignisse: `m.emit(...)` in `shared/`, Anzeige in `onEvent()` und Klang in `audio.js`.
 - Stil: halbrealistisch, nah an TV-Fußball (Entscheidung des Besitzers). Keine echten Vereins- oder Markenzeichen.
+- Volle und leichte Figur teilen sich die Punkte, nur die Dreiecksliste (`idx`/`idxLow`) unterscheidet sich.
 - Knochengewichte der Figuren müssen exakt 255 ergeben, sonst zittern Säume.
 - Neue ausgelieferte Ordner in `server/static.js` freigeben.

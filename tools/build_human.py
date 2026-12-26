@@ -4,7 +4,7 @@ Aufruf:  python tools/build_human.py <Ordner mit base.obj, *.target, *.mhclo ...
 Ergebnis: client/assets/players.bin, players.json und Texturen (*.webp)
 Herkunft und Lizenz: client/assets/LIZENZEN.md
 """
-import json, os, sys
+import heapq, json, os, sys
 from multiprocessing import Pool
 import numpy as np
 from PIL import Image, ImageFilter
@@ -347,6 +347,60 @@ CHARS = [
 ]
 
 
+def simplify(pos, attr, tri, target):
+    """Kanten zusammenziehen (Quadric Error Metrics). Punkte bleiben unverändert, nur die Dreiecksliste schrumpft: Beide Stufen teilen sich so den Speicher."""
+    used, inv = np.unique(tri, return_inverse=True); p = pos[used]; at = attr[used]; tri = inv.reshape(tri.shape); n = len(p)
+    key = {}; twin = np.zeros(n, bool)                       # Punkte an Texturnähten sind doppelt vorhanden und bleiben stehen
+    for i, q in enumerate(map(tuple, np.round(p, 5))):
+        if q in key: twin[i] = twin[key[q]] = True
+        else: key[q] = i
+    cr = np.cross(p[tri[:, 1]] - p[tri[:, 0]], p[tri[:, 2]] - p[tri[:, 0]]); ar = np.linalg.norm(cr, axis=1); nn = cr / np.maximum(ar, 1e-12)[:, None]
+    pl = np.concatenate([nn, -(nn * p[tri[:, 0]]).sum(1)[:, None]], 1); K = pl[:, :, None] * pl[:, None, :] * ar[:, None, None]; Q = np.zeros((n, 4, 4))
+    for k in range(3): np.add.at(Q, tri[:, k], K)
+    es = np.sort(np.concatenate([tri[:, [0, 1]], tri[:, [1, 2]], tri[:, [2, 0]]]), 1); e, ei, c = np.unique(es, axis=0, return_index=True, return_counts=True)
+    for (a, b), i, k in zip(e, ei, c):                       # offene Ränder (Säume) durch senkrechte Ebenen festhalten
+        if k != 1: continue
+        d = p[b] - p[a]; m = np.cross(d, nn[i % len(tri)]); l = np.linalg.norm(m)
+        if l > 1e-12: m = m / l; q = np.append(m, -m @ p[a]); W = np.outer(q, q) * (d @ d) * 40; Q[a] += W; Q[b] += W
+    edge = np.zeros(n, bool); edge[e[c == 1].ravel()] = True; border = {tuple(x) for x in e[c == 1].tolist()}
+    T = [list(t) for t in tri.tolist()]; alive = [True] * len(T); of = [set() for _ in range(n)]
+    for i, t in enumerate(T):
+        for v in t: of[v].add(i)
+    H = np.concatenate([p, np.ones((n, 1))], 1); ver = [0] * n; heap = []
+    def cost(a, b):                                           # a verschwindet in b
+        if twin[a] or (edge[a] and (min(a, b), max(a, b)) not in border): return None
+        q = H[b]; d = at[a] - at[b]; l = p[a] - p[b]; return float(q @ (Q[a] + Q[b]) @ q + (d @ d) * 2e-6 + (l @ l) * 1e-8)
+    def push(a, b):
+        for s, t in ((a, b), (b, a)):
+            c = cost(s, t)
+            if c is not None: heapq.heappush(heap, (c, s, t, ver[s], ver[t]))
+    for a, b in e.tolist(): push(a, b)
+    left = len(T)
+    while heap and left > target:
+        _, a, b, va, vb = heapq.heappop(heap)
+        if ver[a] != va or ver[b] != vb: continue
+        both = of[a] & of[b]; na = {v for t in of[a] for v in T[t]} - {a, b}; nb = {v for t in of[b] for v in T[t]} - {a, b}
+        if not both or len(na & nb) > len(both): continue
+        ok = True
+        for t in of[a] - both:                                # Dreiecke dürfen nicht umklappen
+            o = [p[v] for v in T[t]]; w = [p[b] if v == a else p[v] for v in T[t]]; n0 = np.cross(o[1] - o[0], o[2] - o[0]); n1 = np.cross(w[1] - w[0], w[2] - w[0])
+            if n0 @ n1 < .25 * np.linalg.norm(n0) * np.linalg.norm(n1) + 1e-16: ok = False; break
+        if not ok: continue
+        for t in both:
+            alive[t] = False; left -= 1
+            for v in T[t]: of[v].discard(t)
+        for t in of[a]: T[t] = [b if v == a else v for v in T[t]]; of[b].add(t)
+        if edge[a]:
+            for v in na | nb:
+                if (min(a, v), max(a, v)) in border: border.add((min(b, v), max(b, v)))
+        of[a] = set(); ver[a] = -1; Q[b] += Q[a]; ver[b] += 1
+        for v in {v for t in of[b] for v in T[t]} - {b}: push(v, b)
+    return used[np.array([t for t, l in zip(T, alive) if l])]
+
+
+LIGHT = {'skin': 4200, 'kit': 5200, 'boot': 1300, 'long': 1000, 'glove': 3000}      # Dreiecke je Bereich in der leichten Fassung
+
+
 def make(ci):
     """Baut eine Figur samt Hauttextur und liefert ihre Datenfelder."""
     ch = CHARS[ci]; J, Q, parts = build(ch); idx, groups, off, cols = [], [], 0, [[] for _ in range(5)]
@@ -358,14 +412,20 @@ def make(ci):
             for c, a in zip(cols, (p, n, np.concatenate([uv, ex], 1), top, tw)): c.append(a)
         groups.append([start, sum(len(i) for i in idx) * 3 - start])
     p, n, uv, top, tw = [np.concatenate(c) for c in cols]; idx = np.concatenate(idx); assert len(p) < 65536
+    light, lg = [], []
+    for name, (s, c) in zip(['skin', 'kit', 'boot', 'eye', 'brow', 'hair', 'long', 'glove'], groups):
+        part = idx[s // 3:(s + c) // 3]; at = uv.copy(); at[:, :2] *= 0 if name != 'boot' else 1
+        if name == 'kit': at[:, 3] = 0
+        if name in LIGHT: part = simplify(p, at * (30 if name == 'boot' else 4), part, LIGHT[name])
+        lg.append([sum(len(x) for x in light) * 3, len(part) * 3]); light.append(part)
     im = Image.open(src(ch['skin'])).convert('RGB').resize((1024, 1024), Image.LANCZOS)      # verdeckte Bereiche durch glatte Hautfarbe ersetzen
     mask = Image.new('L', im.size, 0); k = 1024 / 1932; tone = im.resize((1, 1), Image.BOX, box=(int(400 * k), int(600 * k), int(800 * k), int(800 * k)))
     for b in ((330, 0, 1170, 1090), (200, 860, 1290, 1090), (560, 1200, 860, 1620), (0, 690, 310, 890)): mask.paste(255, tuple(int(c * k) for c in b))
     Image.composite(tone.resize(im.size), im, mask.filter(ImageFilter.GaussianBlur(9))).save(os.path.join(OUT, f'skin{ci}.webp'), quality=88)
     qw = np.round(tw * 255).astype(int); qw[:, 0] += 255 - qw.sum(1)                  # Summe exakt 100 %, sonst zittern Punkte um Millimeter
     fields = {'pos': np.round(p * 8192).astype('<i2'), 'nor': np.concatenate([np.round(n * 127), np.zeros((len(n), 1))], 1).astype('i1'), 'uv': np.round(np.clip(uv, -3.9, 3.9) * 8192).astype('<i2'),
-              'si': top.astype('u1'), 'sw': qw.astype('u1'), 'idx': idx.astype('<u2')}
-    info = {'groups': groups, 'joints': [np.round(J[b], 5).tolist() for b in BONES], 'quats': [np.round(Q[b], 6).tolist() for b in BONES], 'skin': f'skin{ci}.webp', 'hair': ch['hair'] + '.webp', 'brow': ch['brow'] + '.webp', 'tint': ch['tint']}
+              'si': top.astype('u1'), 'sw': qw.astype('u1'), 'idx': idx.astype('<u2'), 'idxLow': np.concatenate(light).astype('<u2')}
+    info = {'groups': groups, 'groupsLow': lg, 'joints': [np.round(J[b], 5).tolist() for b in BONES], 'quats': [np.round(Q[b], 6).tolist() for b in BONES], 'skin': f'skin{ci}.webp', 'hair': ch['hair'] + '.webp', 'brow': ch['brow'] + '.webp', 'tint': ch['tint']}
     return fields, info
 
 
@@ -376,7 +436,7 @@ if __name__ == '__main__':
         for name, a in fields.items():
             while len(blob) % 4: blob.append(0)
             info[name] = [len(blob), int(a.size)]; blob.extend(a.tobytes())
-        meta['chars'].append(info); print(f'Figur {ci}: {len(fields["pos"])} Punkte, Dreiecke je Bereich', [g[1] // 3 for g in info['groups']])
+        meta['chars'].append(info); print(f'Figur {ci}: {len(fields["pos"])} Punkte, Dreiecke je Bereich', [g[1] // 3 for g in info['groups']], 'leicht', [g[1] // 3 for g in info['groupsLow']])
     with open(os.path.join(OUT, 'players.bin'), 'wb') as o: o.write(blob)
     with open(os.path.join(OUT, 'players.json'), 'w') as o: json.dump(meta, o, separators=(',', ':'))
     for n in {c['hair'] for c in CHARS}: Image.open(src(n + '_diffuse.png')).convert('RGBA').resize((512, 512), Image.LANCZOS).save(os.path.join(OUT, n + '.webp'), quality=88)

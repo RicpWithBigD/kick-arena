@@ -73,7 +73,7 @@ export class World {
   }
 
   resize() {
-    const w = innerWidth || 1, h = innerHeight || 1, pr = Math.min(devicePixelRatio || 1, this.quality === 'high' ? 2 : this.quality === 'mid' ? 1.25 : 1);
+    const w = innerWidth || 1, h = innerHeight || 1, pr = Math.min(devicePixelRatio || 1, this.quality === 'high' ? 2 : this.quality === 'mid' ? 1.25 : 1) * (this.sharp ?? 1);
     this.renderer.setPixelRatio(pr); this.renderer.setSize(w, h, false); this.composer?.setPixelRatio(pr); this.composer?.setSize(w, h); this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
   }
 
@@ -122,11 +122,11 @@ export class World {
     return { x: attackX, y: 1.2, z: clamp(o.z + d.z * Math.max(0, tg), -W, W) };
   }
 
-  render(dt, v, cam) {
+  render(dt, v, cam, real) {
     this.closeup = cam.mode === 'cheer' || cam.mode === 'replay';
     this.stadium.near.visible = cam.mode !== 'tv';
     if (cam.mode !== this.mode) { if (this.closeup || this.mode === 'replay' || this.mode === 'cheer') { this.snapCam = true; this.trailPts.length = 0; } this.mode = cam.mode; }
-    this.time += dt;
+    this.time += dt; this.pace(real ?? dt);
     if (v) this.pose(dt, v);
     this.moveCamera(dt, v, cam); this.effects(dt, v); this.stadium.update(dt);
     if (this.composer) this.composer.render(dt); else this.renderer.render(this.scene, this.camera);
@@ -160,6 +160,20 @@ export class World {
     this.confMesh.instanceMatrix.needsUpdate = true; if (this.mode === 'replay') c.t = 0; if (c.t <= 0) this.confMesh.visible = false;
   }
 
+  /** Hoch: immer volle Figuren. Mittel: volle nur in der Nähe. Niedrig: immer die leichte Fassung. */
+  levels() {
+    for (const f of [...this.players, ...this.keepers, ...this.wall, this.ref]) if (f) {
+      const near = this.quality === 'high' || (this.quality === 'mid' && f.root.position.distanceTo(this.camera.position) < (f.full ? 9.5 : 8)); if (f.full !== near) { f.full = near; f.detail(near); }
+    }
+  }
+
+  /** Bricht die Bildrate dauerhaft ein, wird die Auflösung schrittweise gesenkt (bis 60 %). */
+  pace(dt) {
+    if (document.hidden || dt >= 0.1) { this.slow = 0; return; }
+    this.avg = (this.avg ?? dt) + (dt - (this.avg ?? dt)) * 0.03; this.slow = this.avg > 1 / 42 ? (this.slow || 0) + dt : 0;
+    if (this.slow > 2.5 && (this.sharp ?? 1) > 0.61) { this.sharp = Math.max(0.6, (this.sharp ?? 1) - 0.14); this.slow = 0; this.avg = 1 / 60; this.resize(); }
+  }
+
   /** cam: { mode: 'chase'|'tv'|'shooter'|'keeper'|'menu', dir, panX, panY } */
   moveCamera(dt, v, cam) {
     const w = this.want, l = this.tmp; let fov = 50, ease = 4.5;
@@ -174,6 +188,7 @@ export class World {
       else { w.set(clamp(cx - cam.dir * (11.5 + zoom * 6.5), -L - 5.5, L + 5.5), 6.6 + zoom * 3.6 + cam.panY * 3, clamp(cz * 0.88 + cam.panX * cam.dir * 6, -W - 1, W + 1)); l.set(cx + cam.dir * 5.5, 0.7, cz * 0.94); }
     }
     if (this.snapCam) { this.camera.position.copy(w); this.look.copy(l); this.camera.fov = fov + 0.1; this.snapCam = false; }
+    this.levels();
     this.camera.position.lerp(w, 1 - Math.exp(-dt * ease)); this.look.lerp(l, 1 - Math.exp(-dt * ease * 1.5));
     this.shake = Math.max(0, this.shake - dt); const s = this.shake * 0.12; this.camera.lookAt(this.look.x + Math.sin(this.time * 47) * s, this.look.y + Math.sin(this.time * 61) * s, this.look.z);
     if (Math.abs(this.camera.fov - fov) > 0.05) { this.camera.fov += (fov - this.camera.fov) * (1 - Math.exp(-dt * 3)); this.camera.updateProjectionMatrix(); }

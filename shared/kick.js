@@ -121,21 +121,32 @@ export function controlBall(m, dt) {
   if (d < 0.5) { b.x = p.x + dx / d * 0.5; b.z = p.z + dz / d * 0.5; }
 }
 
+const REWIND = 0.25, REACH_NOW = 2.4;
+/** Was der Spieler auf seinem Bildschirm sieht: Online ist das Bild etwas älter als der Stand auf dem Server. Begrenzt, damit niemand davon profitiert, langsam zu sein. */
+export function seenBy(m, p) {
+  const h = m.past; if (p.bot || !p.i.vt || !h.length) return null;
+  const t = Math.max(p.i.vt, m.time - REWIND); if (t >= h[h.length - 1].t) return null;
+  let k = h.length - 1; while (k > 0 && h[k - 1].t >= t) k--;
+  return h[k];
+}
+
 /** Laufende Grätsche prüfen. Ruft foul(p, q, vonHinten) auf, wenn nur der Gegner getroffen wurde. */
 export function resolveTackle(m, p, foul) {
   if (p.tk <= 0 || p.tkHit) return;
-  const b = m.b, dx = b.x - p.x, dz = b.z - p.z, d = Math.hypot(dx, dz), front = dx * p.tdx + dz * p.tdz;
-  const rival = m.p.filter(q => q.team !== p.team && !q.off && q.stun <= 0 && q.trk <= 0)
-    .sort((a, c) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(c.x - p.x, c.z - p.z))[0];
+  const b = m.b, then = seenBy(m, p), at = q => { const o = then?.p[m.p.indexOf(q)]; return o ? Math.hypot(o[0] - p.x, o[1] - p.z) : Math.hypot(q.x - p.x, q.z - p.z); };
+  // Der Ball zählt an der gesehenen Stelle nur, wenn ihn seitdem niemand gespielt hat und er noch in der Nähe ist.
+  const old = then && then.kicks === m.kicks && then.own === b.own && Math.hypot(b.x - p.x, b.z - p.z) < REACH_NOW ? then : null, ball = old || b;
+  const dx = ball.x - p.x, dz = ball.z - p.z, d = Math.hypot(dx, dz), front = dx * p.tdx + dz * p.tdz;
+  const rival = m.p.filter(q => q.team !== p.team && !q.off && q.stun <= 0 && q.trk <= 0).sort((a, c) => at(a) - at(c))[0];
   const dodged = b.own >= 0 && m.p[b.own].trk > 0;
   if (d < 1.15 && front > -0.2 && b.y < 1 && !dodged && !m.g.some(g => g.hold > 0)) {
     p.tkHit = 1;
-    const side = (m.rng() - 0.5) * 5;
+    const side = (m.rng() - 0.5) * 5; if (old) { b.x += (old.x - b.x) * 0.7; b.z += (old.z - b.z) * 0.7; }
     Object.assign(b, { vx: p.tdx * 6.5 + p.tdz * side, vz: p.tdz * 6.5 - p.tdx * side, vy: 1.2, spin: 0, own: -1 });
     p.has = 0; p.kcd = 0; m.touch = m.p.indexOf(p); m.kicks++;
-    if (rival && Math.hypot(rival.x - p.x, rival.z - p.z) < 1.5) { rival.kcd = 0.55; rival.stun = 0.3; rival.has = 0; }
+    if (rival && at(rival) < 1.5) { rival.kcd = 0.55; rival.stun = 0.3; rival.has = 0; }
     m.emit('tackle', m.touch);
-  } else if (rival && Math.hypot(rival.x - p.x, rival.z - p.z) < 0.95) {
+  } else if (rival && at(rival) < 0.95) {
     p.tkHit = 1; rival.stun = 0.95; rival.act = ACT.FALL; rival.actT = 0.95; rival.kcd = 0.8;
     m.emit('tackle', m.p.indexOf(p));
     foul(p, rival, Math.abs(wrap(p.ry - rival.ry)) < 1.1);

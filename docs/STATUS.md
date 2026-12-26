@@ -1,16 +1,19 @@
 # Projektstand (26.12.2026, Version 3.0.0)
 
-Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 52 %** (Schätzung, kein Messwert).
+Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 57 %** (Schätzung, kein Messwert).
 
 ## Fertig und getestet
 - Gemeinsame Spiellogik für Server und Browser, reproduzierbar über Startwert
 - Online: Schnellsuche mit automatischem Start, private Lobby, Bots als Auffüllung, Rematch, Wiedereinstieg innerhalb von 45 s
 - Fehler in einem Raum beenden nur diesen Raum
-- Eigene Figur reagiert sofort (Vorausberechnung), andere werden 100 ms verzögert geglättet
+- Eigene Figur reagiert sofort (Vorausberechnung), andere werden geglättet, die Verzögerung passt sich der Leitung an (75 bis 320 ms)
+- Schlechte Leitung (`npm run netcheck`): verspätete Eingaben werden nachgerechnet, tote Verbindungen nach etwa 5 bis 7 s ersetzt, Torereignisse gehen bei verstopfter Leitung nicht verloren
+- Zweikämpfe: Der Server prüft Grätschen an der Stelle, die der Spieler gesehen hat, höchstens 250 ms zurück
 - Freistoß-Duell: je 5 Schüsse, Sudden Death, Mauer, Mensch oder Bot als Torwart
 - Fouls, Karten, Freistoß, Elfmeter, Golden Goal, Ausdauer, drei Bot-Stufen
 - Halbrealistische Grafik: vier anatomische Spielermodelle (CC0, MakeHuman) mit Gesichtern, Händen, Trikots und Torwarthandschuhen; Rasen, Stadion, Zuschauer, Flutlicht mit Doppelschatten, TV-Kamera, drei Qualitätsstufen
-- Torinszenierung: Jubelkamera mit vier Jubelarten, danach Zeitlupen-Wiederholung (`client/replay.js`), überspringbar mit der Schusstaste; nicht im Duell
+- Torinszenierung: Jubelkamera mit vier Jubelarten, danach Zeitlupen-Wiederholung (`client/replay.js`), überspringbar mit der Schusstaste; nicht im Duell; auch online über eine künstlich schlechte Leitung geprüft
+- Leichte Figuren (ca. 14.000 statt 57.000 Dreiecke) auf Stufe Niedrig immer, auf Mittel ab etwa 8 m Abstand; bei dauerhaft unter 42 Bildern/s sinkt die Auflösung schrittweise
 
 ## Nicht am echten Gerät bzw. im echten Einsatz geprüft
 - Controller, Klang, Spielgefühl durch Menschen, Partien über das Internet, schwächere PCs
@@ -18,14 +21,15 @@ Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 52 %** (Schätz
 ## Bekannte Lücken
 - Keine Touch-Steuerung (Handy: nur Menüs), keine freie Tastenbelegung
 - Bewegungen sind berechnet, keine Aufnahmen echter Spieler (Motion Capture); Gesichter sind starr, Stoff schwingt nicht mit
-- Etwa 57.000 Dreiecke je Figur auf allen Grafikstufen, für schwache PCs fehlt eine vereinfachte Fassung
-- Schusszeitpunkt wird online erst vom Server bestätigt, es gibt keinen Verzögerungsausgleich bei Zweikämpfen
+- Schüsse und Pässe werden online erst vom Server bestätigt, Verzögerungsausgleich gibt es nur bei Grätschen
+- Sehr schlechte Leitung (240 ms, 6 % Verlust): andere Figuren stehen in etwa 13 % der Bilder kurz still
+- Nachgerechnete Bewegung nach einem Aussetzer (höchstens 0,6 s) beachtet Zusammenstöße mit anderen Figuren nicht
 - Räume liegen nur im Speicher: Server-Neustart beendet laufende Matches
 
 ## Fahrplan
 1. ~~Fundament~~ 2. ~~Umbau in Module~~ 3. ~~Fairness, Torwart, Ball, Bots (erste Runde)~~ 5. ~~Freistoß-Duell~~
-4. Grafik: Grundlage steht. Halbrealistische Figuren, Torjubel und Zeitlupe fertig. Offen: vereinfachte Figuren für schwache PCs, Stoffbewegung, weitere Frisuren und Gesichter
-6. Multiplayer: Tests mit Paketverlust und echten Spielern, Verzögerungsausgleich
+4. Grafik: Grundlage steht. Halbrealistische Figuren, Torjubel und Zeitlupe fertig. Offen: Stoffbewegung, weitere Frisuren und Gesichter
+6. Multiplayer: Paketverlust und Verzögerungsausgleich fertig. Offen: Partien mit echten Spielern über das Internet
 7. Ausbau: Tastenbelegung, mehrere Stadien/Atmosphären, Trikotauswahl, bessere Klänge, Touch
 
 ## Entscheidungen

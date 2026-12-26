@@ -8,18 +8,26 @@ export class Net {
   connect() {
     if (this.ws && this.ws.readyState < 2) return;
     let ws; try { ws = new WebSocket(this.url()); } catch { this.retry(); return; }
-    this.ws = ws;
+    this.ws = ws; this.rx = performance.now();
     ws.onopen = () => { ws.send(JSON.stringify({ k: 'hello', d: { token: this.token } })); };
     ws.onmessage = e => {
+      if (this.ws !== ws) return; this.rx = performance.now();
       let m; try { m = JSON.parse(e.data); } catch { return; }
       if (m.k === 'hi') { this.id = m.d.id; this.token = m.d.token; this.tries = 0; try { sessionStorage.setItem('ka_token', this.token); } catch { /* privater Modus */ } this.on.state?.(true, m.d.resumed); this.beat(); this.waiting.splice(0).forEach(f => f(true)); }
       else if (m.k === 'pong') this.ping = Math.round(performance.now() - m.d.t);
       else this.on[m.k]?.(m.d, m.me);
     };
-    ws.onclose = () => { if (this.ws !== ws) return; this.ws = null; this.id = ''; clearInterval(this.timer); this.on.state?.(false); this.waiting.splice(0).forEach(f => f(false)); this.retry(); };
+    ws.onclose = e => {
+      if (this.ws !== ws) return;
+      if (e?.code === 4001) { this.token = ''; this.on.err?.('Das Spiel wurde in einem anderen Tab fortgesetzt.'); }
+      this.ws = null; this.id = ''; clearInterval(this.timer); this.on.state?.(false); this.waiting.splice(0).forEach(f => f(false)); this.retry();
+    };
   }
 
-  beat() { clearInterval(this.timer); const f = () => this.send('ping', { t: performance.now() }); f(); this.timer = setInterval(f, 2000); }
+  beat() { clearInterval(this.timer); const f = () => {
+      const ws = this.ws; if (ws && performance.now() - this.rx > 4500) { const end = ws.onclose; ws.onclose = null; end(); try { ws.close(); } catch { /* schon zu */ } return; }   // Leitung tot, ohne dass der Browser es merkt
+      this.send('ping', { t: performance.now() });
+    }; f(); this.timer = setInterval(f, 2000); }
   retry() { clearTimeout(this.again); this.again = setTimeout(() => this.connect(), Math.min(8000, 600 * 1.7 ** this.tries++)); }
   ready() { if (this.online) return Promise.resolve(true); this.tries = 0; this.connect(); return new Promise(ok => { this.waiting.push(ok); setTimeout(() => ok(this.online), 5000); }); }
   send(k, d) { if (this.ws?.readyState === 1) this.ws.send(JSON.stringify({ k, d })); }
