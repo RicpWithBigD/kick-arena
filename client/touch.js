@@ -4,7 +4,8 @@
 import { L, W, GW, GH, clamp } from '../shared/core.js';
 
 /** Handy oder Tablet: Bedienung hauptsächlich mit dem Finger. Steuert Grafikstufe und Tonmischung. */
-export const phone = !!globalThis.matchMedia?.('(hover: none) and (pointer: coarse)').matches;
+export const isPhone = (mm, nav) => { const m = q => !!mm?.(q).matches; return m('(hover: none) and (pointer: coarse)') || (nav?.maxTouchPoints > 0 && (m('(pointer: coarse)') || /Android|iPhone|iPad|Mobile/i.test(nav.userAgent || ''))); };      // manche Android-Geräte melden fälschlich eine Maus
+export const phone = isPhone(globalThis.matchMedia?.bind(globalThis), globalThis.navigator);
 /** Szenen, in denen man nichts steuern kann: Die Bedienung macht dem Bild Platz. Hängt nur am Spielzustand, nie an einer Uhr.
  *  v: Anzeigezustand aus game.js, me: eigene Nummer */
 export function staged(v, me) {
@@ -31,7 +32,7 @@ export class Touch {
     this.enable(phone);
     // Wer tippt, bekommt die Touch-Knöpfe; wer eine echte Maus bewegt, nicht.
     addEventListener('pointerdown', e => { if (e.pointerType !== 'touch') return; this.enable(true); if (e.target.id === 'c') e.preventDefault(); }, true);
-    addEventListener('pointermove', e => { if (e.pointerType === 'mouse' && (e.movementX || e.movementY)) this.enable(false); }, true);
+    addEventListener('pointermove', e => { if (e.pointerType === 'mouse' && !phone && (e.movementX || e.movementY)) this.enable(false); }, true);
     addEventListener('blur', () => this.clear()); document.addEventListener('visibilitychange', () => this.clear());
     root.addEventListener('touchmove', e => e.preventDefault(), { passive: false });      // ältere Browser: Seite nie mitscrollen
     root.addEventListener('pointerdown', e => {
@@ -55,7 +56,7 @@ export class Touch {
   enable(on) { if (on === this.active) return; this.active = on; if (!on) this.clear(); if (this.root) document.body.classList.toggle('touch', on); }
 
   /** Welche Knöpfe sinnvoll sind: 'solo' (1 gegen 1), 'duo' (2 gegen 2), 'shooter' oder 'keeper' im Duell */
-  show(mode) { if (mode === this.mode) return; this.mode = mode; this.curve = false; this.pull = null; this.center(); if (this.root) { this.root.className = mode + (this.hidden ? ' staged' : ''); this.root.querySelector('[data-t=shoot]').textContent = mode === 'keeper' ? 'Hechten' : 'Schuss'; this.draw(); } }
+  show(mode) { if (mode === this.mode) return; this.mode = mode; this.curve = false; this.pull = null; this.center(); if (this.root) { this.root.className = mode + (this.hidden ? ' staged' : ''); this.root.querySelector('[data-t=shoot] span').textContent = mode === 'keeper' ? 'Hechten' : 'Schuss'; this.draw(); } }
 
   /** Blendet Stick und Knöpfe aus oder ein (Pause bleibt). Gedrückte Knöpfe lösen sich dabei, ein aufliegender Daumen steuert danach sofort weiter. */
   hide(on) { if (on === this.hidden) return; this.hidden = on; this.down = {}; this.hits = {}; this.held = {}; this.pull = null; if (!this.root) return; this.root.classList.toggle('staged', on); document.body.classList.toggle('staged', on); this.draw(); }

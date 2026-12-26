@@ -7,7 +7,7 @@
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚽</text></svg>">
 <link rel="stylesheet" href="/client/style.css">
 <script type="importmap">{ "imports": { "three": "/vendor/three/build/three.module.js", "three/addons/": "/vendor/three/addons/" } }</script>
-<link rel="modulepreload" href="/vendor/three/build/three.module.js"><link rel="modulepreload" href="/vendor/three/build/three.core.js"><link rel="modulepreload" href="/client/audio.js"><link rel="modulepreload" href="/client/figure.js"><link rel="modulepreload" href="/client/game.js"><link rel="modulepreload" href="/client/input.js"><link rel="modulepreload" href="/client/net.js"><link rel="modulepreload" href="/client/replay.js"><link rel="modulepreload" href="/client/stadium.js"><link rel="modulepreload" href="/client/touch.js"><link rel="modulepreload" href="/client/venues.js"><link rel="modulepreload" href="/client/world.js"><link rel="modulepreload" href="/shared/ball.js"><link rel="modulepreload" href="/shared/bot.js"><link rel="modulepreload" href="/shared/core.js"><link rel="modulepreload" href="/shared/duel.js"><link rel="modulepreload" href="/shared/keeper.js"><link rel="modulepreload" href="/shared/kick.js"><link rel="modulepreload" href="/shared/kits.js"><link rel="modulepreload" href="/shared/match.js"><link rel="modulepreload" href="/shared/player.js"><link rel="modulepreload" href="/shared/referee.js"><link rel="modulepreload" href="/shared/venues.js">
+<link rel="modulepreload" href="/vendor/three/build/three.module.js"><link rel="modulepreload" href="/vendor/three/build/three.core.js"><link rel="modulepreload" href="/client/audio.js"><link rel="modulepreload" href="/client/camera.js"><link rel="modulepreload" href="/client/figure.js"><link rel="modulepreload" href="/client/game.js"><link rel="modulepreload" href="/client/input.js"><link rel="modulepreload" href="/client/net.js"><link rel="modulepreload" href="/client/replay.js"><link rel="modulepreload" href="/client/stadium.js"><link rel="modulepreload" href="/client/touch.js"><link rel="modulepreload" href="/client/venues.js"><link rel="modulepreload" href="/client/world.js"><link rel="modulepreload" href="/shared/ball.js"><link rel="modulepreload" href="/shared/bot.js"><link rel="modulepreload" href="/shared/core.js"><link rel="modulepreload" href="/shared/duel.js"><link rel="modulepreload" href="/shared/keeper.js"><link rel="modulepreload" href="/shared/kick.js"><link rel="modulepreload" href="/shared/kits.js"><link rel="modulepreload" href="/shared/match.js"><link rel="modulepreload" href="/shared/player.js"><link rel="modulepreload" href="/shared/referee.js"><link rel="modulepreload" href="/shared/venues.js">
 <script type="module" src="/client/main.js"></script>
 </head>
 <body>
@@ -78,17 +78,17 @@
 </main>
 
 <div id="hud">
-  <div id="score"><span class="t0" id="n0"></span><b id="s0">0</b><i id="clock">5:00</i><b id="s1">0</b><span class="t1" id="n1"></span></div>
+  <div id="score"><span id="n0"></span><b id="s0">0</b><i id="clock">5:00</i><b id="s1">0</b><span id="n1"></span></div>
   <div id="duel"></div><div id="role"></div>
   <div id="replay">Wiederholung<small>Tippen: weiter</small></div><div id="big"></div><div id="banner"></div>
   <div id="cardBox" role="status"><i></i><div><b></b><span></span><em></em></div></div>
-  <div id="bars"><div id="power"><i></i></div><div id="stamina"><i></i></div></div>
+  <div id="power"><i></i></div><div id="ballDir" aria-hidden="true"><i></i></div>
   <div id="keys"></div><div id="ping"></div><div id="perf"></div>
 </div>
 <div id="touch">
   <div id="stick"><i></i></div>
-  <button data-t="menu" aria-label="Pause">II</button>
-  <button data-t="shoot">Schuss</button><button data-t="pass">Pass</button><button data-t="tackle">Tackling</button><button data-t="trick">Trick</button><button data-t="curve">Effet</button><button data-t="ask">Fordern</button>
+  <button data-t="menu" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 5v14M15.5 5v14"/></svg></button>
+  <button data-t="shoot"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="15" cy="12" r="6"/><path d="M15 9.4l2.4 1.8-.9 2.8h-3l-.9-2.8zM2 8h5M1 12h5M2 16h5"/></svg><span>Schuss</span></button><button data-t="pass"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.5" cy="12" r="3"/><path d="M11 12h10M17 7.5l4.5 4.5-4.5 4.5"/></svg><span>Pass</span></button><button data-t="tackle"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6l.8 6.2 7.6 3c2 .8 2.6 1.8 2.6 3.8H4zM7 17v3M12 17v3M17 17v3"/></svg><span>Tackling</span></button><button data-t="trick"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18l5-9 4.5 7L18 5M13.5 5H18v4.5"/></svg><span>Trick</span></button><button data-t="curve"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20C4 11 9 6 19 6M14.5 2L19 6l-4 4.5"/></svg><span>Effet</span></button><button data-t="ask"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v9M8 8.5l4 4 4-4M4 13a8 8 0 0016 0"/></svg><span>Fordern</span></button>
 </div>
 <div id="pause"><div class="panel"><h1>Pause</h1><p id="pauseText"></p><button data-a="resume" class="primary">Weiterspielen</button><button data-a="options">Einstellungen</button><button data-a="menu">Match verlassen</button></div></div>
 <div id="toast" role="status"></div>

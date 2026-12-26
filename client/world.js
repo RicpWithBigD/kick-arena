@@ -9,6 +9,7 @@ import { LOOKS } from './venues.js';
 import { Figure, DUMMY, WALL } from './figure.js';
 import { getKit, pickOthers } from '../shared/kits.js';
 import { L, W, GD, BR, ACT, clamp } from '../shared/core.js';
+import { chase, viewFor } from './camera.js';
 
 export const css = h => '#' + h.toString(16).padStart(6, '0');
 
@@ -18,15 +19,17 @@ THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars
   vec3 c = pow( color, vec3( 1.16 ) ); c = c * 1.32 / ( pow( color, vec3( 1.16 * 0.98 ) ) * 1.06 + 0.62 ); float top = max( c.r, max( c.g, c.b ) );
   c = mix( c, vec3( top ), smoothstep( 0.92, 1.9, top ) * 0.7 ); c += vec3( 0.0, 0.0012, 0.0045 ) * ( 1.0 - smoothstep( 0.0, 0.22, l ) ); return clamp( c, 0.0, 1.0 ); }`);
 
-function nameTag(text, color) {
+/** Namensschild in gleichbleibender Bildschirmgröße. own: nur ein Pfeil über der eigenen Figur, der Ring am Boden zeigt den Rest. */
+function nameTag(text, color, own) {
   const c = document.createElement('canvas'); c.width = 384; c.height = 80;
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
-  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, transparent: true, toneMapped: false })); s.renderOrder = 5; s.scale.set(1.9, 0.396, 1); s.position.y = 2.32;
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, transparent: true, toneMapped: false, sizeAttenuation: false })); s.renderOrder = own ? 6 : 5; s.center.set(0.5, 0); s.position.y = 2.0;
   s.draw = (txt, card = '') => {
     const g = c.getContext('2d'); g.clearRect(0, 0, 384, 80); g.font = "700 40px 'Bahnschrift','Segoe UI',sans-serif";
+    if (own) { g.fillStyle = '#c8ff3d'; g.strokeStyle = 'rgba(8,12,24,.75)'; g.lineWidth = 7; g.lineJoin = 'round'; g.beginPath(); g.moveTo(164, 26); g.lineTo(220, 26); g.lineTo(192, 62); g.closePath(); g.stroke(); g.fill(); if (card) { g.fillStyle = card; g.strokeRect(238, 20, 28, 40); g.fillRect(238, 20, 28, 40); } t.needsUpdate = true; return; }
     const extra = card ? 38 : 0, w = Math.min(370, g.measureText(txt).width + 44 + extra), x = 192 - w / 2;
-    g.fillStyle = 'rgba(8,12,24,.72)'; g.beginPath(); g.roundRect(x, 10, w, 58, 14); g.fill(); g.fillStyle = color; g.fillRect(x + 10, 60, w - 20, 5);
-    g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(txt, 192 - extra / 2, 38, 330);
+    g.fillStyle = 'rgba(8,12,24,.78)'; g.beginPath(); g.roundRect(x, 10, w, 58, 12); g.fill(); g.save(); g.clip(); g.fillStyle = color; g.fillRect(x, 10, 11, 58); g.restore();
+    g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(txt, 196 - extra / 2, 41, 326);
     if (card) { g.fillStyle = card; g.fillRect(x + w - 40, 20, 22, 32); } t.needsUpdate = true;
   };
   s.draw(text); return s;
@@ -62,8 +65,17 @@ export class World {
     this.buildTrail(); this.buildConfetti();
     this.aim = new THREE.Group(); const am = new THREE.MeshBasicMaterial({ color: 0xffd23e, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthTest: false, toneMapped: false });
     this.aim.add(new THREE.Mesh(new THREE.RingGeometry(0.3, 0.37, 40), am), new THREE.Mesh(new THREE.CircleGeometry(0.06, 16), am)); this.aim.children.forEach(m => { m.renderOrder = 4; }); this.scene.add(this.aim);
-    this.marker = new THREE.Group(); const mm = new THREE.MeshBasicMaterial({ color: 0xffd23e, transparent: true, opacity: 0.8, depthWrite: false, toneMapped: false });
-    const ring = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.58, 48), mm), tip = new THREE.Mesh(new THREE.CircleGeometry(0.17, 3), mm); ring.rotation.x = tip.rotation.x = -Math.PI / 2; tip.rotation.z = -Math.PI / 2; tip.position.z = 0.78; this.marker.add(ring, tip); this.marker.position.y = 0.02; this.scene.add(this.marker);
+    // Ring unter der eigenen Figur: Der helle Bogen ist die Ausdauer (vorn beginnend), die Spitze zeigt die Laufrichtung.
+    this.marker = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 2.4).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, uniforms: { uSt: { value: 1 }, uNear: { value: new THREE.Vector2(-1, 0) }, uWay: { value: new THREE.Vector2(1, 0) }, uCol: { value: new THREE.Color(0xc8ff3d) }, uTime: { value: 0 } },
+      vertexShader: 'varying vec2 vP; void main(){ vP = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: `varying vec2 vP; uniform float uSt, uTime; uniform vec2 uNear, uWay; uniform vec3 uCol;
+        void main(){ float r = length(vP), w = max(fwidth(r), 0.004); vec2 d = vP / max(r, 1e-4); float ring = smoothstep(0.03 + w, 0.03, abs(r - 0.6)), a = acos(clamp(dot(d, uNear), -1.0, 1.0)) / 3.14159, on = smoothstep(uSt + 0.012, uSt - 0.004, a);
+          float low = step(uSt, 0.25), pulse = 1.0 - low * (0.35 + 0.35 * sin(uTime * 9.0)); vec3 c = mix(uCol, vec3(1.0, 0.27, 0.05), low);
+          float along = dot(vP, uWay), across = abs(uWay.x * vP.y - uWay.y * vP.x), tip = smoothstep(w, -w, across - (0.93 - along) * 0.75) * smoothstep(0.73 - w, 0.73 + w, along);
+          float glow = 0.12 * exp(-pow((r - 0.6) * 8.0, 2.0)), dark = 0.3 * smoothstep(0.06 + w, 0.045, abs(r - 0.6));
+          float k = max(ring * mix(0.34, 0.95 * pulse, on), tip * 0.95); vec3 col = mix(vec3(0.0), mix(mix(vec3(0.75), c, on), c, tip), clamp(k * 1.2, 0.0, 1.0)); gl_FragColor = vec4(col + c * glow, max(k, max(dark, glow))); if (gl_FragColor.a < 0.01) discard;
+          #include <colorspace_fragment>
+        }` })); this.marker.position.y = 0.02; this.marker.renderOrder = 2; this.scene.add(this.marker);
     // Richtungspfeil beim Zielen am Handy und Ring unter dem Spieler, der eine Karte bekommt
     const wm = new THREE.MeshBasicMaterial({ color: 0xffd23e, transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthTest: false, depthWrite: false, toneMapped: false }), wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(21), 3).setUsage(THREE.DynamicDrawUsage)); wg.setIndex([0, 1, 2, 1, 3, 2, 4, 5, 6]);
     this.way = new THREE.Mesh(wg, wm); this.way.frustumCulled = false; this.way.renderOrder = 3; this.way.visible = false; this.scene.add(this.way);
@@ -142,7 +154,7 @@ export class World {
     const add = f => { this.scene.add(f.root); return f; }, used = [new Set(), new Set()];
     const number = r => { const n = [r.nr, 10, 7, 9].find(k => k && !used[r.team].has(k)); used[r.team].add(n); return String(n); };
     this.players = roster.map((r, j) => {
-      const f = add(new Figure(this.kits[r.team], number(r), j * 2 + r.name.length)); f.name = r.name; f.tag = nameTag(j === me ? 'DU' : r.name, css(this.kits[r.team].jersey)); f.root.add(f.tag); return f;
+      const f = add(new Figure(this.kits[r.team], number(r), j * 2 + r.name.length)); f.name = r.name; f.tag = nameTag(r.name, css(this.kits[r.team].jersey), j === me); f.tag.material.opacity = me >= 0 && r.team !== roster[me].team ? 0.82 : 1; f.root.add(f.tag); return f;
     });
     this.keepers = [0, 1].map(t => add(new Figure(others.goalies[t], '1', 3 + t)));
     this.ref = add(new Figure(others.referee, '', 1));
@@ -163,7 +175,7 @@ export class World {
   /** Karten am Namensschild folgen dem Spielstand, nicht dem Ereignis: So stimmen sie auch nach einem Wiedereinstieg. */
   cards(v) {
     if (v.duel || (v.ph === 'foul' && v.r?.act !== ACT.REF_CARD && !v.p[v.s?.fw]?.off)) return;      // erst zeigen, wenn der Schiedsrichter sie zeigt
-    v.p.forEach((p, j) => { const f = this.players[j], c = p.off ? '#e11d2e' : p.yc ? '#ffd400' : ''; if (f && (f.card || '') !== c) { f.card = c; f.tag.draw(j === this.me ? 'DU' : f.name, c); } });
+    v.p.forEach((p, j) => { const f = this.players[j], c = p.off ? '#e11d2e' : p.yc ? '#ffd400' : ''; if (f && (f.card || '') !== c) { f.card = c; f.tag.draw(f.name, c); } });
   }
 
   /** Zug auf dem Bildschirm (x rechts, y oben) in eine Richtung auf dem Rasen übersetzen: Der Pfeil zeigt dorthin, wohin der Daumen zieht. */
@@ -182,13 +194,13 @@ export class World {
   }
 
   render(dt, v, cam, real) {
-    this.closeup = cam.mode === 'cheer' || cam.mode === 'replay';
+    this.closeup = cam.mode === 'cheer' || cam.mode === 'replay'; this.wind = cam.wind || 0;
     this.stadium.near.visible = cam.mode !== 'tv';
     if (cam.mode !== this.mode) { if (this.closeup || this.mode === 'replay' || this.mode === 'cheer') { this.snapCam = true; this.trailPts.length = 0; } this.mode = cam.mode; }
     this.time += dt; this.pace(real ?? dt);
     if (this.model) { this.model.update({ x: 0, y: 0, z: 0, ry: cam.stage ? (this.held ? this.turn : this.turn += dt * 0.45) : this.time * 0.7, vx: 0, vz: 0, act: 0 }, dt, null); }
     else if (v) this.pose(dt, v);
-    this.moveCamera(dt, v, cam); this.effects(dt, v); this.stadium.update(dt); this.ground_();
+    this.moveCamera(dt, v, cam); this.labels(); this.effects(dt, v); this.stadium.update(dt); this.ground_();
     for (const f of this.bodies()) f.detail(f.full ?? this.quality !== 'low');
     if (this.composer) this.composer.render(dt); else this.renderer.render(this.scene, this.camera);
     this.sweep();
@@ -197,7 +209,7 @@ export class World {
 
   pose(dt, v) {
     const b = v.b;
-    v.p.forEach((p, j) => { const f = this.players[j]; f.root.visible = p.off !== 2; if (f.root.visible) f.update({ ...p, y: 0 }, dt, b); f.tag.visible = !this.closeup && !(v.duel && j === this.me); });
+    v.p.forEach((p, j) => { const f = this.players[j]; f.root.visible = p.off !== 2; if (f.root.visible) f.update({ ...p, y: 0, alert: v.duel ? 0 : clamp(1.3 - Math.hypot(p.x - b.x, p.z - b.z) / 22, 0, 1), wind: j === this.me ? this.wind : 0 }, dt, b); f.tag.visible = !this.closeup && this.me >= 0 && !(v.duel && j === this.me); });
     v.g.forEach((g, j) => { const f = this.keepers[j]; f.root.visible = !g.off; if (!g.off) f.update({ x: g.x, y: g.y, z: g.z, ry: g.x > 0 ? -Math.PI / 2 : Math.PI / 2, vx: 0, vz: 0, act: g.act, dz: g.dz, goalie: 1 }, dt, b); });
     if (v.r) { this.ref.root.visible = !v.duel; this.ref.update({ ...v.r, y: 0 }, dt, b); this.card.visible = v.r.act === ACT.REF_CARD || v.r.act === ACT.REF_POCKET; this.card.material.color.set(v.fc === 2 ? 0xe11d2e : 0xffd400); this.card.scale.setScalar(this.card.scale.x + ((v.r.act === ACT.REF_CARD ? 2.6 : 1) - this.card.scale.x) * Math.min(1, dt * 9)); }
     this.cards(v); const by = v.ph === 'foul' && v.fc ? v.p[v.s?.fw] : null, g = this.guilty; g.visible = !!by; if (by) { g.position.x = by.x; g.position.z = by.z; g.scale.setScalar(1 + Math.sin(this.time * 7) * 0.08); if (v.r.act === ACT.REF_CARD || v.r.act === ACT.REF_WARN || by.off) g.material.color.set(['', '#ffd400', '#e11d2e', '#ff9f43'][v.fc]); else g.material.color.set(0xffffff); }
@@ -205,7 +217,7 @@ export class World {
     const prev = this.ball.position, dx = b.x - prev.x, dz = b.z - prev.z, d = Math.hypot(dx, dz);
     if (d > 0.0005 && d < 3) { this.tmp.set(dz / d, 0, -dx / d); this.ball.rotateOnWorldAxis(this.tmp, d / BR); }
     this.ball.position.set(b.x, b.y, b.z); 
-    const me = v.p[this.me]; this.marker.visible = !!me && !me.off && !v.duel && !this.closeup; if (me) { this.marker.position.x = me.x; this.marker.position.z = me.z; this.marker.rotation.y = me.ry; }
+    const me = v.p[this.me]; this.marker.visible = !!me && !me.off && !v.duel && !this.closeup; if (me) { const u = this.marker.material.uniforms, c = this.camera.position, d = Math.hypot(c.x - me.x, c.z - me.z) || 1; this.marker.position.x = me.x; this.marker.position.z = me.z; u.uSt.value = me.st ?? 1; u.uNear.value.set((c.x - me.x) / d, (c.z - me.z) / d); u.uWay.value.set(Math.sin(me.ry), Math.cos(me.ry)); u.uTime.value = this.time; }
   }
 
   /** a.from gesetzt: am Handy frei gezielt. Der Pfeil liegt genau auf der Schussrichtung, wird mit der Kraft länger und zeigt vorn die mögliche Streuung. */
@@ -216,6 +228,19 @@ export class World {
       at(0, 0.45, n); at(1, 0.45, -n); at(2, len, f); at(3, len, -f); at(4, len, h); at(5, len, -h); at(6, len + 1.1 + f, 0); w.geometry.attributes.position.needsUpdate = true; w.material.color.set(a.pw > 0.82 ? 0xff7a2e : 0xffd23e);
     }
     this.aim.visible = !!a && !(o && a.y < 0.3); if (!a) return; const up = a.y > 0.3; this.aim.position.set(a.x, up ? a.y : 0.03, a.z); this.aim.rotation.set(up ? 0 : -Math.PI / 2, up ? Math.PI / 2 : 0, 0); this.aim.scale.setScalar((up ? 0.85 : 1.2) * (1 + Math.sin(this.time * 6) * 0.06)); }
+
+  /** Bildschirmposition eines Punktes in Pixeln, z > 1 heißt hinter der Kamera. */
+  screen(x, y, z) { const p = this.tmp.set(x, y, z).project(this.camera); return { x: (p.x + 1) / 2 * innerWidth, y: (1 - p.y) / 2 * innerHeight, z: p.z }; }
+
+  /** Namensschilder behalten ihre Größe auf dem Bildschirm, egal wie weit die Figur entfernt ist. */
+  labels() { const k = clamp(innerHeight * 0.027, 23, 36) / innerHeight * 2 * Math.tan(this.camera.fov * Math.PI / 360); for (const f of this.players) f.tag?.scale.set(k * 4.8, k, 1); }
+
+  /** Liegt der Ball außerhalb des Bildes? Dann Richtung vom Spieler zum Ball als Winkel auf dem Bildschirm (0 = rechts, im Uhrzeigersinn), sonst null. */
+  lostBall(v) {
+    const me = v?.p[this.me], b = v?.b; if (!me || me.off || v.duel || this.mode !== 'chase' || v.ph !== 'play') return null;
+    const s = this.screen(b.x, b.y, b.z); if (s.z < 1 && s.x > 6 && s.x < innerWidth - 6 && s.y > 6 && s.y < innerHeight - 6) return null;
+    const d = this.camera.getWorldDirection(this.tmp), h = Math.hypot(d.x, d.z) || 1, fx = d.x / h, fz = d.z / h, dx = b.x - me.x, dz = b.z - me.z; return Math.atan2(-(dx * fx + dz * fz), -dx * fz + dz * fx);
+  }
 
   effects(dt, v) {
     if (v) {
@@ -280,9 +305,11 @@ export class World {
     else if (cam.mode === 'keeper') { w.set(L + GD + 1.9, 3.8, v.g[1].z * 0.35); l.set(v.duel.bx, 0.6, v.duel.bz * 0.6); fov = 52; }
     else {
       const by = v.ph === 'foul' && v.fc && v.r ? v.p[v.s?.fw] : null, me = v.p[this.me], b = by ? v.r : v.b, p = by || (me && !me.off ? me : b), gap = Math.hypot(p.x - b.x, p.z - b.z), cx = p.x * 0.58 + b.x * 0.42, cz = p.z * 0.58 + b.z * 0.42, zoom = clamp(gap / 16, 0, 1);
-      if (cam.mode === 'tv') { w.set(clamp(cx * 0.62, -L + 10, L - 10) + cam.panX * 6, 10.4, W + 9.2); l.set(cx * 0.95, 0.4, cz * 0.62 - 0.6); fov = 27 + zoom * 9 - clamp((cz + W) / (2 * W), 0, 1) * -5; ease = 3; }
-      else if (by) { const far = 8.5 + zoom * 8; w.set(clamp(cx - cam.dir * far, -L - 5.5, L + 5.5), 4.6 + zoom * 3, clamp(cz * 0.95, -W - 1, W + 1)); l.set(cx + cam.dir * 3, 2.2, cz); ease = 3; }      // Kartenszene: Bestrafter und Schiedsrichter unter der Kartentafel
-      else { w.set(clamp(cam.dir * Math.min(cam.dir * cx - 10.6 - zoom * 7, cam.dir * p.x - 9.4), -L - 5.5, L + 5.5), 5.8 + zoom * 4 + cam.panY * 3, clamp(cz * 0.88 + cam.panX * cam.dir * 6, -W - 1, W + 1)); l.set(cx + cam.dir * 5.5, 0.7, cz * 0.94); }
+      const tall = this.camera.aspect < 0.8;
+      if (cam.mode === 'tv' && tall) { w.set(clamp(p.x * 0.9, -L + 4, L - 4), 11.5, W + 9.2); l.set(p.x * 0.8 + b.x * 0.2, 0.4, p.z * 0.7 - 1.5); fov = 46; ease = 4; }      // hochkant ist die Seitenlinie zu schmal für beide: eigene Figur hat Vorrang
+      else if (cam.mode === 'tv') { w.set(clamp(cx * 0.62, -L + 10, L - 10) + cam.panX * 6, 10.4, W + 9.2); l.set(cx * 0.95, 0.4, cz * 0.62 - 0.6); fov = 27 + zoom * 9 - clamp((cz + W) / (2 * W), 0, 1) * -5; ease = 3; }
+      else if (by) { const far = (8.5 + zoom * 8) * (tall ? 1.35 : 1); w.set(clamp(cx - cam.dir * far, -L - 5.5, L + 5.5), 4.6 + zoom * 3, clamp(cz * 0.95, -W - 1, W + 1)); l.set(cx + cam.dir * 3, 2.2, cz); ease = 3; }      // Kartenszene: Bestrafter und Schiedsrichter unter der Kartentafel
+      else { const k = chase(p, b, cam.dir, viewFor(this.camera.aspect, cam.touch), this.camera.aspect, [cam.panX, cam.panY]); w.set(k.x, k.y, k.z); l.set(k.lx, k.ly, k.lz); fov = k.fov; }
     }
     if (this.snapCam) { this.camera.position.copy(w); this.look.copy(l); this.camera.fov = fov + 0.1; if (cam.stage) { this.camera.fov = fov; this.camera.updateProjectionMatrix(); } this.snapCam = false; }
     this.levels();

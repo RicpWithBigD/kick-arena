@@ -331,7 +331,7 @@ function rain(scene, low, time) {
   m.frustumCulled = false; m.renderOrder = 3; scene.add(m);
 }
 
-/** Videowände hinter beiden Toren mit Spielstand. */
+/** Videowände hinter beiden Toren: Logo, nach einem Tor der Jubel. */
 function screens(scene, wall, { rows, roof }) {
   const dark = new THREE.MeshStandardMaterial({ color: 0x141926, roughness: 0.6, metalness: 0.4 }), top = 1.2 + rows * RISE, x0 = L + 5 + rows * DEPTH - (roof ? 1.1 : -0.8), y = roof ? top + 2.05 : top + 3.6;
   for (const s of [-1, 1]) {
@@ -345,9 +345,9 @@ function wallScreen() {
   w.draw = i => {
     const key = JSON.stringify(i ?? 0); if (key === old) return; old = key; const g = w.tex.image.getContext('2d'), bg = g.createLinearGradient(0, 0, 960, 280); bg.addColorStop(0, '#050b22'); bg.addColorStop(0.5, '#0c2160'); bg.addColorStop(1, '#050b22'); g.fillStyle = bg; g.fillRect(0, 0, 960, 280); g.textBaseline = 'middle'; g.textAlign = 'center';
     if (!i) { g.font = `italic 900 128px ${F}`; g.textAlign = 'left'; const a = g.measureText('KICK').width, b = g.measureText('ARENA').width, x = 480 - (a + b) / 2; g.fillStyle = '#fff'; g.fillText('KICK', x, 146); g.fillStyle = '#c8ff3d'; g.fillText('ARENA', x + a, 146); }
-    else {
-      for (const k of [0, 1]) { const x = k ? 960 - 330 : 0; g.fillStyle = i.c[k]; g.fillRect(k ? 948 : 0, 0, 12, 280); g.fillStyle = '#fff'; g.font = `700 54px ${F}`; g.fillText(i.n[k], x + 165, 62, 290); g.font = `900 150px ${F}`; g.fillText(i.s[k], x + 165, 178); }
-      g.fillStyle = '#c8ff3d'; g.font = `900 92px ${F}`; g.fillText(i.t, 480, 150, 290); g.fillStyle = '#9fb4e8'; g.font = `italic 900 34px ${F}`; g.fillText('KICK ARENA', 480, 58);
+    else {      // Tor: Vereinsfarbe und Jubel. Den Spielstand zeigt allein die Anzeige oben im Bild.
+      g.fillStyle = i.c; g.globalAlpha = 0.85; g.fillRect(0, 0, 960, 280); g.globalAlpha = 1; g.fillStyle = 'rgba(4,8,24,.55)'; for (let k = -2; k < 9; k++) { g.beginPath(); g.moveTo(k * 130, 280); g.lineTo(k * 130 + 150, 0); g.lineTo(k * 130 + 195, 0); g.lineTo(k * 130 + 45, 280); g.fill(); }
+      g.fillStyle = '#fff'; g.font = `italic 900 170px ${F}`; g.fillText('TOR!', 480, 122); g.fillStyle = '#c8ff3d'; g.font = `700 54px ${F}`; g.fillText(i.n, 480, 232, 860);
     }
     w.tex.needsUpdate = true;
   }; w.draw(null); return w;
@@ -367,7 +367,7 @@ export function buildStadium(scene, quality) {
   const low = quality === 'low', phone = quality === 'auto', heaven = sky(scene), turf = pitch(scene), nets = goals(scene), ads = boards(scene, phone), wall = wallScreen(), joy = [0.1, 0.1], time = { value: 0 };
   let crowd = null, group = null; flags(scene);
   return {
-    board: wall.draw,                                          // Anzeige auf den Videowänden, null = Logo
+    board: wall.draw,                                          // Videowände: { n, c } = Tor für Team n in Farbe c, null = Logo
     near: ads.near,                                            // Glaswand vor der TV-Kamera
     /** Tauscht die Kulisse aus. Rasen, Tore und Banden bleiben und bekommen nur andere Farben. */
     change(look) {
