@@ -11,7 +11,7 @@ import { Input, defaultBinds } from './input.js';
 import { Touch, phone, staged, targetFrom } from './touch.js';
 import { shotSpread } from '../shared/kick.js';
 import { REASONS, SECOND } from '../shared/referee.js';
-import { sound, unlock, setVolume, crowd, bake, listen, setVenue, background, testSound, debugAudio } from './audio.js';
+import { sound, unlock, setVolume, crowd, bake, listen, setVenue, background, testSound, debugAudio, health } from './audio.js';
 import { L, clamp, wrap } from '../shared/core.js';
 
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -148,11 +148,12 @@ function frame(now) {
   if (opt.perf) measure(now, performance.now() - t0);
 }
 /** Messwerte fürs Handy: trennt langsames Zeichnen (Bilder, Rechenzeit) von Netzproblemen (Ping, Puffer, Lücke). */
+const tonText = () => { const h = health(); return `\nTon ${h.drops === null ? 'Aussetzer nicht messbar' : h.drops + ' Aussetzer'} · ${h.late} ms · Schleifen ${h.loops}`; };
 const perf = { at: 0, n: 0, js: 0, worst: 0, gap: 0, prev: 0 };
 function measure(now, js) {
   const p = perf; p.n++; p.js += js; p.worst = Math.max(p.worst, now - p.prev); p.prev = now; if (game && !game.solo) p.gap = Math.max(p.gap, game.silence * 1000);
   if (now - p.at < 1000) return;
-  $('#perf').textContent = `${Math.round(p.n / (now - p.at) * 1000)} Bilder/s · längstes ${Math.round(p.worst)} ms\nRechnen ${(p.js / p.n).toFixed(1)} ms · Stufe ${world.auto ? world.tier : opt.quality}` + (game && !game.solo ? `\nNetz ${net.ping} ms · Puffer ${Math.round(game.delay * 1000)} ms · Lücke ${Math.round(p.gap)} ms` : '');
+  $('#perf').textContent = `${Math.round(p.n / (now - p.at) * 1000)} Bilder/s · längstes ${Math.round(p.worst)} ms\nRechnen ${(p.js / p.n).toFixed(1)} ms · Stufe ${world.auto ? world.tier : opt.quality}` + (game && !game.solo ? `\nNetz ${net.ping} ms · Puffer ${Math.round(game.delay * 1000)} ms · Lücke ${Math.round(p.gap)} ms` : '') + tonText();
   Object.assign(p, { at: now, n: 0, js: 0, worst: 0, gap: 0 });
 }
 

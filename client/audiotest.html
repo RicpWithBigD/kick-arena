@@ -25,6 +25,8 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; background: #111a33; borde
 <button data-p="C:song">C · Wie im Spiel</button>
 <h2>Beides zusammen, wie im Match</h2>
 <div class="row"><button data-p="M:0">Ruhige Phase</button><button data-p="M:0.8">Große Stimmung</button></div>
+<h2>Wie ein laufendes Match, ohne 3D-Grafik</h2><p>Publikum mit wechselnder Stimmung, Ballberührungen, Schüssen, Pfiffen und Reaktionen.</p>
+<button data-p="G:0">D · Match nachspielen</button>
 <h2>Übergang der Schleife</h2><p>Beginnt 3 Sekunden vor der Nahtstelle. Es darf kein Knacken und keine Lücke zu hören sein.</p>
 <div class="row"><button data-p="S:murmur">Stimmengewirr</button><button data-p="S:song">Singende Kurve</button></div>
 <h2>Reaktionen, wie im Spiel</h2>
@@ -35,27 +37,30 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; background: #111a33; borde
 <p>Aufnahme: „Football, Austria vs. Sweden“ von Torsten Nilsson / <a href="https://commons.wikimedia.org/wiki/File:WWS_FootballAustriavs.Sweden.ogg" rel="noopener">Work With Sounds</a>, <a href="https://creativecommons.org/licenses/by/4.0/deed.de" rel="noopener">CC BY 4.0</a>, bearbeitet. <a href="/">Zurück zum Spiel</a></p>
 </main>
 <script type="module">
-import { bake, unlock, probe, crowd, setVolume, debugAudio, crowdUrl, CROWD, CROWD_V, LOOPS } from '/client/audio.js';
+import { bake, unlock, probe, crowd, setVolume, sound, health, debugAudio, crowdUrl, CROWD, CROWD_V, LOOPS } from '/client/audio.js';
 const $ = s => document.querySelector(s), now = $('#now'), tag = new Audio(); let stop = null, active = null, mood = null, ready = false, build = '?', files = [];
 tag.loop = true; tag.preload = 'none'; tag.setAttribute('playsinline', '');
-const text = { A: 'A: Datei direkt', B: 'B: Audio-Technik des Browsers', C: 'C: wie im Spiel', S: 'Übergang der Schleife', M: 'Match-Mischung' };
-function halt() { stop?.(); stop = null; tag.pause(); if (mood !== null) { mood = null; const l = debugAudio().loops; for (const k in l) { l[k].want = undefined; l[k].gain.setTargetAtTime(0, debugAudio().ctx.currentTime, 0.05); } } active?.classList.remove('on'); active = null; now.textContent = ready ? 'Bereit.' : 'Lädt …'; }
+const text = { A: 'A: Datei direkt', B: 'B: Audio-Technik des Browsers', C: 'C: wie im Spiel', S: 'Übergang der Schleife', M: 'Match-Mischung', G: 'D: Match nachgespielt' }; let game = 0;
+function halt() { clearInterval(game); stop?.(); stop = null; tag.pause(); if (mood !== null) { mood = null; const l = debugAudio().loops; for (const k in l) { l[k].want = undefined; l[k].gain.setTargetAtTime(0, debugAudio().ctx.currentTime, 0.05); } } active?.classList.remove('on'); active = null; now.textContent = ready ? 'Bereit.' : 'Lädt …'; }
 async function start(b) {
   const [way, name, nr = 0] = b.dataset.p.split(':'); const same = active === b; halt(); if (same) return; unlock();
   if (way === 'A') { tag.src = crowdUrl(CROWD[name][nr]); try { await tag.play(); } catch (e) { now.textContent = 'Der Browser spielt die Datei nicht ab: ' + e.message; return; } }
   else {
     if (!ready) { now.textContent = 'Die Klänge laden noch, bitte gleich noch einmal tippen.'; return; }
     for (let i = 0; i < 30 && debugAudio().ctx?.state !== 'running'; i++) await new Promise(r => setTimeout(r, 50)); if (debugAudio().ctx?.state !== 'running') { now.textContent = 'Der Browser hat den Ton noch nicht freigegeben. Bitte noch einmal tippen.'; return; }
-    if (way === 'M') mood = +name; else { stop = probe(name, { direct: way === 'B', seam: way === 'S', nr: +nr }); if (!stop) { now.textContent = 'Dieser Klang fehlt. Bitte Seite neu laden.'; return; } }
+    if (way === 'M') mood = +name; else if (way === 'G') {
+      mood = 0; let n = 0; const at = () => ({ x: Math.random() * 50 - 25, z: Math.random() * 30 - 15 });
+      game = setInterval(() => { n++; mood = Math.max(0, mood - 0.05); sound[['touch', 'bounce', 'pass', 'touch', 'shot', 'board'][n % 6]](8, at()); if (n % 24 === 7) sound.save(0, at()); if (n % 40 === 15) sound.foul(); if (n % 60 === 30) { sound.goal(1, at()); mood = 1; } }, 400);
+    } else { stop = probe(name, { direct: way === 'B', seam: way === 'S', nr: +nr }); if (!stop) { now.textContent = 'Dieser Klang fehlt. Bitte Seite neu laden.'; return; } }
   }
-  active = b; b.classList.add('on'); now.textContent = 'Läuft: ' + text[way] + (way === 'M' ? '' : ` · ${CROWD[name][nr]}.mp3`); info();
+  active = b; b.classList.add('on'); now.textContent = 'Läuft: ' + text[way] + (way === 'M' || way === 'G' ? '' : ` · ${CROWD[name][nr]}.mp3`); info();
 }
 document.addEventListener('click', e => { const b = e.target.closest('[data-p]'); if (b) start(b); });
 $('#vol').oninput = e => setVolume({ crowd: +e.target.value });
 document.addEventListener('visibilitychange', () => { if (document.hidden) halt(); });
 function info() {
   const { ctx, buf, broken } = debugAudio(), line = [];
-  line.push(`Spielversion ${build} · Publikum Version ${CROWD_V}`, ctx ? `Tonausgabe ${ctx.state}, ${ctx.sampleRate} Hz, ${ctx.destination.maxChannelCount} Kanäle, Verzögerung ${Math.round(((ctx.baseLatency || 0) + (ctx.outputLatency || 0)) * 1000)} ms` : 'Tonausgabe: noch nicht gestartet (erst antippen)', `Fehlende Klänge: ${broken}`, '');
+  line.push(`Spielversion ${build} · Publikum Version ${CROWD_V}`, ctx ? `Tonausgabe ${ctx.state}, ${ctx.sampleRate} Hz, ${ctx.destination.maxChannelCount} Kanäle, Verzögerung ${Math.round(((ctx.baseLatency || 0) + (ctx.outputLatency || 0)) * 1000)} ms` : 'Tonausgabe: noch nicht gestartet (erst antippen)', `Fehlende Klänge: ${broken} · Aussetzer: ${health().drops ?? 'nicht messbar'}`, '');
   for (const f of files) { const b = buf[f.name]?.[f.nr]; let p = 0, s = 0; if (b) { const d = b.getChannelData(0); for (let i = 0; i < d.length; i++) { const v = Math.abs(d[i]); if (v > p) p = v; s += v * v; } s = Math.sqrt(s / d.length); } line.push(`${f.file}.mp3 · ${f.net}` + (b ? ` · ${b.duration.toFixed(2)} s · ${b.sampleRate} Hz · ${b.numberOfChannels} Kanäle · Spitze ${p.toFixed(2)} · Mittel ${(20 * Math.log10(s)).toFixed(1)} dB${LOOPS[f.name] ? ' · Schleife ' + LOOPS[f.name] + ' s' : ''}` : ' · nicht dekodiert')); }
   $('#info').textContent = line.join('\n') + '\n\n' + navigator.userAgent;
 }
@@ -64,6 +69,7 @@ function info() {
   await bake(); ready = true; halt();
   files = await Promise.all(Object.entries(CROWD).flatMap(([name, l]) => l.map(async (file, nr) => { let net = 'nicht erreichbar'; try { const r = await fetch(crowdUrl(file), { method: 'HEAD' }); net = r.ok ? `${r.headers.get('content-type')}, ${Math.round(r.headers.get('content-length') / 1024)} KB` : 'Fehler ' + r.status; } catch { /* offline */ } return { name, file, nr, net }; }))); info();
 })();
+setInterval(() => { if (active) info(); }, 2000);
 const d = new Float32Array(2048); setInterval(() => {
   const { ctx, meter } = debugAudio(); let p = 0; if (mood !== null) crowd(mood, true, 0, false); if (meter && ctx.state === 'running') { meter.getFloatTimeDomainData(d); for (const v of d) p = Math.max(p, Math.abs(v)); } $('#bar i').style.width = Math.min(100, p * 100) + '%';
 }, 60);

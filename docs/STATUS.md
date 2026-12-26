@@ -29,14 +29,15 @@ Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 73 %** (Schätz
 - Umkleide am Handy mit eigener Anordnung: Figur füllt die freie Fläche, lässt sich mit dem Finger drehen und zeigt beim Ändern der Nummer den Rücken. Hauptmenü und Einstellungen am Handy verdichtet, Tastaturbelegung nur bei verbundenem Controller
 - Alte Figuren werden erst nach dem Zeichnen der neuen freigegeben, das spart am PC etwa 20 ms je Menü- oder Matchwechsel. Achtung beim Messen: Bildlücken von genau 1000 ms im Testfenster sind Drosselung des Browsers, nicht das Spiel
 - Publikum ist eine echte Stadionaufnahme (CC BY 4.0, `client/assets/crowd/LIZENZEN.md`), geschnitten mit `tools/build_crowd.py`: zwei Dauerschleifen (33 und 21 s) und acht Reaktionen, 1,6 MB. Das frühere berechnete Publikum war Ursache des Rauschens am Handy und ist entfernt
-- Testansicht `/audiotest`: Publikum einzeln auf drei Wegen (Datei direkt, Browser-Audio, Spielkette), Schleifenübergang, Reaktionen, technische Angaben. Erreichbar über die Einstellungen
+- Testansicht `/audiotest`: Publikum einzeln auf drei Wegen (A Datei direkt, B Browser-Audio, C Spielkette), D nachgespieltes Match ohne 3D-Grafik, Schleifenübergang, Reaktionen, technische Angaben. Erreichbar über die Einstellungen
+- Handy ohne Live-Hall: Der Hall der Spielgeräusche wird beim Laden vorberechnet (`echo()`, 16 MB Speicher). Live kostete er rund neunmal so viel Rechenzeit wie das Publikum allein. Tonvorrat 40 ms, Lautstärkebefehle höchstens zweimal pro Sekunde. „Messwerte anzeigen“ nennt Aussetzer, Verzögerung und Zahl der Schleifen
 
 ## Nicht am echten Gerät bzw. im echten Einsatz geprüft
 - Controller, Klang, Spielgefühl durch Menschen, Partien zwischen echten Menschen über das Internet (nur mit simulierten Spielern geprüft), schwächere PCs
 
 ## Bekannte Lücken
 - Freies Zielen und neue Kartenanzeige noch nicht auf einem echten Smartphone geprüft
-- Publikumsaufnahme: gemessen und im Browser am PC geprüft, noch nicht auf einem echten Smartphone gehört. Safari/iPhone ungetestet
+- Rauschen im Match am Handy: Der Besitzer hört die Testansicht sauber, das Match nicht. Wahrscheinliche Ursache (Überlastung der Tonausgabe) ist behoben, am PC aber nicht nachstellbar. Bestätigung auf dem echten Handy steht aus, Safari/iPhone ungetestet
 - 1 gegen 1: Nach einem Platzverweis steht nur noch der Torwart da; wer führt, könnte bis zum Abpfiff auf Zeit spielen, statt das Tor zu schießen, das die Sperre beendet
 - Handy: Öffnen und Spielen auf einem echten Gerät bestätigt. Ton, neue Anordnung und Bildrate nach der Überarbeitung nur in der Nachbildung am PC geprüft, Safari/iPhone gar nicht
 - Hochkant ist der Bildausschnitt schmal, im Match können Knöpfe die eigene Figur verdecken (im Duell durch eigene Kamera gelöst)

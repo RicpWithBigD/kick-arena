@@ -33,3 +33,6 @@ test('Berechnete Schleife (Regen): kein Sprung an der Naht', t => {
   const src = new AudioBuffer({ length: 44100 * 4, numberOfChannels: 2 }); for (const c of [0, 1]) for (let i = 0; i < src.length; i++) src.d[c][i] = Math.sin(i * 0.0531 + c) * 0.5;
   const out = loopable(src, 1); assert.equal(out.length, 44100 * 3); for (const d of out.d) { let step = 0; for (let i = 1; i < d.length; i++) step = Math.max(step, Math.abs(d[i] - d[i - 1])); assert.ok(Math.abs(d[0] - d[d.length - 1]) <= step * 1.05); }
 });
+test('Handy: kein Live-Hall im Match, Hall je Geräusch vorberechnet, Lautstärkebefehle gebremst', () => {
+  assert.match(source, /if \(!hall && buf\.hall && !phone\)/); assert.match(source, /if \(phone\) await jobs\([^\n]*echo\(k\)/); assert.equal(source.match(/ctx\.createConvolver\(\)/g).length, 1); assert.match(source, /g\.next = t \+ 0\.5/);
+});

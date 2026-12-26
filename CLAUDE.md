@@ -50,6 +50,7 @@ Aktueller Stand, offene Punkte und Fahrplan: `docs/STATUS.md` (nach jeder Phase 
 - Umkleide am Handy: `#stage` ist die freie Fläche, die Kamera richtet sich danach (`cam.stage` in `client/world.js`). Auswahl nie darüberlegen.
 - Publikum nur aus Aufnahmen (`client/assets/crowd/`), nie berechnen und nie durch den Live-Hall schicken. Nach Änderungen an den Dateien `CROWD_V` erhöhen (Browser-Cache), Urhebernennung in den Einstellungen und auf `/audiotest` behalten (Lizenzpflicht).
 - Dauerschleifen aus MP3 brauchen Überhang und `loopStart`/`loopEnd` (`LOOPS`, `client/audio.js`), sonst knackt es je nach Browser.
+- Am Handy kein `ConvolverNode` im laufenden Ton: Hall kommt aus `echo()` (vorberechnet). Lautstärken nicht pro Bild steuern, sondern über `set()` in `crowd()`.
 - Ton erst nach Nutzeraktion: neue Startwege über `unlock()`, nie einen eigenen `AudioContext` anlegen.
 - Neue Dateien in `client/` und `shared/` als `modulepreload` in `client/index.html` eintragen (Test vorhanden).
 - Neue ausgelieferte Ordner in `server/static.js` freigeben.
