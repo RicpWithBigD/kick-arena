@@ -1,6 +1,7 @@
 // Liefert ausschließlich freigegebene Ordner aus.
 import { readFile, stat } from 'node:fs/promises';
-import { gzipSync } from 'node:zlib';
+import { gzip } from 'node:zlib';
+import { promisify } from 'node:util';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -11,9 +12,9 @@ const MOUNTS = [
   ['/vendor/three/build/', path.join(ROOT, 'node_modules/three/build')],
   ['/vendor/three/addons/', path.join(ROOT, 'node_modules/three/examples/jsm')],
 ];
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.glb': 'model/gltf-binary', '.woff2': 'font/woff2', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg' };
-const TEXT = new Set(['.html', '.js', '.css', '.svg']);
-const zipped = new Map();
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.json': 'application/json', '.bin': 'application/octet-stream', '.glb': 'model/gltf-binary', '.woff2': 'font/woff2', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg' };
+const TEXT = new Set(['.html', '.js', '.css', '.svg', '.json', '.bin']);
+const zipped = new Map(), pack = promisify(gzip);          // nebenläufig, damit laufende Matches nicht stocken
 
 export function resolveFile(url) {
   let p;
@@ -40,7 +41,7 @@ export async function serve(req, res) {
     let body = await readFile(file);
     if (TEXT.has(ext) && /\bgzip\b/.test(req.headers['accept-encoding'] || '')) {
       let z = zipped.get(file);
-      if (!z || z.tag !== tag) { z = { tag, body: gzipSync(body) }; zipped.set(file, z); }
+      if (!z || z.tag !== tag) { z = { tag, body: await pack(body) }; zipped.set(file, z); }
       body = z.body; head['Content-Encoding'] = 'gzip';
     }
     head['Content-Length'] = body.length;

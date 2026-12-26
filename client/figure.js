@@ -1,202 +1,164 @@
-// Spielerfigur: ein zusammenhängendes, glattes Modell mit 13 Gelenken und berechneten Animationen.
+// Spielerfigur: anatomisches Modell (siehe assets/LIZENZEN.md) mit 17 Gelenken und berechneten Animationen.
 import * as THREE from 'three';
-import { cone, ellipsoid, blend, clip, surfaceNet } from './sdf.js';
 import { ACT, GK, wrap, clamp } from '../shared/core.js';
 
 export const WALL = 40, WAIT = 41;   // zusätzliche Posen nur für die Anzeige
 
-// Gelenke in Ruhehaltung (Blick nach +z). s = Körperseite: +1 / -1
-const J = { hips: [0, 0.97, 0], spine: [0, 1.1, 0], neck: [0, 1.5, 0],
-  sh: s => [0.185 * s, 1.43, 0], el: s => [0.25 * s, 1.16, 0], wr: s => [0.285 * s, 0.93, 0.015],
-  hip: s => [0.095 * s, 0.94, 0], kn: s => [0.1 * s, 0.51, 0.01], an: s => [0.1 * s, 0.09, -0.01] };
-const BONES = [['hips', -1, J.hips], ['spine', 0, J.spine], ['head', 1, J.neck]];
-for (const s of [1, -1]) {
-  const n = s > 0 ? 'L' : 'R', b = BONES.length;
-  BONES.push(['armU' + n, 1, J.sh(s)], ['armL' + n, b, J.el(s)], ['legU' + n, 0, J.hip(s)], ['legL' + n, b + 2, J.kn(s)], ['foot' + n, b + 3, J.an(s)]);
-}
-const BONE = Object.fromEntries(BONES.map((b, i) => [b[0], i]));
-const SEGMENT = i => {                                        // Knochenlinie für die Gewichtung der Haut
-  const n = BONES[i][0], s = n.endsWith('L') ? 1 : -1, a = BONES[i][2];
-  if (n === 'hips') return [[0, 0.9, 0], [0, 1.04, 0]];
-  if (n === 'spine') return [[0, 1.12, 0], [0, 1.46, 0]];
-  if (n === 'head') return [[0, 1.53, 0], [0, 1.78, 0]];
-  if (n.startsWith('armU')) return [a, J.el(s)];
-  if (n.startsWith('armL')) return [a, [0.3 * s, 0.82, 0.02]];
-  if (n.startsWith('legU')) return [a, J.kn(s)];
-  if (n.startsWith('legL')) return [a, J.an(s)];
-  return [[a[0], 0.05, 0], [a[0], 0.04, 0.15]];
-};
-
-let shared = null;
-function buildShared() {
-  const out = { pos: [], nor: [], idx: [], reg: [] };
-  const add = (reg, f, min, max, step) => {
-    const g = surfaceNet(f, min, max, step), base = out.pos.length / 3;
-    for (const v of g.pos) out.pos.push(v); for (const v of g.nor) out.nor.push(v); for (const v of g.idx) out.idx.push(v + base);
-    for (let i = 0; i < g.pos.length / 3; i++) out.reg.push(reg);
-  };
-  const chest = grow => blend(0.09, ellipsoid([0, 1.31, 0.005], [0.178 + grow, 0.19 + grow, 0.112 + grow]), ellipsoid([0, 1.1, 0], [0.138 + grow, 0.17 + grow, 0.094 + grow]),
-    cone([0.14, 1.415, -0.01], [-0.14, 1.415, -0.01], 0.062 + grow, 0.062 + grow), cone([0, 1.51, -0.012], [0.12, 1.44, -0.012], 0.05 + grow, 0.05 + grow), cone([0, 1.51, -0.012], [-0.12, 1.44, -0.012], 0.05 + grow, 0.05 + grow));
-  const arm = (s, g) => blend(0.03, cone(J.sh(s), J.el(s), 0.062 + g, 0.046 + g), cone(J.el(s), J.wr(s), 0.045 + g, 0.032 + g));
-  const thigh = (s, g) => cone(J.hip(s), J.kn(s), 0.096 + g, 0.06 + g);
-  const calf = (s, g) => blend(0.04, cone(J.kn(s), J.an(s), 0.057 + g, 0.036 + g), ellipsoid([0.1 * s, 0.36, -0.018], [0.056 + g, 0.13 + g, 0.058 + g]));
-
-  const torso = blend(0.045, chest(0.012), cone(J.sh(1), J.el(1), 0.074, 0.074), cone(J.sh(-1), J.el(-1), 0.074, 0.074));
-  add('jersey', clip(torso, (x, y) => 0.93 - y, (x, y) => (1.245 - y) * (Math.abs(x) > 0.2 ? 1 : 0) - (Math.abs(x) > 0.2 ? 0 : 1), (x, y, z) => 0.082 - Math.hypot(x, (y - 1.565) * 0.9, z - 0.01)), [-0.42, 0.88, -0.24], [0.42, 1.6, 0.24], 0.019);
-  const pants = blend(0.05, ellipsoid([0, 0.94, -0.005], [0.15, 0.12, 0.112]), thigh(1, 0.026), thigh(-1, 0.026));
-  add('shorts', clip(pants, (x, y) => 0.63 - y, (x, y) => y - 0.985), [-0.3, 0.58, -0.2], [0.3, 1.04, 0.2], 0.019);
-  for (const s of [1, -1]) {
-    const lo = Math.min(0, s * 0.45), hi = Math.max(0, s * 0.45);
-    add('skin', clip(blend(0.02, thigh(s, 0), calf(s, 0)), (x, y) => 0.4 - y, (x, y) => y - 0.68), [0.1 * s - 0.14, 0.38, -0.14], [0.1 * s + 0.14, 0.7, 0.14], 0.018);
-    add('sock', clip(calf(s, 0.009), (x, y) => 0.07 - y, (x, y) => y - 0.43), [0.1 * s - 0.12, 0.04, -0.14], [0.1 * s + 0.12, 0.46, 0.12], 0.017);
-    const foot = blend(0.04, cone([0.1 * s, 0.05, -0.045], [0.106 * s, 0.038, 0.15], 0.048, 0.036), cone([0.1 * s, 0.1, -0.015], [0.102 * s, 0.06, 0.07], 0.043, 0.04));
-    add('boot', clip(foot, (x, y) => 0.006 - y), [0.1 * s - 0.09, -0.02, -0.12], [0.1 * s + 0.09, 0.17, 0.22], 0.0145);
-    const hand = blend(0.025, ellipsoid([0.296 * s, 0.862, 0.022], [0.026, 0.058, 0.036]), cone([0.286 * s, 0.89, 0.04], [0.282 * s, 0.852, 0.068], 0.014, 0.011));
-    add('hand', clip(blend(0.02, arm(s, 0), hand), (x, y) => y - 0.93), [lo, 0.77, -0.08], [hi, 0.95, 0.12], 0.0135);
-    add('arm', clip(arm(s, 0), (x, y) => y - 1.3, (x, y) => 0.915 - y), [lo, 0.89, -0.09], [hi, 1.32, 0.1], 0.016);
-  }
-  const skull = blend(0.05, ellipsoid([0, 1.71, 0], [0.1, 0.125, 0.115]), ellipsoid([0, 1.645, 0.028], [0.074, 0.075, 0.08]));
-  const face = blend(0.016, skull, cone([0, 1.695, 0.108], [0, 1.672, 0.126], 0.012, 0.017), ellipsoid([0.1, 1.69, -0.005], [0.016, 0.032, 0.022]), ellipsoid([-0.1, 1.69, -0.005], [0.016, 0.032, 0.022]),
-    cone([0, 1.42, -0.012], [0, 1.6, 0], 0.06, 0.06));
-  add('skin', face, [-0.14, 1.38, -0.15], [0.14, 1.88, 0.18], 0.0125);
-  const hair = blend(0.03, ellipsoid([0, 1.725, -0.012], [0.112, 0.13, 0.124]), ellipsoid([0, 1.82, 0.03], [0.08, 0.04, 0.075]));
-  add('hair', clip(hair, (x, y, z) => (z - 0.052) * 0.8 - (y - 1.765) * 1.25, (x, y) => 1.655 - y), [-0.16, 1.62, -0.18], [0.16, 1.9, 0.16], 0.0125);
-  add('lip', cone([-0.022, 1.632, 0.1], [0.022, 1.632, 0.1], 0.007, 0.007), [-0.05, 1.61, 0.07], [0.05, 1.655, 0.125], 0.006);
-  for (const s of [1, -1]) {
-    add('eye', ellipsoid([0.036 * s, 1.708, 0.099], [0.0165, 0.013, 0.012]), [0.036 * s - 0.03, 1.68, 0.075], [0.036 * s + 0.03, 1.735, 0.125], 0.006);
-    add('pupil', ellipsoid([0.035 * s, 1.708, 0.106], [0.0085, 0.0095, 0.009]), [0.035 * s - 0.02, 1.69, 0.085], [0.035 * s + 0.02, 1.727, 0.125], 0.005);
-    add('hair', cone([0.018 * s, 1.734, 0.112], [0.056 * s, 1.738, 0.096], 0.006, 0.005), [Math.min(0, 0.08 * s), 1.71, 0.07], [Math.max(0, 0.08 * s), 1.76, 0.135], 0.006);
-  }
-
-  const n = out.pos.length / 3, si = new Uint16Array(n * 4), sw = new Float32Array(n * 4), segs = BONES.map((_, i) => SEGMENT(i));
-  const allow = { jersey: ['hips', 'spine', 'armU'], shorts: ['hips', 'legU'], sock: ['legL', 'foot'], boot: ['foot', 'legL'], hand: ['armL'], arm: ['armU', 'armL'], hair: ['head'], eye: ['head'], pupil: ['head'], lip: ['head'] };
-  for (let v = 0; v < n; v++) {
-    const [x, y, z] = [out.pos[v * 3], out.pos[v * 3 + 1], out.pos[v * 3 + 2]], reg = out.reg[v];
-    const names = reg === 'skin' ? (y > 1.3 ? (y > 1.56 ? ['head'] : ['head', 'spine']) : ['legU', 'legL']) : allow[reg], w = [];
-    for (let b = 0; b < BONES.length; b++) {
-      const name = BONES[b][0];
-      if (!names.some(k => name.startsWith(k))) continue;
-      const side = name.endsWith('L') ? 1 : name.endsWith('R') ? -1 : 0;
-      if (side && x * side < (name.startsWith('legU') ? -0.03 : 0)) continue;
-      const [a, c] = segs[b], d = cone(a, c, 0, 0)(x, y, z);
-      w.push([b, 1 / (d ** 4 + 1e-7)]);
-    }
-    w.sort((p, q) => q[1] - p[1]); w.length = Math.min(4, w.length);
-    const sum = w.reduce((s, q) => s + q[1], 0);
-    w.forEach((q, i) => { si[v * 4 + i] = q[0]; sw[v * 4 + i] = q[1] / sum; });
-  }
-  // Rückennummer: Fläche, die sich an den Rücken anschmiegt
-  const plate = new THREE.PlaneGeometry(0.25, 0.27, 8, 8), pp = plate.attributes.position;
-  for (let i = 0; i < pp.count; i++) {
-    const x = pp.getX(i), y = pp.getY(i) + 1.27; let z = -0.35;
-    for (let k = 0; k < 60; k++) { const d = torso(-x, y, z); if (d < 0.0005) break; z += d * 0.8; }
-    pp.setXYZ(i, -x, y - J.spine[1], z - 0.007);
-  }
-  plate.computeVertexNormals();
-  shared = { pos: new THREE.Float32BufferAttribute(out.pos, 3), nor: new THREE.Float32BufferAttribute(out.nor, 3), idx: out.idx, reg: out.reg, si: new THREE.BufferAttribute(si, 4), sw: new THREE.BufferAttribute(sw, 4), plate };
-}
-
 export const KITS = {
-  blue: { jersey: 0x1557e0, trim: 0xffffff, shorts: 0xf2f5fb, sock: 0x1557e0, boot: 0xd8ff3e, num: '#ffffff' },
-  red: { jersey: 0xd81f34, trim: 0x1a1016, shorts: 0x17131a, sock: 0xd81f34, boot: 0xffffff, num: '#ffffff' },
-  gk0: { jersey: 0xf2a900, trim: 0x20222a, shorts: 0x20222a, sock: 0xf2a900, boot: 0x20222a, num: '#20222a', glove: 0xf6f7fb, sleeve: 1 },
-  gk1: { jersey: 0x12a86b, trim: 0x0c2b22, shorts: 0x0c2b22, sock: 0x12a86b, boot: 0xf5f5f5, num: '#ffffff', glove: 0xf6f7fb, sleeve: 1 },
-  ref: { jersey: 0x15171d, trim: 0xe8f04a, shorts: 0x15171d, sock: 0x15171d, boot: 0x0b0b0d, num: '' },
-  wall: { jersey: 0x5b6472, trim: 0xffc400, shorts: 0x3a414d, sock: 0x5b6472, boot: 0x23272e, num: '' },
+  blue: { jersey: 0x1449c4, dark: 0x0b2a78, trim: 0xf4f6fa, shorts: 0xf0f2f6, sock: 0x1449c4, boot: 0xc8f02c, accent: 0x14161c, num: '#ffffff' },
+  red: { jersey: 0xb81426, dark: 0x6d0a16, trim: 0xf6f0ea, shorts: 0x17161b, sock: 0xb81426, boot: 0xf2f3f5, accent: 0xd8202f, num: '#ffffff' },
+  gk0: { jersey: 0xe09a00, dark: 0xb87400, trim: 0x1b1d24, shorts: 0x1b1d24, sock: 0xe09a00, boot: 0x1d1f26, accent: 0xf2a900, num: '#17181d', glove: 0xf0f1f4 },
+  gk1: { jersey: 0x0f8f5a, dark: 0x0a5c3b, trim: 0xf2f4f3, shorts: 0x0b2f22, sock: 0x0f8f5a, boot: 0xf0f0f0, accent: 0x12a86b, num: '#ffffff', glove: 0xf0f1f4 },
+  ref: { jersey: 0x17191f, dark: 0x0d0e12, trim: 0xd9e23c, shorts: 0x131419, sock: 0x17191f, boot: 0x101013, accent: 0x30323a, num: '' },
+  wall: { jersey: 0x59626f, dark: 0x434b57, trim: 0xf0b400, shorts: 0x333944, sock: 0x59626f, boot: 0x23272e, accent: 0x8a919c, num: '' },
 };
-const SKIN = [0xf0c4a0, 0xd9a074, 0xa86f45, 0x7a4b2c, 0xffd9ba], HAIR = [0x2a1c12, 0x0f0c0a, 0x6b4423, 0xb98a45, 0x3a2a1c];
 
-function numberTexture(text, color) {
-  const c = document.createElement('canvas'); c.width = c.height = 128;
-  const x = c.getContext('2d');
-  x.font = "900 108px 'Bahnschrift','Arial Black',sans-serif"; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = color; x.fillText(text, 64, 70);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+let data = null;
+/** Lädt Modelle und Texturen einmalig. Muss vor der ersten Figur abgeschlossen sein. */
+export async function loadFigures() {
+  if (data) return;
+  const url = n => new URL('./assets/' + n, import.meta.url).href, get = async n => { const r = await fetch(url(n)); if (!r.ok) throw new Error('Spielermodell fehlt: ' + n); return r; };
+  const [meta, buf] = await Promise.all([get('players.json').then(r => r.json()), get('players.bin').then(r => r.arrayBuffer())]), loader = new THREE.TextureLoader(), cache = {};
+  const tex = n => cache[n] ??= loader.loadAsync(url(n)).then(t => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; });
+  const chars = await Promise.all(meta.chars.map(async c => {
+    const raw = (T, k) => new T(buf, c[k][0], c[k][1]), q = raw(Int16Array, 'pos'), u = raw(Int16Array, 'uv'), n = q.length / 3;
+    const pos = new Float32Array(n * 3), uv = new Float32Array(n * 2), ex = new Float32Array(n * 2);
+    for (let i = 0; i < pos.length; i++) pos[i] = q[i] / 8192;
+    for (let i = 0; i < n; i++) { uv[i * 2] = u[i * 4] / 8192; uv[i * 2 + 1] = u[i * 4 + 1] / 8192; ex[i * 2] = u[i * 4 + 2] / 8192; ex[i * 2 + 1] = u[i * 4 + 3] / 8192; }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(raw(Int8Array, 'nor'), 4, true)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('ex', new THREE.BufferAttribute(ex, 2));
+    g.setAttribute('skinIndex', new THREE.BufferAttribute(raw(Uint8Array, 'si'), 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(raw(Uint8Array, 'sw'), 4, true)); g.setIndex(new THREE.BufferAttribute(raw(Uint16Array, 'idx'), 1));
+    c.groups.forEach(([a, b], i) => g.addGroup(a, b, i));
+    const J = c.joints.map(j => new THREE.Vector3(...j)), Q = c.quats.map(k => new THREE.Quaternion(...k)), one = new THREE.Vector3(1, 1, 1);
+    // Ruhehaltung ist ein A; durch die Knochendrehung Q bedeutet Winkel 0 trotzdem "Arm hängt gerade nach unten".
+    const inv = J.map((j, i) => new THREE.Matrix4().compose(j, Q[i], one).invert()), local = J.map((j, i) => { const p = meta.parent[i]; return p < 0 ? j.clone() : j.clone().sub(J[p]).applyQuaternion(Q[p].clone().invert()); });
+    const [skin, hair, brow] = await Promise.all([tex(c.skin), tex(c.hair), tex(c.brow)]), at = b => J[meta.bones.indexOf(b)];
+    const mat = o => new THREE.MeshStandardMaterial(o), tint = new THREE.Color(...c.tint);
+    return { geo: g, inv, local, hip: at('hips').y, thigh: at('legUL').distanceTo(at('legLL')), shin: at('legLL').distanceTo(at('footL')), drop: at('hips').y - at('legUL').y, sole: at('footL').y,
+      skin: skinMaterial(skin), hair: mat({ map: hair, color: tint, roughness: 0.62, alphaTest: 0.35, alphaToCoverage: true, side: THREE.DoubleSide }), brow: mat({ map: brow, color: tint, roughness: 0.9, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }) };
+  }));
+  const eye = await tex('eye.webp');
+  data = { bones: meta.bones, parent: meta.parent, chars, eye: new THREE.MeshStandardMaterial({ map: eye, roughness: 0.12 }), none: new THREE.MeshBasicMaterial({ visible: false }) };
 }
 
-let material = null;
-function figureMaterial() {
-  if (material) return material;
-  material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0 });
-  material.onBeforeCompile = s => {                          // heller Rand hebt Figuren vom Rasen ab
-    s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `float rim = pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 3.0);
-      outgoingLight += rim * vec3(0.30, 0.38, 0.5) * (0.2 + 0.5 * clamp(normal.y, 0.0, 1.0));
+/** Haut: Licht streut an der Schattengrenze rötlich weiter, sonst wirkt sie wie Plastik. */
+function skinMaterial(map) {
+  const m = new THREE.MeshStandardMaterial({ map, roughness: 0.56 });
+  m.onBeforeCompile = s => {
+    s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `float edge = pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 2.5);
+      outgoingLight += diffuseColor.rgb * vec3(0.16, 0.05, 0.03) * (0.35 + edge);
       #include <opaque_fragment>`);
   };
-  return material;
+  return m;
+}
+
+/** Trikot, Hose und Stutzen. vKit = Lage am Körper, Bereich + Blickrichtung, Abstand zum Saum (Meter). */
+function kitShader(s) {
+  Object.assign(s.uniforms, this.userData.u);
+  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 ex; varying vec4 vKit;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvKit = vec4(uv, ex);');
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+    varying vec4 vKit; uniform vec3 uJersey, uDark, uTrim, uShorts, uSock, uGlove; uniform sampler2D uNum; uniform float uHasNum;
+    float printed(vec2 p) { return all(greaterThan(p, vec2(0.0))) && all(lessThan(p, vec2(1.0))) ? texture2D(uNum, p).a * uHasNum : 0.0; }
+    float cloth(vec2 p) { return sin(p.x * 46.0 + 2.2 * sin(p.y * 31.0)) * sin(p.y * 38.0 + 1.7 * sin(p.x * 27.0)) * 0.0011; }`)
+    .replace('#include <color_fragment>', `#include <color_fragment>
+    float region = floor(vKit.z + 0.5), face = (vKit.z - region) / 0.4, x = vKit.x, y = vKit.y, d = vKit.w, ink = 0.0; vec3 col;
+    if (region < 0.5) {
+      col = mix(uJersey, uDark, 0.32 * smoothstep(0.35, 0.65, abs(fract(x * 11.0) - 0.5) * 2.0));
+      if (abs(x) < 0.225 && y < 1.34) col = mix(uDark, col, smoothstep(0.2, 0.26, abs(face)));
+      col = mix(uTrim, col, smoothstep(0.013, 0.015, d));
+      ink = face < 0.0 ? printed(vec2(0.5 - x / 0.25, (y - 1.3) / 0.27 + 0.5)) : printed(vec2(0.5 + x / 0.095, (y - 1.27) / 0.1 + 0.5));
+      col = mix(col, uTrim, ink);
+      if (face > 0.0) {                                       // Wappen: Schild mit Rand und Balken
+        vec2 q = vec2(x - 0.085, y - 1.375); float shield = max(abs(q.x) - 0.021 * sqrt(clamp((q.y + 0.03) / 0.034, 0.0, 1.0)), abs(q.y) - 0.028);
+        float a = uHasNum * smoothstep(0.0008, -0.0008, shield); vec3 crest = mix(uDark, uTrim, step(-0.0035, shield)); crest = mix(crest, vec3(0.95, 0.72, 0.2), step(abs(q.y - 0.004 - q.x * 0.5), 0.0045) * step(shield, -0.005)); col = mix(col, crest, a);
+      }
+    } else if (region < 1.5) { col = mix(uTrim, uShorts, smoothstep(0.009, 0.011, d)); if (abs(x) > 0.12) col = mix(uJersey, col, smoothstep(0.1, 0.13, abs(face))); }
+    else if (region < 2.5) col = mix(uSock, uTrim, max(step(d, 0.012), step(0.026, d) * step(d, 0.04)));
+    else col = mix(uGlove, uDark, step(d, 0.035));
+    diffuseColor.rgb = col;`)
+    .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+    if (vKit.z < 1.5) { vec3 dx = dFdx(-vViewPosition), dy = dFdy(-vViewPosition), r1 = cross(dy, normal), r2 = cross(normal, dx); float h = cloth(vKit.xy), det = dot(dx, r1);
+      normal = normalize(abs(det) * normal - sign(det) * (dFdx(h) * r1 + dFdy(h) * r2)); }`)
+    .replace('#include <opaque_fragment>', `outgoingLight += diffuseColor.rgb * 0.22 * pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 3.0);
+      #include <opaque_fragment>`);
+}
+
+function bootShader(s) {
+  Object.assign(s.uniforms, this.userData.u);
+  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 ex; varying vec4 vPart;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvPart = vec4(uv, ex);');
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vPart; uniform vec3 uBoot, uAccent;')
+    .replace('#include <color_fragment>', '#include <color_fragment>\nvec4 q = smoothstep(0.35, 0.65, vPart); diffuseColor.rgb = mix(mix(mix(uBoot, uAccent, q.y), uAccent * 0.6, q.z), vec3(0.92), q.w * 0.8); diffuseColor.rgb = mix(diffuseColor.rgb, uAccent * 0.8, q.x);');
+}
+
+function numberTexture(text, color) {
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const x = c.getContext('2d'); x.font = "700 236px 'Bahnschrift Condensed','Bahnschrift','Arial Narrow',sans-serif"; x.textAlign = 'center'; x.textBaseline = 'alphabetic'; x.fillStyle = color; x.fillText(text, 128, 212, 240);
+  const t = new THREE.CanvasTexture(c); t.anisotropy = 8; return t;
 }
 
 export class Figure {
   constructor(kit, number = '', look = 0) {
-    if (!shared) buildShared();
-    const geo = new THREE.BufferGeometry(), n = shared.reg.length, col = new Float32Array(n * 3), c = new THREE.Color(), p = shared.pos;
-    const skin = SKIN[look % SKIN.length], hair = HAIR[(look * 3 + 1) % HAIR.length];
-    for (let v = 0; v < n; v++) {
-      const r = shared.reg[v], x = p.getX(v), y = p.getY(v), z = p.getZ(v);
-      let h = { skin, hair, lip: 0x9c5a48, eye: 0xffffff, pupil: 0x1a1410, hand: kit.glove ?? skin, arm: kit.sleeve ? kit.jersey : skin, jersey: kit.jersey, shorts: kit.shorts, sock: kit.sock, boot: kit.boot }[r];
-      if (r === 'jersey' && ((Math.abs(x) > 0.2 && y < 1.268) || Math.hypot(x, (y - 1.565) * 0.9, z - 0.01) < 0.098 || (Math.abs(z) < 0.03 && Math.abs(x) < 0.21 && y < 1.3))) h = kit.trim;
-      if (r === 'sock' && y > 0.39) h = kit.trim;
-      if (r === 'shorts' && Math.abs(x) > 0.12 && Math.abs(z) < 0.028) h = kit.jersey;
-      if (r === 'boot' && y < 0.018) h = 0x15161a;
-      c.set(h); col[v * 3] = c.r; col[v * 3 + 1] = c.g; col[v * 3 + 2] = c.b;
-    }
-    geo.setAttribute('position', shared.pos); geo.setAttribute('normal', shared.nor); geo.setAttribute('skinIndex', shared.si); geo.setAttribute('skinWeight', shared.sw);
-    geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); geo.setIndex(shared.idx);
-    const bones = BONES.map(() => new THREE.Bone());
-    BONES.forEach(([, parent, at], i) => {
-      const b = bones[i], q = parent < 0 ? [0, 0, 0] : BONES[parent][2];
-      b.position.set(at[0] - q[0], at[1] - q[1], at[2] - q[2]); if (parent >= 0) bones[parent].add(b);
-    });
+    const c = this.char = data.chars[look % data.chars.length], col = h => ({ value: new THREE.Color(h) });
+    this.num = numberTexture(kit.num ? number : '', '#fff');
+    const u = { uJersey: col(kit.jersey), uDark: col(kit.dark), uTrim: col(kit.trim), uShorts: col(kit.shorts), uSock: col(kit.sock), uGlove: col(kit.glove ?? 0xffffff), uNum: { value: this.num }, uHasNum: { value: kit.num ? 1 : 0 } };
+    const cloth = this.cloth = new THREE.MeshStandardMaterial({ roughness: 0.82, side: THREE.DoubleSide }); cloth.userData.u = u; cloth.onBeforeCompile = kitShader; cloth.defines = { USE_UV: '' };
+    const boot = this.boot = new THREE.MeshStandardMaterial({ roughness: 0.36 }); boot.userData.u = { uBoot: col(kit.boot), uAccent: col(kit.accent) }; boot.onBeforeCompile = bootShader; boot.defines = { USE_UV: '' };
+    const bones = data.bones.map(() => new THREE.Bone());
+    bones.forEach((b, i) => { b.position.copy(c.local[i]); if (data.parent[i] >= 0) bones[data.parent[i]].add(b); });
     this.root = new THREE.Group();
-    this.mesh = new THREE.SkinnedMesh(geo, figureMaterial());
-    this.mesh.add(bones[0]); this.mesh.bind(new THREE.Skeleton(bones));
+    this.mesh = new THREE.SkinnedMesh(c.geo, [c.skin, cloth, boot, data.eye, c.brow, c.hair, kit.glove ? cloth : data.none, kit.glove ? cloth : data.none]);
+    this.mesh.add(bones[0]); this.mesh.bind(new THREE.Skeleton(bones, c.inv), new THREE.Matrix4());
     this.mesh.castShadow = true; this.mesh.receiveShadow = true; this.mesh.frustumCulled = false;
-    this.root.add(this.mesh);
-    bones[2].scale.setScalar(1.12); bones[2].position.y -= 0.035;   // etwas größerer, tiefer sitzender Kopf
-    this.b = Object.fromEntries(Object.entries(BONE).map(([k, i]) => [k, bones[i]]));
-    if (number && kit.num) {
-      this.numMat = new THREE.MeshStandardMaterial({ map: numberTexture(number, kit.num), transparent: true, roughness: 0.7, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 });
-      this.b.spine.add(new THREE.Mesh(shared.plate, this.numMat));
-    }
-    this.phase = look * 1.7; this.act = 0; this.actT = 0; this.cur = {}; this.hy = 0;
+    this.root.add(this.mesh); this.b = Object.fromEntries(data.bones.map((k, i) => [k, bones[i]]));
+    this.phase = look * 1.7; this.act = 0; this.actT = 0; this.cur = {}; this.hy = 0; this.lean = 0; this.bank = 0; this.vf = 0; this.ry = null; this.variant = look;
   }
 
-  dispose() { this.root.removeFromParent(); this.mesh.geometry.dispose(); this.mesh.skeleton.dispose(); if (this.numMat) { this.numMat.map.dispose(); this.numMat.dispose(); } }
+  dispose() { this.root.removeFromParent(); this.mesh.skeleton.dispose(); this.cloth.dispose(); this.boot.dispose(); this.num.dispose(); }
 
   set(name, axis, value, k) {
     const key = name + axis, v = this.cur[key] = (this.cur[key] ?? 0) + (value - (this.cur[key] ?? 0)) * k;
-    this.b[name].rotation[axis] = v;
+    this.b[name].rotation[axis] = v; return v;
   }
+
+  /** Höhe der Hüfte, bei der dieses Bein den Boden gerade berührt. */
+  reach(hip, knee, foot) { const c = this.char, a = -hip, b = a - knee; return c.drop + c.thigh * Math.cos(a) + c.shin * Math.cos(b) + c.sole + Math.max(0, Math.sin(foot - b)) * 0.13 - Math.min(0, Math.sin(foot - b)) * 0.05; }
 
   /** s: { x, z, y, ry, vx, vz, act, dz, goalie, py } · look: Punkt, zu dem der Kopf schaut */
   update(s, dt, look) {
     if (s.act !== this.act) { this.act = s.act; this.actT = 0; }
     this.actT += dt;
     const t = this.actT, now = performance.now() / 1000, speed = Math.hypot(s.vx, s.vz), fwd = s.vx * Math.sin(s.ry) + s.vz * Math.cos(s.ry);
-    const run = clamp(speed / 7.5, 0, 1.15), dir = fwd < -0.5 ? -1 : 1;
-    this.phase += dt * dir * Math.PI * speed / (0.62 + speed * 0.165);
-    const ph = this.phase, A = run * 0.98, breathe = Math.sin(now * 2 + this.phase * 0.01);
-    const leg = o => { const f = ph + o, swing = Math.pow(0.5 + 0.5 * Math.cos(f + 0.45), 1.6); return [-A * Math.sin(f) - run * 0.22, run * 0.18 + swing * run * 1.85 + 0.05, -Math.sin(f) * run * 0.25]; };
-    const [hL, kL, fL] = leg(0), [hR, kR, fR] = leg(Math.PI);
-    const p = { hipY: 0.97 - run * 0.055 + Math.abs(Math.cos(ph)) * run * 0.075 + breathe * 0.003 * (1 - run), hx: 0, hz: 0, hy: Math.sin(ph) * run * -0.12,
-      sx: 0.06 + run * 0.24, sy: Math.sin(ph) * run * 0.34, sz: 0, headX: -run * 0.14, headY: 0,
-      lUx: hL, lUz: 0.03, lLx: kL, lF: fL, rUx: hR, rUz: -0.03, rLx: kR, rF: fR,
-      aLx: Math.sin(ph) * run * 0.95 + breathe * 0.02, aLz: 0.12 + run * 0.08, eL: -0.22 - run * 1.35, aRx: -Math.sin(ph) * run * 0.95 + breathe * 0.02, aRz: -0.12 - run * 0.08, eR: -0.22 - run * 1.35 };
-    let rate = 17;
+    const run = clamp(speed / 7.5, 0, 1.12), dir = fwd < -0.5 ? -1 : 1, soft = 1 - Math.exp(-dt * 7);
+    // Körper neigt sich beim Antritt nach vorn, beim Bremsen zurück und in Kurven zur Seite
+    const acc = clamp((fwd - this.vf) / Math.max(dt, 0.004), -25, 25), turn = this.ry === null ? 0 : clamp(wrap(s.ry - this.ry) / Math.max(dt, 0.004), -8, 8); this.vf = fwd; this.ry = s.ry;
+    this.lean += (acc * 0.012 - this.lean) * soft; this.bank += (turn * run * 0.055 - this.bank) * soft;
+    this.phase += dt * dir * Math.PI * speed / (0.66 + speed * 0.172);
+    const ph = this.phase, breathe = Math.sin(now * 2 + this.variant), shift = Math.sin(now * 0.55 + this.variant * 2) * (1 - Math.min(1, run * 4));
+    // Schrittzyklus: Oberschenkel schwingt, Knie beugt sich in der Schwungphase stark und beim Auftreten leicht
+    const leg = o => {
+      const f = ph + o, sw = Math.max(0, Math.cos(f + 0.35)), load = Math.max(0, Math.cos(f + Math.PI + 0.3));
+      return [-run * (0.24 + 0.82 * Math.sin(f)) - 0.03, 0.07 + run * (0.2 + 1.75 * sw ** 1.5 + 0.28 * load * load), run * (0.12 + 0.62 * Math.max(0, -Math.sin(f)) - 0.12 * Math.max(0, Math.sin(f)))];
+    };
+    const [hL, kL, fL] = leg(0), [hR, kR, fR] = leg(Math.PI), sn = Math.sin(ph), flat = 1 - Math.min(1, run * 3);
+    const p = { hipY: null, hx: 0.02 + run * 0.07, hz: shift * 0.035 - this.bank, hy: -sn * run * 0.16, sx: 0.03 + run * 0.13 + this.lean, sy: sn * run * 0.42, sz: -shift * 0.05 + this.bank * 0.35, headX: -run * 0.12 - this.lean * 0.6, headY: 0,
+      lUx: hL, lUz: 0.05 + flat * 0.03 - shift * 0.03, lLx: kL, lF: fL, rUx: hR, rUz: -0.05 - flat * 0.03 - shift * 0.03, rLx: kR, rF: fR,
+      aLx: sn * run * 0.92 + breathe * 0.02 + 0.03, aLz: 0.17 + run * 0.1, eL: -0.24 - run * 1.25 + sn * run * 0.25, aRx: -sn * run * 0.92 + breathe * 0.02 + 0.03, aRz: -0.17 - run * 0.1, eR: -0.24 - run * 1.25 - sn * run * 0.25 };
+    let rate = 20;
     if (s.goalie) this.keeperPose(s, p, t, now, run); else rate = this.playerPose(s, p, t, now, rate);
     if (look && !p.lock) {
       const a = wrap(Math.atan2(look.x - s.x, look.z - s.z) - s.ry);
-      p.headY = clamp(a, -1.1, 1.1) * 0.75 - p.sy; p.headX += clamp(0.35 - (look.y - 1) * 0.12 - Math.hypot(look.x - s.x, look.z - s.z) * 0.03, -0.5, 0.4) * 0.6;
+      p.headY = clamp(a, -1.2, 1.2) * 0.78 - p.sy - p.hy; p.headX += clamp(0.35 - (look.y - 1) * 0.12 - Math.hypot(look.x - s.x, look.z - s.z) * 0.03, -0.5, 0.4) * 0.7;
     }
     const k = 1 - Math.exp(-dt * rate), b = this.b;
-    this.hy = this.hy ? this.hy + (p.hipY - this.hy) * Math.min(1, k * 1.3) : p.hipY;
-    b.hips.position.y = this.hy;
     this.set('hips', 'x', p.hx, k); this.set('hips', 'y', p.hy, k); this.set('hips', 'z', p.hz, k);
-    this.set('spine', 'x', p.sx, k); this.set('spine', 'y', p.sy, k); this.set('spine', 'z', p.sz, k);
-    this.set('head', 'x', p.headX, k); this.set('head', 'y', p.headY, k * 0.5);
-    this.set('legUL', 'x', p.lUx, k); this.set('legUL', 'z', p.lUz, k); this.set('legLL', 'x', p.lLx, k); this.set('footL', 'x', p.lF, k);
-    this.set('legUR', 'x', p.rUx, k); this.set('legUR', 'z', p.rUz, k); this.set('legLR', 'x', p.rLx, k); this.set('footR', 'x', p.rF, k);
-    this.set('armUL', 'x', p.aLx, k); this.set('armUL', 'z', p.aLz, k); this.set('armLL', 'x', p.eL, k);
-    this.set('armUR', 'x', p.aRx, k); this.set('armUR', 'z', p.aRz, k); this.set('armLR', 'x', p.eR, k);
+    for (const n of ['spine', 'chest']) { this.set(n, 'x', p.sx * 0.5 + (n === 'chest' ? breathe * 0.006 : 0), k); this.set(n, 'y', p.sy * 0.5, k); this.set(n, 'z', p.sz * 0.5, k); }
+    this.set('neck', 'x', p.headX * 0.4, k); this.set('neck', 'y', p.headY * 0.4, k * 0.5); this.set('head', 'x', p.headX * 0.6, k); this.set('head', 'y', p.headY * 0.6, k * 0.5);
+    const hx = this.cur.hipsx, lu = this.set('legUL', 'x', p.lUx - p.hx, k) + hx, ll = this.set('legLL', 'x', p.lLx, k), lf = this.set('footL', 'x', p.lF + (p.hipY === null ? flat * -(p.lUx + p.lLx) : 0), k); this.set('legUL', 'z', p.lUz - p.hz, k);
+    const ru = this.set('legUR', 'x', p.rUx - p.hx, k) + hx, rl = this.set('legLR', 'x', p.rLx, k), rf = this.set('footR', 'x', p.rF + (p.hipY === null ? flat * -(p.rUx + p.rLx) : 0), k); this.set('legUR', 'z', p.rUz - p.hz, k);
+    this.set('armUL', 'x', p.aLx, k); this.set('armUL', 'z', p.aLz, k); this.set('armLL', 'x', p.eL, k); this.set('handL', 'x', p.wL ?? -0.05, k);
+    this.set('armUR', 'x', p.aRx, k); this.set('armUR', 'z', p.aRz, k); this.set('armLR', 'x', p.eR, k); this.set('handR', 'x', p.wR ?? -0.05, k);
+    // Füße stehen auf dem Rasen: Hüfthöhe folgt aus der Beinstellung, nur Sprung- und Bodenposen geben sie vor
+    const stand = Math.max(this.reach(lu, ll, lf), this.reach(ru, rl, rf)) + run * run * 0.035 * Math.max(0, Math.cos(ph * 2 + 0.5)), goal = p.hipY === null ? stand : p.hipY + this.char.hip - 0.97;
+    this.hy = !this.hy ? goal : this.hy + (goal - this.hy) * (p.hipY === null ? Math.min(1, dt * 30) : Math.min(1, k * 1.3)); b.hips.position.y = this.hy;
     this.root.position.set(s.x, s.y || 0, s.z); this.root.rotation.y = s.ry;
   }
 

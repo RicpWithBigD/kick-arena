@@ -1,5 +1,6 @@
 // Einstieg: verbindet Menüs, Eingabe, Netzwerk, Match und Grafik.
 import { World, TEAM_NAME } from './world.js';
+import { loadFigures } from './figure.js';
 import { Game } from './game.js';
 import { Net } from './net.js';
 import { Input } from './input.js';
@@ -153,7 +154,7 @@ $('#quality').onchange = e => { store.set('quality', e.target.value); if (game) 
 input.onMenu = () => { if ($('#options').classList.contains('on')) closeOptions(); else if (screen === 'game') pause(!paused); };
 addEventListener('gamepadconnected', () => { say('Controller verbunden'); net.send('set', { pad: 1 }); }); addEventListener('gamepaddisconnected', () => say('Controller getrennt'));
 
-setTimeout(() => {
-  try { world = new World($('#c'), opt.quality); startDemo(); show('main'); net.connect(); requestAnimationFrame(frame); $('#load').classList.add('off'); } catch (e) { console.error(e); $('#loadText').textContent = 'Die 3D-Grafik konnte nicht gestartet werden: ' + e.message; }
+setTimeout(async () => {
+  try { await loadFigures(); world = new World($('#c'), opt.quality); startDemo(); show('main'); net.connect(); requestAnimationFrame(frame); $('#load').classList.add('off'); } catch (e) { console.error(e); $('#loadText').textContent = 'Die 3D-Grafik konnte nicht gestartet werden: ' + e.message; }
 }, 30);
 if (new URLSearchParams(location.search).has('debug')) window.KA = { get world() { return world; }, get game() { return game || demo; }, net, input, solo, opt };

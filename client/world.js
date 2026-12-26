@@ -103,7 +103,7 @@ export class World {
     });
     this.keepers = [0, 1].map(t => add(new Figure(t ? KITS.gk1 : KITS.gk0, '1', 3 + t)));
     this.ref = add(new Figure(KITS.ref, '', 1));
-    this.card = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.125, 0.006), new THREE.MeshBasicMaterial({ color: 0xffd400 })); this.card.position.set(0.05, -0.34, 0.03); this.card.visible = false; this.ref.b.armLR.add(this.card);
+    this.card = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.125, 0.006), new THREE.MeshBasicMaterial({ color: 0xffd400 })); this.card.position.set(0, -0.17, 0.03); this.card.visible = false; this.ref.b.handR.add(this.card);
     if (duel) this.wall = [0, 1, 2].map(i => add(new Figure(KITS.wall, '', i)));
     this.snapCam = true;
   }
