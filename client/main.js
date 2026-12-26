@@ -1,17 +1,19 @@
 // Einstieg: verbindet Menüs, Eingabe, Netzwerk, Match und Grafik.
 import { World, css } from './world.js';
+import { VENUES, cleanVenue, pickVenue } from '../shared/venues.js';
+import { LOOKS } from './venues.js';
 import { KITS, getKit, pickKits, cleanKit, cleanNumber } from '../shared/kits.js';
 import { loadFigures } from './figure.js';
 import { Game } from './game.js';
 import { Replay } from './replay.js';
 import { Net } from './net.js';
 import { Input, defaultBinds } from './input.js';
-import { sound, unlock, setVolume, crowd, bake, listen, debugAudio } from './audio.js';
+import { sound, unlock, setVolume, crowd, bake, listen, setVenue, debugAudio } from './audio.js';
 import { L, clamp } from '../shared/core.js';
 
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const store = { get(k, d) { try { return localStorage.getItem('ka_' + k) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('ka_' + k, v); } catch { /* egal */ } } };
-const opt = { volume: +store.get('volume', 0.7), fx: +store.get('fx', 1), crowd: +store.get('crowd', 0.8), quality: store.get('quality', 'high'), camera: store.get('camera', 'chase'), level: +store.get('level', 1), kit: cleanKit(+store.get('kit', 0)), nr: cleanNumber(+store.get('nr', 10)) || 10, rival: +store.get('rival', -1) };
+const opt = { volume: +store.get('volume', 0.7), fx: +store.get('fx', 1), crowd: +store.get('crowd', 0.8), quality: store.get('quality', 'high'), camera: store.get('camera', 'chase'), level: +store.get('level', 1), kit: cleanKit(+store.get('kit', 0)), nr: cleanNumber(+store.get('nr', 10)) || 10, venue: cleanVenue(+store.get('venue', 0)), rival: +store.get('rival', -1) };
 if (!KITS[opt.rival]) opt.rival = -1;
 if (!['low', 'mid', 'high'].includes(opt.quality)) opt.quality = 'high';
 
@@ -28,9 +30,10 @@ const teamName = t => getKit(game.kits[t]).name + (t && game.kits[0] >> 1 === ga
 const me = () => game && game.me >= 0 ? game.roster[game.me] : null;
 
 // ---------- Match ----------
+function ground(i) { i = LOOKS[i] ? i : 0; world.setVenue(i); setVenue(LOOKS[i].sound); }
 function begin(o) {
   replay.stop(); demo = null; game = new Game({ ...o, send: (k, d) => net.send(k, d) }); game.kits = o.kits || [0, 2]; input.reset(); hudOld = {}; resultAt = 0; playT = 0;
-  world.setup(o.roster, o.me, o.mode === 'duel', game.kits); show('game'); $('#duel').style.display = o.mode === 'duel' ? 'flex' : 'none'; $('#role').textContent = ''; $('#big').textContent = ''; $('#banner').classList.remove('on');
+  ground(o.venue); world.setup(o.roster, o.me, o.mode === 'duel', game.kits); show('game'); $('#duel').style.display = o.mode === 'duel' ? 'flex' : 'none'; $('#role').textContent = ''; $('#big').textContent = ''; $('#banner').classList.remove('on');
   const duo = o.roster.length === 2; for (const t of [0, 1]) { const e = $('#n' + t), c = getKit(game.kits[t]).jersey; e.textContent = duo ? o.roster.find(r => r.team === t).name : teamName(t); e.style.background = css(c); e.style.color = ink(c); }
   refreshKeys(); $('#keys').style.opacity = 1;
   if (o.mode === 'duel') $('#keys').textContent = '';
@@ -39,12 +42,12 @@ function solo(mode) {
   lastSolo = mode; if (lobby) { net.send('leave'); lobby = null; }
   const n = mode === '2' ? 2 : 1, roster = [{ peer: 'me', name: playerName(), team: 0, nr: opt.nr }];
   for (let i = 1; i < n * 2; i++) roster.push({ peer: 'b' + i, name: 'Bot ' + i, team: i < n ? 0 : 1, bot: 1 });
-  begin({ roster, me: 0, mode: mode === 'duel' ? 'duel' : 'match', solo: true, level: opt.level, kits: pickKits(opt.kit, opt.rival < 0 ? null : opt.rival) });
+  begin({ roster, me: 0, mode: mode === 'duel' ? 'duel' : 'match', solo: true, level: opt.level, venue: pickVenue(opt.venue), kits: pickKits(opt.kit, opt.rival < 0 ? null : opt.rival) });
 }
 function startDemo() {
   replay.stop();
   game = null; const roster = [0, 1, 2, 3].map(i => ({ peer: 'd' + i, name: '', team: i < 2 ? 0 : 1, bot: 1 }));
-  demo = new Game({ roster, me: -1, mode: 'match', solo: true, level: 2, time: 600 }); world.setup(roster, -1, false, pickKits(opt.kit, opt.rival < 0 ? null : opt.rival)); world.players.forEach(f => { f.tag.scale.setScalar(0); });
+  demo = new Game({ roster, me: -1, mode: 'match', solo: true, level: 2, time: 600 }); ground(opt.venue < 0 ? world.venue : opt.venue); world.setup(roster, -1, false, pickKits(opt.kit, opt.rival < 0 ? null : opt.rival)); world.players.forEach(f => { f.tag.scale.setScalar(0); });
 }
 function toMenu() { net.send('leave'); lobby = null; show('main'); startDemo(); }
 const playerName = () => { const n = $('#name').value.trim().slice(0, 12) || 'Spieler' + Math.floor(Math.random() * 90 + 10); $('#name').value = n; store.set('name', n); return n; };
@@ -131,7 +134,7 @@ function frame(now) {
 const net = new Net({
   state(on, resumed) { $('#net').textContent = on ? 'Online' : 'Server nicht erreichbar, Solo geht immer'; if (on && !resumed && game && !game.solo) { say('Das Match ist nicht mehr verfügbar.'); toMenu(); } if (!on && screen === 'lobby') { say('Verbindung getrennt'); lobby = null; show('main'); } },
   lobby(d) { const first = !lobby; lobby = d; if (first && screen === 'main') show('lobby'); drawLobby(); },
-  start(d) { begin({ roster: d.roster, kits: d.kits, me: d.me, mode: d.mode, solo: false }); },
+  start(d) { begin({ roster: d.roster, kits: d.kits, venue: d.venue, me: d.me, mode: d.mode, solo: false }); },
   st(d, m) { if (game && !game.solo) game.receive(d, m); },
   err: say, note: say, abort(t) { say(t); if (game && !game.solo) { startDemo(); show(lobby ? 'lobby' : 'main'); } },
 });
@@ -143,7 +146,7 @@ function drawLobby() {
   $('#lobbyTitle').textContent = d.quick ? 'Gegner werden gesucht' : 'Private Lobby'; $('#lobbyCode').innerHTML = d.quick ? '' : `Code für Freunde: <b>${esc(d.code)}</b>`;
   const wish = [0, 1].map(t => d.players.find(p => p.team === t)?.kit ?? null), kits = wish.includes(null) ? wish.map(k => (k === null ? null : k * 2)) : pickKits(...wish);
   $('#teams').innerHTML = [0, 1].map(t => `<div class="team" style="border-color:${kits[t] === null ? '#55607c' : css(getKit(kits[t]).jersey)}"><h2>${kits[t] === null ? '' : shirt(getKit(kits[t]))}Team ${t + 1}</h2>` + Array.from({ length: d.size / 2 }, (_, i) => { const p = d.players.filter(q => q.team === t)[i]; return p ? `<div class="slot"><span>${esc(p.name)}${p.id === net.id ? ' (du)' : ''}${p.id === d.host ? ' ♛' : ''}</span><em>${p.ready ? 'bereit' : ''}</em></div>` : `<div class="slot free">${d.bots ? 'Bot' : 'frei'}</div>`; }).join('') + '</div>').join('');
-  $('#host').style.display = host ? '' : 'none'; $('#bots').checked = !!d.bots; $$('#lobbyMode button').forEach(b => { const m = b.dataset.a.slice(5); b.classList.toggle('on', m === d.mode); b.disabled = d.players.length > (m === '2' ? 4 : 2); });
+  $('#host').style.display = host ? '' : 'none'; $('#bots').checked = !!d.bots; $('#lobbyVenue').value = d.venue; $$('#lobbyMode button').forEach(b => { const m = b.dataset.a.slice(5); b.classList.toggle('on', m === d.mode); b.disabled = d.players.length > (m === '2' ? 4 : 2); });
   $('#readyBtn').textContent = mine?.ready ? 'Doch nicht bereit' : 'Bereit'; $('#startBtn').style.display = host ? '' : 'none'; $('#startBtn').disabled = !d.ok;
   $('#lobbyInfo').textContent = d.soon ? 'Alle da. Es geht gleich los!' : d.players.length < d.size && !d.bots ? `Warte auf Spieler (${d.players.length}/${d.size})` : !d.players.every(p => p.ready) ? 'Warte, bis alle bereit sind' : host ? 'Alles bereit' : 'Der Host startet das Match';
 }
@@ -191,6 +194,9 @@ $('#code').onkeydown = e => { if (e.key === 'Enter') act.code(); };
 $('#name').value = store.get('name', ''); $('#quality').value = opt.quality; $('#camera').value = opt.camera; drawLevel(); setVolume({ all: opt.volume, fx: opt.fx, crowd: opt.crowd });
 for (const [id, k] of [['volume', 'all'], ['fx', 'fx'], ['crowd', 'crowd']]) { $('#' + id).value = opt[id]; $('#' + id).oninput = e => { opt[id] = +e.target.value; setVolume({ [k]: opt[id] }); store.set(id, opt[id]); }; }
 $('#fx').onchange = () => sound.shot(); $('#crowd').onchange = () => sound.miss();
+for (const id of ['#venue', '#lobbyVenue']) $(id).innerHTML = '<option value="-1">Zufall</option>' + VENUES.map((n, i) => `<option value="${i}">${n}</option>`).join('');
+$('#venue').value = opt.venue; $('#venue').onchange = e => { opt.venue = cleanVenue(+e.target.value); store.set('venue', opt.venue); if (demo) startDemo(); e.target.blur(); };
+$('#lobbyVenue').onchange = e => net.send('set', { venue: +e.target.value });
 $('#rival').innerHTML = '<option value="-1">Zufall</option>' + KITS.map((k, i) => `<option value="${i}">${k[0].name}</option>`).join(''); $('#rival').onchange = e => { opt.rival = +e.target.value; saveKit(); };
 $('#nr').onchange = e => { opt.nr = cleanNumber(Math.round(+e.target.value)) || opt.nr; e.target.value = opt.nr; saveKit(); drawKits(); };
 $('#camera').onchange = e => { opt.camera = e.target.value; store.set('camera', opt.camera); };

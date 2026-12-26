@@ -2,6 +2,7 @@
 import { randomBytes, randomInt } from 'node:crypto';
 import { createMatch, stepMatch, snapshot, selfState, queueInput, setBot } from '../shared/match.js';
 import { TICK } from '../shared/core.js';
+import { cleanVenue, pickVenue } from '../shared/venues.js';
 import { pickKits, cleanKit, cleanNumber } from '../shared/kits.js';
 
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -66,7 +67,7 @@ export class Rooms {
   create(mode, quick) {
     if (this.rooms.size >= MAX_ROOMS) return null;
     let id; do id = code(); while (this.rooms.has(id));
-    const r = { code: id, mode, quick, bots: 0, level: 1, members: [], match: null, startAt: 0, empty: 0 };
+    const r = { code: id, mode, quick, bots: 0, level: 1, venue: -1, members: [], match: null, startAt: 0, empty: 0 };
     this.rooms.set(id, r);
     return r;
   }
@@ -110,6 +111,7 @@ export class Rooms {
       if (r.members[0] === c) {
         if ('mode' in d) { const mode = cleanMode(d.mode); if (mode !== r.mode && r.members.length <= (mode === '2' ? 4 : 2)) { r.mode = mode; r.quick = false; this.rebalance(r); r.members.forEach(p => { p.ready = 0; }); } }
         if ('bots' in d) r.bots = d.bots ? 1 : 0;
+        if ('venue' in d) r.venue = cleanVenue(d.venue);
         if ('level' in d) r.level = [0, 1, 2].includes(d.level) ? d.level : 1;
       }
     }
@@ -134,7 +136,7 @@ export class Rooms {
   push(r) {
     const full = r.quick && r.members.length === this.size(r) && this.canStart(r);
     r.startAt = full ? r.startAt || Date.now() + this.countdownMs : 0;
-    this.cast(r, 'lobby', { code: r.code, mode: r.mode, quick: r.quick ? 1 : 0, bots: r.bots, level: r.level, host: r.members[0]?.id, playing: r.match ? 1 : 0, size: this.size(r), ok: this.canStart(r) ? 1 : 0,
+    this.cast(r, 'lobby', { code: r.code, mode: r.mode, quick: r.quick ? 1 : 0, bots: r.bots, level: r.level, venue: r.venue, host: r.members[0]?.id, playing: r.match ? 1 : 0, size: this.size(r), ok: this.canStart(r) ? 1 : 0,
       soon: r.startAt ? Math.max(0, r.startAt - Date.now()) : 0, players: r.members.map(p => ({ id: p.id, name: p.name, team: p.team, ready: p.ready, pad: p.pad, kit: p.kit, on: p.send ? 1 : 0 })) });
   }
 
@@ -143,7 +145,7 @@ export class Rooms {
     const roster = r.members.map((p, j) => { p.j = j; return { peer: p.id, name: p.name, team: p.team, nr: p.nr, bot: 0 }; });
     let n = 0;
     for (const t of [0, 1]) while (roster.filter(x => x.team === t).length < this.size(r) / 2) roster.push({ peer: 'bot' + n, name: 'Bot ' + ++n, team: t, bot: 1 });
-    r.roster = roster;
+    r.roster = roster; r.ground = pickVenue(r.venue);
     r.kits = pickKits(...[0, 1].map(t => r.members.find(p => p.team === t)?.kit ?? null));     // der erste Spieler eines Teams bestimmt das Trikot
     r.match = createMatch({ roster, time: this.matchTime, mode: r.mode === 'duel' ? 'duel' : 'match', level: r.level });
     r.acc = 0; r.since = 0;
@@ -151,7 +153,7 @@ export class Rooms {
     this.push(r);
   }
 
-  sendStart(r, p) { p.send?.('start', { roster: r.roster, kits: r.kits, me: p.j, mode: r.mode === 'duel' ? 'duel' : 'match' }); }
+  sendStart(r, p) { p.send?.('start', { roster: r.roster, kits: r.kits, venue: r.ground, me: p.j, mode: r.mode === 'duel' ? 'duel' : 'match' }); }
 
   /** Vom Server-Takt aufgerufen. Ein Fehler in einem Raum darf nie andere Räume treffen. */
   tick(dt, now = Date.now()) {

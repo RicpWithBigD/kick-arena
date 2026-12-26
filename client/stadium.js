@@ -19,11 +19,12 @@ function pitch(scene) {
   });
   lines.colorSpace = THREE.NoColorSpace;
   const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.93, envMapIntensity: 0.25 });
+  const u = { uLines: { value: lines }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uOut: { value: new THREE.Vector3() }, uWet: { value: 0 } };
   mat.onBeforeCompile = s => {
-    s.uniforms.uLines = { value: lines };
+    Object.assign(s.uniforms, u);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = (modelMatrix * vec4(position, 1.0)).xyz;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vW; uniform sampler2D uLines;
+      varying vec3 vW; uniform sampler2D uLines; uniform vec3 uTint, uOut; uniform float uWet;
       float h21(vec2 p){ p = fract(p * vec2(234.34, 435.345)); p += dot(p, p + 34.23); return fract(p.x * p.y); }
       float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(h21(i), h21(i+vec2(1,0)), f.x), mix(h21(i+vec2(0,1)), h21(i+vec2(1,1)), f.x), f.y); }`)
       .replace('#include <map_fragment>', `
@@ -41,14 +42,17 @@ function pitch(scene) {
       g *= mix(1.0, 0.58 + fine * 0.84, near_); g *= mix(1.0, 0.55 + blade * 0.95, near2);
       float wear = smoothstep(5.0, 0.0, length((q - vec2(sign(q.x) * ${(L - 1.2).toFixed(1)}, 0.0)) * vec2(1.4, 0.8))) * vn(q * 2.6);
       g = mix(g, vec3(0.16, 0.15, 0.07), wear * 0.28);
+      g *= uTint;
       vec2 uvL = vec2((q.x + ${PW / 2}.0) / ${PW}.0, 1.0 - (q.y + ${PH / 2}.0) / ${PH}.0);
       float line = texture2D(uLines, uvL).r;
       g = mix(g, vec3(0.74, 0.78, 0.74) * (0.72 + 0.32 * fine), line * (0.80 + 0.14 * fine));
       float out_ = step(${W}.0, abs(q.y)) + step(${L}.0, abs(q.x)) * step(${GW.toFixed(1)}, abs(q.y));
-      g = mix(g, vec3(0.035, 0.05, 0.085) * (0.8 + big * 0.4), clamp(out_, 0.0, 1.0));
-      diffuseColor.rgb = g;`);
+      g = mix(g, uOut * (0.8 + big * 0.4), clamp(out_, 0.0, 1.0));
+      diffuseColor.rgb = g;`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nfloat pool = smoothstep(0.25, 0.85, vn(q * 0.4 + 7.0) * 0.55 + vn(q * 1.7) * 0.3 + vn(q * 6.0) * 0.15); roughnessFactor += uWet * (0.1 - 0.16 * pool + (vn(q * vec2(60.0, 28.0)) - 0.5) * 0.22 * clamp(1.0 - px * 22.0, 0.0, 1.0));');
   };
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(130, 100), mat); m.rotation.x = -Math.PI / 2; m.receiveShadow = true; scene.add(m);
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(420, 420), mat); m.rotation.x = -Math.PI / 2; m.receiveShadow = true; scene.add(m);
+  return p => { u.uTint.value.set(...p.tint); u.uOut.value.set(...p.out); u.uWet.value = p.rough < 0.6 ? 1 : 0; mat.roughness = p.rough; };
 }
 
 function goals(scene) {
@@ -112,9 +116,9 @@ const ribbon = len => {
   const t = canvas(1024, 48, (g, w, h) => { g.fillStyle = '#060a16'; g.fillRect(0, 0, w, h); g.font = "700 30px 'Bahnschrift','Arial',sans-serif"; g.textBaseline = 'middle'; g.fillStyle = '#a9c8ff'; for (let i = 0; i < 4; i++) g.fillText('KICK ARENA', 40 + i * 256, h / 2 + 2); });
   t.wrapS = THREE.RepeatWrapping; t.repeat.x = len / 22; t.colorSpace = THREE.SRGBColorSpace; return t;
 };
-const ROWS = 12, RISE = 0.52, DEPTH = 0.85;
-function stands(scene, density) {
-  const concrete = new THREE.MeshStandardMaterial({ color: 0x1f2430, roughness: 0.95 }), spots = [], seats = [];
+const RISE = 0.52, DEPTH = 0.85;
+function stands(scene, density, { rows: ROWS, roof: covered, wall, seats: seatCols, concrete: grey }) {
+  const concrete = new THREE.MeshStandardMaterial({ color: grey, roughness: 0.95 }), spots = [], seats = [];
   const block = (len, x, z, ry) => {                        // Tribünenblock; lokale +z-Richtung zeigt nach hinten
     const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = ry; scene.add(g); g.updateMatrixWorld();
     const shape = new THREE.Shape(); shape.moveTo(0, 0); shape.lineTo(0, 1.2);
@@ -128,7 +132,8 @@ function stands(scene, density) {
       if (Math.random() < density) spots.push([v, ry]);
     }
     const depth = ROWS * DEPTH, top = 1.2 + ROWS * RISE;
-    g.add(box(len, 5.5, 0.4, concrete, 0, top + 1.2, depth + 0.2));
+    if (wall) g.add(box(len, wall, 0.4, concrete, 0, top - 1.55 + wall / 2, depth + 0.2)); else g.add(box(len, 0.06, 0.06, concrete, 0, top + 0.75, depth), box(len, 0.06, 0.06, concrete, 0, top + 0.25, depth));
+    if (!covered) return;
     const band = new THREE.Mesh(new THREE.PlaneGeometry(len, 0.55), new THREE.MeshBasicMaterial({ map: ribbon(len), color: 0x8a8f9c })); band.position.set(0, top + 2.3, depth - 0.02); band.rotation.y = Math.PI; g.add(band);
     const roof = box(len + 1, 0.3, depth + 3, new THREE.MeshStandardMaterial({ color: 0x151b2a, roughness: 0.6, metalness: 0.4 }), 0, top + 4.6, depth / 2 - 0.4); roof.rotation.x = 0.09; g.add(roof);
     const strip = box(len, 0.16, 0.3, new THREE.MeshBasicMaterial({ color: new THREE.Color(2.6, 2.9, 3.4) }), 0, top + 4.95, -1.75); g.add(strip);
@@ -139,7 +144,7 @@ function stands(scene, density) {
 
   const seatGeo = new THREE.BoxGeometry(0.5, 0.42, 0.12); seatGeo.translate(0, 0.34, 0.2);
   const seat = new THREE.InstancedMesh(seatGeo, new THREE.MeshStandardMaterial({ roughness: 0.6 }), seats.length), o = new THREE.Object3D(), c = new THREE.Color();
-  seats.forEach(([v, ry], i) => { o.position.copy(v); o.rotation.y = ry; o.updateMatrix(); seat.setMatrixAt(i, o.matrix); seat.setColorAt(i, c.set(v.x < 0 ? 0x122a5c : 0x4f1420).multiplyScalar(0.8 + Math.random() * 0.3)); });
+  seats.forEach(([v, ry], i) => { o.position.copy(v); o.rotation.y = ry; o.updateMatrix(); seat.setMatrixAt(i, o.matrix); seat.setColorAt(i, c.set(seatCols[v.x < 0 ? 0 : 1]).multiplyScalar(0.8 + Math.random() * 0.3)); });
   scene.add(seat);
 
   // Zuschauer: eine einzige Zeichenoperation, Bewegung komplett auf der Grafikkarte
@@ -197,27 +202,87 @@ function floodlights(scene) {
   }
 }
 
+/** Himmel: Verlauf, Sonne, Wolken und Sterne aus einer Formel. */
 function sky(scene) {
-  const m = new THREE.Mesh(new THREE.SphereGeometry(180, 32, 16), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false,
+  const c = () => ({ value: new THREE.Vector3() }), u = { uLow: c(), uTop: c(), uGlow: c(), uCloudCol: c(), uSunCol: c(), uSun: c(), uStars: { value: 1 }, uCloud: { value: 0 }, uTime: { value: 0 } };
+  const m = new THREE.Mesh(new THREE.SphereGeometry(300, 32, 20), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: u,
     vertexShader: 'varying vec3 v; void main(){ v = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: `varying vec3 v; float h(vec3 p){ return fract(sin(dot(p, vec3(12.9, 78.2, 37.7))) * 43758.5); }
-      void main(){ float y = max(v.y, 0.0); vec3 c = mix(vec3(0.012, 0.018, 0.042), vec3(0.002, 0.004, 0.012), pow(y, 0.55)); c += vec3(0.018, 0.012, 0.022) * exp(-y * 7.0);
-      vec3 q = floor(v * 190.0); float s = h(q); c += step(0.9985, s) * vec3(0.5, 0.55, 0.7) * smoothstep(0.15, 0.5, y) * h(q + 1.0); gl_FragColor = vec4(c, 1.0); #include <colorspace_fragment>
-      }`.replace('; #include', ';\n#include') }));
+    fragmentShader: `varying vec3 v; uniform vec3 uLow, uTop, uGlow, uCloudCol, uSunCol, uSun; uniform float uStars, uCloud, uTime;
+      float h(vec3 p){ return fract(sin(dot(p, vec3(12.9, 78.2, 37.7))) * 43758.5); }
+      float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(h(vec3(i, 0.0)), h(vec3(i + vec2(1, 0), 0.0)), f.x), mix(h(vec3(i + vec2(0, 1), 0.0)), h(vec3(i + vec2(1, 1), 0.0)), f.x), f.y); }
+      void main(){
+        vec3 d = normalize(v); float y = max(d.y, 0.0); vec3 c = mix(uLow, uTop, pow(y, 0.55)) + uGlow * exp(-y * 7.0);
+        vec3 q = floor(d * 190.0); c += uStars * step(0.9985, h(q)) * vec3(0.5, 0.55, 0.7) * smoothstep(0.15, 0.5, y) * h(q + 1.0);
+        float s = max(dot(d, uSun), 0.0); c += uSunCol * (pow(s, 1400.0) * 6.0 + pow(s, 40.0) * 0.35 + pow(s, 6.0) * 0.16);
+        if (uCloud > 0.0) { vec2 p = d.xz / (y + 0.16) * 1.5 + uTime * 0.006; float f = n2(p) * 0.5 + n2(p * 2.1 + 3.0) * 0.27 + n2(p * 4.3 + 9.0) * 0.15 + n2(p * 9.0) * 0.08; float a = smoothstep(0.46, 0.78, f) * smoothstep(0.0, 0.14, y) * uCloud; c = mix(c, uCloudCol * (0.72 + 0.5 * smoothstep(0.85, 0.5, f)), a); }
+        gl_FragColor = vec4(c, 1.0);
+        #include <colorspace_fragment>
+      }` }));
   scene.add(m);
+  const set = (l, sun) => { u.uLow.value.set(...l.low); u.uTop.value.set(...l.top); u.uGlow.value.set(...l.glow); u.uCloudCol.value.set(...l.cloudCol); u.uSunCol.value.set(...l.sunCol); u.uSun.value.set(...sun).normalize(); u.uStars.value = l.stars; u.uCloud.value = l.cloud; };
+  return { set, time: u.uTime };
+}
+
+const dice = seed => () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };       // immer dieselbe Kulisse
+function trees(scene, low) {
+  const r = dice(77), blobs = [], trunks = [], o = new THREE.Object3D(), c = new THREE.Color();
+  for (let i = 0; i < (low ? 80 : 190); i++) {
+    const a = r() * 6.283, far = r(), x = Math.cos(a) * (L + 17 + far * 48), z = Math.sin(a) * (W + 15 + far * 46), s = 0.8 + r() * 0.75; if (Math.abs(x) < L + 13 && Math.abs(z) < W + 11) continue;
+    trunks.push([x, z, s]); const tone = r(); for (let k = 0; k < 9; k++) { const b = r() * 6.283, h = r(), w = 2.1 * Math.sin(0.5 + h * 2.3); blobs.push([x + Math.cos(b) * w * s, (3.7 + h * 4.3) * s, z + Math.sin(b) * w * s, (1.75 - h * 0.55) * s, tone + (r() - 0.5) * 0.3]); }
+  }
+  const g = new THREE.SphereGeometry(1, low ? 8 : 14, low ? 6 : 10), p = g.attributes.position, v = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const w = 1 + 0.16 * Math.sin(v.x * 7 + v.y * 3) * Math.sin(v.y * 8 + v.z * 5) + 0.09 * Math.sin(v.z * 17 + v.x * 13) * Math.sin(v.y * 19); p.setXYZ(i, v.x * w, v.y * w * 0.86, v.z * w); }
+  // Laub: Rauschen färbt die Blätter und franst den Umriss aus, statt jedes Blatt zu modellieren
+  const mat = new THREE.MeshStandardMaterial({ roughness: 0.95, envMapIntensity: 0.4 }); mat.onBeforeCompile = s => {
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vL;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvL = (instanceMatrix * vec4(position, 1.0)).xyz;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+      varying vec3 vL; float lh(vec3 p){ p = fract(p * 0.3183 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+      float ln(vec3 p){ vec3 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(mix(lh(i), lh(i+vec3(1,0,0)), f.x), mix(lh(i+vec3(0,1,0)), lh(i+vec3(1,1,0)), f.x), f.y), mix(mix(lh(i+vec3(0,0,1)), lh(i+vec3(1,0,1)), f.x), mix(lh(i+vec3(0,1,1)), lh(i+vec3(1,1,1)), f.x), f.y), f.z); }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+      float leafy = ln(vL * 5.5) * 0.6 + ln(vL * 13.0) * 0.4; if (dot(normalize(vNormal), normalize(vViewPosition)) < leafy * 0.85 - 0.08) discard;
+      diffuseColor.rgb *= 0.35 + leafy * 1.35;`); };
+  const leaf = new THREE.InstancedMesh(g, mat, blobs.length), wood = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.16, 0.28, 5, 7), new THREE.MeshStandardMaterial({ color: 0x4a3526, roughness: 1 }), trunks.length);
+  blobs.forEach(([x, y, z, s, t], i) => { o.position.set(x, y, z); o.rotation.set(t * 9, t * 23, 0); o.scale.setScalar(s); o.updateMatrix(); leaf.setMatrixAt(i, o.matrix); leaf.setColorAt(i, c.setHSL(0.235 + t * 0.06, 0.45, 0.13 + t * 0.07)); });
+  trunks.forEach(([x, z, s], i) => { o.position.set(x, 2.4 * s, z); o.rotation.set(0, 0, 0); o.scale.setScalar(s); o.updateMatrix(); wood.setMatrixAt(i, o.matrix); });
+  leaf.frustumCulled = wood.frustumCulled = false; scene.add(leaf, wood);
+}
+
+function city(scene) {
+  const r = dice(5), n = 110, tex = canvas(256, 512, (g, w, h) => { g.fillStyle = '#000'; g.fillRect(0, 0, w, h); for (let y = 6; y < h - 4; y += 9) for (let x = 5; x < w - 4; x += 8) if (r() < 0.22) { g.fillStyle = r() < 0.75 ? '#ffcf8a' : '#cfe0ff'; g.globalAlpha = 0.2 + r() * 0.8; g.fillRect(x, y, 3, 4); } });
+  tex.colorSpace = THREE.SRGBColorSpace; const geo = new THREE.BoxGeometry(1, 1, 1); geo.translate(0, 0.5, 0);
+  const m = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ color: 0x352c3c, roughness: 0.9, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.75 }), n), o = new THREE.Object3D();
+  for (let i = 0; i < n; i++) { const a = (i + r()) / n * 6.283, d = 150 + r() * 75, h = 9 + r() ** 3 * 34; o.position.set(Math.cos(a) * d * 1.12, 0, Math.sin(a) * d); o.rotation.y = -a; o.scale.set(9 + r() * 10, h, 9 + r() * 11); o.updateMatrix(); m.setMatrixAt(i, o.matrix); }
+  m.frustumCulled = false; scene.add(m);
+}
+
+function rain(scene, low, time) {
+  const n = low ? 700 : 2200, pos = new Float32Array(n * 6), end = new Float32Array(n * 2);
+  for (let i = 0; i < n; i++) { const x = (Math.random() - 0.5) * 84, y = Math.random() * 18, z = (Math.random() - 0.5) * 60; pos.set([x, y, z, x, y, z], i * 6); end[i * 2 + 1] = 1; }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('tip', new THREE.BufferAttribute(end, 1));
+  const m = new THREE.LineSegments(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uTime: time },
+    vertexShader: 'attribute float tip; uniform float uTime; varying float a; void main(){ vec3 p = position; float s = 21.0 + fract(p.x * 3.7) * 7.0; p.y = mod(p.y - uTime * s, 18.0) + tip * 0.62; p.x += p.y * 0.07; a = tip; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); a = (0.06 + 0.24 * tip) * smoothstep(1.0, 4.0, gl_Position.w); }',
+    fragmentShader: 'varying float a; void main(){ gl_FragColor = vec4(0.72, 0.8, 0.95, a); }' }));
+  m.frustumCulled = false; m.renderOrder = 3; scene.add(m);
 }
 
 export function buildStadium(scene, quality) {
-  sky(scene); pitch(scene); const nets = goals(scene), ads = boards(scene), crowd = stands(scene, quality === 'low' ? 0.35 : 0.82); floodlights(scene);
-  const joy = [0.1, 0.1];
+  const low = quality === 'low', heaven = sky(scene), turf = pitch(scene), nets = goals(scene), ads = boards(scene), joy = [0.1, 0.1], time = { value: 0 };
+  let crowd = null, group = null;
   return {
     near: ads.near,                                            // Glaswand vor der TV-Kamera
+    /** Tauscht die Kulisse aus. Rasen, Tore und Banden bleiben und bekommen nur andere Farben. */
+    change(look) {
+      if (group) { group.removeFromParent(); group.traverse(o => { o.geometry?.dispose(); for (const m of [o.material].flat()) if (m) { m.map?.dispose(); m.emissiveMap?.dispose(); m.dispose(); } o.dispose?.(); }); }
+      group = new THREE.Group(); scene.add(group); heaven.set(look.sky, look.key[2]); turf(look.pitch);
+      crowd = stands(group, (low ? 0.35 : 0.82) * look.stands.density, look.stands);
+      if (look.flood) floodlights(group); if (look.trees) trees(group, low); if (look.city) city(group); if (look.rain) rain(group, low, time);
+    },
     joy(team, v) { if (team < 0) { joy[0] = Math.max(joy[0], v); joy[1] = Math.max(joy[1], v); } else joy[team] = Math.max(joy[team], v); },
-    fans: crowd.fans,
+    fans: (...kits) => crowd.fans(...kits),
     get mood() { return Math.max(joy[0], joy[1]); },
     netHit(ball, power) { const n = nets[ball.x > 0 ? 1 : 0]; n.set(ball.x, ball.y, ball.z, Math.min(0.75, power)); },
     update(dt) {
-      crowd.uniforms.uTime.value += dt; for (const k of [0, 1]) joy[k] = Math.max(0.1, joy[k] - dt * 0.16); crowd.uniforms.uJoy.value.set(joy[0], joy[1]);
+      time.value += dt; heaven.time.value += dt; crowd.uniforms.uTime.value += dt; for (const k of [0, 1]) joy[k] = Math.max(0.1, joy[k] - dt * 0.16); crowd.uniforms.uJoy.value.set(joy[0], joy[1]);
       for (const n of nets) n.w *= Math.exp(-dt * 2.6);
       for (const t of ads) t.offset.x = (t.offset.x + dt * 0.012) % 1;
     },

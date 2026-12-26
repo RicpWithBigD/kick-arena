@@ -6,6 +6,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { buildStadium } from './stadium.js';
+import { LOOKS } from './venues.js';
 import { Figure, DUMMY, WALL } from './figure.js';
 import { getKit, pickOthers } from '../shared/kits.js';
 import { L, W, GD, BR, ACT, clamp } from '../shared/core.js';
@@ -49,14 +50,14 @@ export class World {
     this.scene = new THREE.Scene(); this.scene.fog = new THREE.Fog(0x0a1020, 75, 190);
     this.camera = new THREE.PerspectiveCamera(50, 1, 0.1, 400); this.camera.position.set(-30, 14, 0);
     const env = new THREE.PMREMGenerator(r); this.scene.environment = env.fromScene(new RoomEnvironment(), 0.04).texture; this.scene.environmentIntensity = 0.28; env.dispose();
-    this.scene.add(new THREE.HemisphereLight(0xc4d2ee, 0x2c3d24, 0.55));
+    this.scene.add(this.hemi = new THREE.HemisphereLight(0xc4d2ee, 0x2c3d24, 0.55)); this.fills = [];
     const key = new THREE.DirectionalLight(0xfff6ea, 2.5); key.position.set(-24, 42, 26); key.castShadow = true; key.shadow.mapSize.setScalar(quality === 'high' ? 4096 : 2048);
     Object.assign(key.shadow.camera, { left: -38, right: 38, top: 28, bottom: -28, near: 5, far: 110 }); key.shadow.bias = -0.0004; key.shadow.normalBias = 0.03; this.scene.add(key); this.key = key;
     for (const [x, z, i] of [[34, -26, 1.7], [30, 28, 0.7]]) {      // Flutlicht aus mehreren Ecken; auf "Hoch" wirft auch das zweite Schatten
-      const l = new THREE.DirectionalLight(0xe6eeff, i); l.position.set(x, 36, z); this.scene.add(l);
+      const l = new THREE.DirectionalLight(0xe6eeff, i); l.position.set(x, 36, z); this.scene.add(l); this.fills.push(l);
       if (quality === 'high' && i > 1) { l.castShadow = true; l.shadow.mapSize.setScalar(2048); Object.assign(l.shadow.camera, { left: -38, right: 38, top: 28, bottom: -28, near: 5, far: 110 }); l.shadow.bias = -0.0005; l.shadow.normalBias = 0.035; }
     }
-    this.stadium = buildStadium(this.scene, quality);
+    this.stadium = buildStadium(this.scene, quality); this.setVenue(0);
 
     this.ball = new THREE.Mesh(new THREE.SphereGeometry(BR, 40, 28), new THREE.MeshStandardMaterial({ map: ballTexture(), roughness: 0.38 })); this.ball.castShadow = true; this.scene.add(this.ball);
     this.shade = new THREE.Mesh(new THREE.CircleGeometry(BR * 1.25, 24), new THREE.MeshBasicMaterial({ color: 0, transparent: true, opacity: 0.35, depthWrite: false })); this.shade.rotation.x = -Math.PI / 2; this.scene.add(this.shade);
@@ -98,6 +99,16 @@ export class World {
   }
 
   clear() { for (const f of [...this.players, ...this.keepers, ...this.wall, this.ref]) if (f) { f.tag?.material.map.dispose(); f.tag?.material.dispose(); f.dispose(); } this.players = []; this.keepers = []; this.wall = []; this.ref = null; }
+
+  /** Stadion wechseln (Index aus shared/venues.js): Kulisse, Licht, Himmel und Nebel. */
+  setVenue(i) {
+    if (i === this.venue) return; this.venue = i;
+    const v = LOOKS[i], k = this.key; this.stadium.change(v);
+    k.color.set(v.key[0]); k.intensity = v.key[1]; k.position.set(...v.key[2]); this.fills.forEach((l, j) => { l.color.set(v.fill[0]); l.intensity = v.fill[j + 1]; l.castShadow = !j && this.quality === 'high' && v.fill[1] > 1; });
+    this.hemi.color.set(v.hemi[0]); this.hemi.groundColor.set(v.hemi[1]); this.hemi.intensity = v.hemi[2];
+    this.scene.fog.color.set(v.fog[0]); this.scene.fog.near = v.fog[1]; this.scene.fog.far = v.fog[2]; this.scene.environmentIntensity = v.env; this.renderer.toneMappingExposure = v.exposure;
+    if (this.kits) this.stadium.fans(...this.kits);
+  }
 
   /** kits: Trikotnummern beider Teams aus shared/kits.js */
   setup(roster, me, duel, kits) {

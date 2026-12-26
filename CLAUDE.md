@@ -22,9 +22,9 @@ Aktueller Stand, offene Punkte und Fahrplan: `docs/STATUS.md` (nach jeder Phase 
 
 ## Aufbau
 - `shared/`: Spiellogik, identisch auf Server, im Browser und in Tests. Kein DOM, kein Three.js, kein `Math.random` (nur `m.rng`).
-  - `match.js` Ablauf und Snapshots · `player.js` Bewegung · `kick.js` Schuss, Pass, Ballkontrolle, Tackling · `ball.js` Physik · `keeper.js` Torwart · `bot.js` KI · `referee.js` Fouls/Karten/Standards · `duel.js` Freistoß-Duell
+  - `match.js` Ablauf und Snapshots · `player.js` Bewegung · `kick.js` Schuss, Pass, Ballkontrolle, Tackling · `ball.js` Physik · `keeper.js` Torwart · `bot.js` KI · `referee.js` Fouls/Karten/Standards · `duel.js` Freistoß-Duell · `kits.js` Trikots und Kontrast · `venues.js` Stadionliste
 - `server/`: `app.js` HTTP/WebSocket/Takt · `rooms.js` Lobby, Matches, Wiedereinstieg · `static.js` Dateien (nur freigegebene Ordner)
-- `client/`: `main.js` Ablauf und Menüs · `game.js` Vorausberechnung und Glättung · `world.js` Renderer, Licht, Kamera · `stadium.js` · `figure.js` Spielermodell und Animation · `replay.js` Jubelkamera und Zeitlupe · `assets/` fertige Modelle, erzeugt mit `tools/build_human.py` (Herkunft: `assets/LIZENZEN.md`) · `input.js` · `audio.js` · `net.js`
+- `client/`: `main.js` Ablauf und Menüs · `game.js` Vorausberechnung und Glättung · `world.js` Renderer, Licht, Kamera · `stadium.js` Kulisse · `venues.js` Licht, Himmel und Klang je Stadion · `figure.js` Spielermodell und Animation · `replay.js` Jubelkamera und Zeitlupe · `assets/` fertige Modelle, erzeugt mit `tools/build_human.py` (Herkunft: `assets/LIZENZEN.md`) · `input.js` · `audio.js` · `net.js`
 
 ## Regeln, die leicht kaputtgehen
 - `stepPlayer()` darf nur von Spieler und Eingabe abhängen, sonst weicht die Vorausberechnung im Browser vom Server ab (Test vorhanden).
@@ -37,4 +37,7 @@ Aktueller Stand, offene Punkte und Fahrplan: `docs/STATUS.md` (nach jeder Phase 
 - Stil: halbrealistisch, nah an TV-Fußball (Entscheidung des Besitzers). Keine echten Vereins- oder Markenzeichen.
 - Volle und leichte Figur teilen sich die Punkte, nur die Dreiecksliste (`idx`/`idxLow`) unterscheidet sich.
 - Knochengewichte der Figuren müssen exakt 255 ergeben, sonst zittern Säume.
+- Trikots und Stadion eines Matches legt der Server fest (`start`-Nachricht), der Browser wählt nur im Solo-Modus selbst. Neue Trikots müssen `test/kits.test.js` bestehen.
+- Reihenfolge in `shared/venues.js` und `client/venues.js` muss gleich sein.
+- `AudioContext` und berechnete Klänge brauchen dieselbe Abtastrate (`RATE`), sonst bleibt der Ton stumm.
 - Neue ausgelieferte Ordner in `server/static.js` freigeben.

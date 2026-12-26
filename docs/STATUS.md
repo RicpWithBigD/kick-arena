@@ -1,6 +1,6 @@
 # Projektstand (26.12.2026, Version 3.0.0)
 
-Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 57 %** (Schätzung, kein Messwert).
+Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 63 %** (Schätzung, kein Messwert).
 
 ## Fertig und getestet
 - Gemeinsame Spiellogik für Server und Browser, reproduzierbar über Startwert
@@ -14,12 +14,16 @@ Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 57 %** (Schätz
 - Halbrealistische Grafik: vier anatomische Spielermodelle (CC0, MakeHuman) mit Gesichtern, Händen, Trikots und Torwarthandschuhen; Rasen, Stadion, Zuschauer, Flutlicht mit Doppelschatten, TV-Kamera, drei Qualitätsstufen
 - Torinszenierung: Jubelkamera mit vier Jubelarten, danach Zeitlupen-Wiederholung (`client/replay.js`), überspringbar mit der Schusstaste; nicht im Duell; auch online über eine künstlich schlechte Leitung geprüft
 - Leichte Figuren (ca. 14.000 statt 57.000 Dreiecke) auf Stufe Niedrig immer, auf Mittel ab etwa 8 m Abstand; bei dauerhaft unter 42 Bildern/s sinkt die Auflösung schrittweise
+- Freie Tastenbelegung für Tastatur, Maus und Controller (zwei Tasten je Aktion, Tausch bei Doppelbelegung). Strg ist gesperrt, weil Strg+W den Browser-Tab schließt
+- Acht Trikots mit Heim- und Auswärtsfassung, Rückennummer 1 bis 99, Vorschau in 3D. Ähnliche Teams weichen automatisch aus, Torwarte, Schiedsrichter und Fans passen sich an
+- Klang: berechnete Publikumsstimmen, Klatschrhythmen, Trillerpfeife, Stadionhall, Richtung und Entfernung, getrennte Regler. Pegel gemessen, aber noch nicht von Menschen angehört
+- Vier Stadien (Flutlicht-Arena, Abendrot, Stadtpark, Regennacht) mit eigenem Licht, Himmel und Klang; in der privaten Lobby wählt der Host, in der Schnellsuche der Zufall
 
 ## Nicht am echten Gerät bzw. im echten Einsatz geprüft
 - Controller, Klang, Spielgefühl durch Menschen, Partien über das Internet, schwächere PCs
 
 ## Bekannte Lücken
-- Keine Touch-Steuerung (Handy: nur Menüs), keine freie Tastenbelegung
+- Keine Touch-Steuerung (Handy: nur Menüs), Laufen am Controller fest auf dem linken Stick
 - Bewegungen sind berechnet, keine Aufnahmen echter Spieler (Motion Capture); Gesichter sind starr, Stoff schwingt nicht mit
 - Schüsse und Pässe werden online erst vom Server bestätigt, Verzögerungsausgleich gibt es nur bei Grätschen
 - Sehr schlechte Leitung (240 ms, 6 % Verlust): andere Figuren stehen in etwa 13 % der Bilder kurz still
@@ -30,10 +34,11 @@ Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 57 %** (Schätz
 1. ~~Fundament~~ 2. ~~Umbau in Module~~ 3. ~~Fairness, Torwart, Ball, Bots (erste Runde)~~ 5. ~~Freistoß-Duell~~
 4. Grafik: Grundlage steht. Halbrealistische Figuren, Torjubel und Zeitlupe fertig. Offen: Stoffbewegung, weitere Frisuren und Gesichter
 6. Multiplayer: Paketverlust und Verzögerungsausgleich fertig. Offen: Partien mit echten Spielern über das Internet
-7. Ausbau: Tastenbelegung, mehrere Stadien/Atmosphären, Trikotauswahl, bessere Klänge, Touch
+7. Ausbau: Tastenbelegung, Trikots, Klänge und Stadien fertig. Offen: Touch, Aussehen des Spielers wählbar
 
 ## Entscheidungen
 - 26.12.2026: Three.js/Node.js bleiben. Vollständige Neuschreibung in Module statt Textausschneiden aus `index.html`.
 - 26.12.2026: Banden-Arena ohne Aus und Ecken, passend zu kurzen, schnellen Matches.
 - 26.12.2026: Der Besitzer hat sich für einen halbrealistischen Look nahe an TV-Fußball entschieden (statt Arcade-Look).
+- 26.12.2026: Klänge werden berechnet statt heruntergeladen: keine Lizenzen, keine Ladezeit. Regen und Stadion ändern nur Optik und Klang, nie die Physik.
 - 26.12.2026: Figuren aus MakeHuman-Daten (CC0) statt Eigenbau: echte Anatomie ohne Lizenzkosten, Umwandlung per `tools/build_human.py`.

@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { WebSocket } from 'ws';
 import { createApp } from '../server/app.js';
+import { VENUES, cleanVenue } from '../shared/venues.js';
+import { LOOKS } from '../client/venues.js';
 import { resolveFile } from '../server/static.js';
 
 const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -28,20 +30,20 @@ for (const mode of ['1', 'duel']) test(`Schnellsuche ${mode}: zwei Spieler start
   const { client } = await setup(t), a = await client(), b = await client();
   a.send('join', { kind: 'quick', mode, name: 'Anna' }); b.send('join', { kind: 'quick', mode, name: 'Ben' });
   await a.until(c => c.n.st > 20, 'Spielstände'); await b.until(c => c.n.st > 20, 'Spielstände');
-  assert.equal(a.got.start.roster.length, 2); assert.equal(!!a.got.st.d, mode === 'duel'); assert.notEqual(a.got.start.me, b.got.start.me);
+  assert.equal(a.got.start.roster.length, 2); assert.equal(!!a.got.st.d, mode === 'duel'); assert.ok(VENUES[a.got.start.venue]); assert.equal(a.got.start.venue, b.got.start.venue); assert.notEqual(a.got.start.me, b.got.start.me);
 });
 
 test('Private 2v2-Lobby mit Code, Teamwechsel, Bots und Eingaben', async t => {
   const { client, app } = await setup(t), a = await client(), b = await client();
   a.send('join', { kind: 'create', mode: '1', name: '<b>A</b>' }); await a.until(c => c.got.lobby, 'Lobby');
   assert.ok(!/[<>]/.test(a.got.lobby.players[0].name));
-  a.send('set', { mode: '2', bots: 1, level: 2 });
+  a.send('set', { mode: '2', bots: 1, level: 2, venue: 2 });
   b.send('join', { kind: 'code', code: a.got.lobby.code.toLowerCase(), name: 'B' }); await b.until(c => c.got.lobby, 'Beitritt');
   b.send('set', { team: 0 }); await b.until(c => c.got.lobby.players[1]?.team === 0, 'Teamwechsel');
   b.send('start'); await b.until(c => c.got.err, 'nur Host startet');
   a.send('set', { ready: 1 }); b.send('set', { ready: 1 }); await a.until(c => c.got.lobby.ok, 'bereit');
   a.send('start'); await a.until(c => c.got.st, 'Match');
-  assert.equal(a.got.start.roster.length, 4);
+  assert.equal(a.got.start.roster.length, 4); assert.deepEqual([a.got.start.venue, b.got.start.venue], [2, 2]);
   a.send('in', { list: [{ n: 1, x: 1 }, { n: 2, x: 1 }] }); await a.until(c => c.me && c.me[0] === 2, 'Bestätigung der Eingabe');
   assert.equal([...app.rooms.rooms.values()][0].match.level, 2);
 });
@@ -82,6 +84,10 @@ test('Fehler in einem Raum beendet weder Server noch andere Räume', async t => 
   await a.until(c => c.got.abort, 'Abbruchmeldung');
   const n = b.n.st; await b.until(c => c.n.st > n + 5, 'anderer Raum läuft weiter');
   assert.equal(await (await fetch(`http://${url}/health`)).text(), 'ok');
+});
+
+test('Stadien: jedes hat ein Aussehen, fremde Werte werden zu Zufall', () => {
+  assert.equal(LOOKS.length, VENUES.length); for (const v of [9, -5, 1.5, '1', null, NaN]) assert.equal(cleanVenue(v), -1);
 });
 
 test('Unsinnige Nachrichten bringen den Server nicht zum Absturz', async t => {
