@@ -28,7 +28,7 @@ export function cleanBinds(raw) {
 
 export class Input {
   constructor(canvas, binds) {
-    this.binds = cleanBinds(binds); this.layout = null; this.capture = null; this.held = {}; this.swallow = 0;
+    this.binds = cleanBinds(binds); this.layout = null; this.touch = null; this.capture = null; this.held = {}; this.swallow = 0;
     this.keys = {}; this.hits = {}; this.was = {}; this.state = emptyInput(); this.charge = 0; this.mouse = { x: 0, y: 0, used: 0 }; this.pan = { x: 0, y: 0 }; this.onMenu = null; this.pads = {}; this.focus = 0;
     addEventListener('keydown', e => {
       if (this.capture) { e.preventDefault(); if (!e.repeat) this.caught(e.code); return; }
@@ -95,13 +95,14 @@ export class Input {
   get padType() { const g = this.pad(); return !g ? '' : /054c|dualsense|dualshock|playstation|wireless controller/i.test(g.id) ? 'ps' : 'xb'; }
 
   /** Neues Match: Zähler zurücksetzen, damit alte Tastendrücke nicht nachwirken. */
-  reset() { this.state = emptyInput(); this.charge = 0; this.hits = {}; this.was = { shoot: 1, pass: 1, tackle: 1, trick: 1 }; }
+  reset() { this.touch?.clear(); this.state = emptyInput(); this.charge = 0; this.hits = {}; this.was = { shoot: 1, pass: 1, tackle: 1, trick: 1 }; }
 
   /** fwd: Blickrichtung der Kamera als [x, z]; aim(): Zielpunkt der Maus */
   read(dt, fwd, active, aim) {
     const k = { ...this.keys }, g = this.pad(), s = this.state;
     for (const c in this.hits) k[c] = 1; this.hits = {};                    // ganz kurze Tastendrücke zählen auch bei niedriger Bildrate
-    const on = a => this.binds.keys[a].some(c => c && k[c]) || (!!g && this.binds.pad[a] >= 0 && !!g.buttons[this.binds.pad[a]]?.pressed);
+    const finger = this.touch?.active ? this.touch.frame() : null;
+    const on = a => !!finger?.[a] || this.binds.keys[a].some(c => c && k[c]) || (!!g && this.binds.pad[a] >= 0 && !!g.buttons[this.binds.pad[a]]?.pressed);
     let x = on('right') - on('left'), y = on('up') - on('down');
     const sprint = on('sprint'), curve = on('curve'), ask = on('ask'), now = { shoot: on('shoot'), pass: on('pass'), tackle: on('tackle'), trick: on('trick') };
     this.pan.x = this.pan.y = 0; let padUsed = false;
@@ -111,17 +112,18 @@ export class Input {
       if (ax || ay) { x = ax; y = -ay; padUsed = true; } this.pan.x = rx; this.pan.y = -ry;
       padUsed ||= g.buttons.some(q => q.pressed);
     }
-    if (padUsed) this.mouse.used = 0;
+    if (finger) { if (this.touch.x || this.touch.y) { x = this.touch.x; y = this.touch.y; } this.mouse.used = 0; }
+    if (padUsed) { this.mouse.used = 0; this.touch?.enable(false); }
     const byMouse = this.mouse.used > 0;
     const len = Math.hypot(x, y); if (len > 1) { x /= len; y /= len; }
     if (!active) { x = y = 0; }
     const right = [-fwd[1], fwd[0]];
     s.x = fwd[0] * y + right[0] * x; s.z = fwd[1] * y + right[1] * x; s.s = sprint && active ? 1 : 0; s.rq = ask && active ? 1 : 0;
-    const target = byMouse ? aim() : null; s.m = target ? 1 : 0; if (target) { s.tx = target.x; s.ty = target.y; s.tz = target.z; }
+    const target = byMouse ? aim() : finger && active ? this.touch.aim : null; s.m = target ? 1 : 0; if (target) { s.tx = target.x; s.ty = target.y; s.tz = target.z; }
     const hit = n => now[n] && !this.was[n] && active, tap = now.shoot && !this.was.shoot;            // tap: auch außerhalb des Spiels, z. B. zum Überspringen der Wiederholung
     if (!active) this.charge = 0;
     else if (now.shoot && !(this.was.shoot && !this.charge)) this.charge = Math.min(1, this.charge + dt / 0.9);
-    else if (this.was.shoot && this.charge) { s.sh++; s.pw = Math.max(0.2, this.charge); s.fs = curve ? (x < -0.25 ? -1 : x > 0.25 ? 1 : (target ? Math.sign(this.mouse.x) || 1 : 1)) : 0; this.charge = 0; }
+    else if (this.was.shoot && this.charge) { s.sh++; s.pw = Math.max(0.2, this.charge); s.fs = curve ? (x < -0.25 ? -1 : x > 0.25 ? 1 : (target ? Math.sign(this.mouse.x) || 1 : 1)) : 0; this.charge = 0; if (finger) this.touch.fired(); }
     if (hit('pass')) s.p++; if (hit('tackle')) s.t++; if (hit('trick')) s.k++;
     this.was = now;
     return { target, tap, usesPad: padUsed };
@@ -129,7 +131,7 @@ export class Input {
 
   /** Menübedienung per Controller. */
   menu(buttons, back) {
-    this.hits = {};
+    this.hits = {}; this.touch?.clear();
     const g = this.pad(), c = this.capture; if (!g) return;
     if (c) {                                                                // neue Controller-Taste wird gesucht
       const i = g.buttons.findIndex((b, j) => b.pressed && !this.held[j]); g.buttons.forEach((b, j) => { if (!b.pressed) this.held[j] = false; });

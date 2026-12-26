@@ -1,0 +1,58 @@
+// Touch-Steuerung: links ein Stick, der dort erscheint, wo der Daumen aufsetzt, rechts Knöpfe.
+// Liefert pro Bild Richtung und gedrückte Aktionen an input.js. Gezielt wird wie beim Controller über den Stick,
+// nur beim eigenen Schuss im Duell verschiebt der Stick einen sichtbaren Zielpunkt im Tor.
+import { L, GW, GH } from '../shared/core.js';
+
+const R = 54, DEAD = 0.16, SPRINT = 1.3;                       // Stickradius in Pixel; ab dem 1,3-fachen Ausschlag wird gesprintet
+
+export class Touch {
+  constructor(root = null) {
+    this.root = root; this.active = false; this.mode = ''; this.curve = false; this.center(); this.clear();
+    if (!root) return;
+    this.base = root.querySelector('#stick'); this.knob = this.base.firstElementChild; this.buttons = [...root.querySelectorAll('[data-t]')];
+    this.enable(matchMedia('(hover: none) and (pointer: coarse)').matches);
+    // Wer tippt, bekommt die Touch-Knöpfe; wer eine echte Maus bewegt, nicht.
+    addEventListener('pointerdown', e => { if (e.pointerType !== 'touch') return; this.enable(true); if (e.target.id === 'c') e.preventDefault(); }, true);
+    addEventListener('pointermove', e => { if (e.pointerType === 'mouse' && (e.movementX || e.movementY)) this.enable(false); }, true);
+    addEventListener('blur', () => this.clear()); document.addEventListener('visibilitychange', () => this.clear());
+    root.addEventListener('pointerdown', e => {
+      e.preventDefault(); const b = e.target.closest('[data-t]');
+      if (b) { if (b.dataset.t !== 'menu') this.hold(b, e.pointerId); this.press(b.dataset.t); this.draw(); return; }
+      if (this.finger !== null || e.clientX > innerWidth * 0.5) return;
+      this.finger = e.pointerId; this.cx = e.clientX; this.cy = e.clientY; this.hold(root, e.pointerId); this.draw();
+    });
+    root.addEventListener('pointermove', e => {
+      if (e.pointerId !== this.finger) return;
+      const dx = e.clientX - this.cx, dy = e.clientY - this.cy, d = Math.hypot(dx, dy), far = R * 1.6; if (d > far) { this.cx += dx * (1 - far / d); this.cy += dy * (1 - far / d); }    // Stick wandert mit
+      this.move((e.clientX - this.cx) / R, (this.cy - e.clientY) / R); this.draw();
+    });
+    const end = e => { if (e.pointerId === this.finger) { this.finger = null; this.move(0, 0); } const a = this.held[e.pointerId]; if (a) { delete this.held[e.pointerId]; this.lift(a); } this.draw(); };
+    for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) root.addEventListener(t, end);
+  }
+
+  hold(el, id) { if (el.dataset.t) this.held[id] = el.dataset.t; try { el.setPointerCapture(id); } catch { /* Finger schon wieder weg */ } }
+  enable(on) { if (on === this.active) return; this.active = on; if (!on) this.clear(); if (this.root) document.body.classList.toggle('touch', on); }
+
+  /** Welche Knöpfe sinnvoll sind: 'solo' (1 gegen 1), 'duo' (2 gegen 2), 'shooter' oder 'keeper' im Duell */
+  show(mode) { if (mode === this.mode) return; this.mode = mode; this.curve = false; this.center(); if (this.root) { this.root.className = mode; this.root.querySelector('[data-t=shoot]').textContent = mode === 'keeper' ? 'Hechten' : 'Schuss'; this.draw(); } }
+
+  center() { this.goal = { x: L, y: GH / 2, z: 0 }; }
+  /** Zielpunkt im Duell, sonst null. Bleibt stehen, wenn der Daumen den Stick loslässt. */
+  get aim() { return this.mode === 'shooter' ? this.goal : null; }
+
+  // ---------- Zustand, ohne Browser testbar ----------
+  clear() { this.x = this.y = 0; this.sprint = false; this.down = {}; this.hits = {}; this.held = {}; this.finger = null; if (this.base) this.draw(); }
+  move(x, y) { const d = Math.hypot(x, y); this.sprint = d > SPRINT; if (d < DEAD) { this.x = this.y = 0; return; } const k = Math.min(1, (d - DEAD) / (1 - DEAD)) / d; this.x = x * k; this.y = y * k; if (this.mode === 'shooter') { this.goal.z = this.x * (GW + 0.4); this.goal.y = GH / 2 + this.y * (GH / 2 + 0.2); if (this.goal.y < 0.3) this.goal.y = 0.3; } }
+  press(a) { if (a === 'menu') { this.clear(); this.onMenu?.(); } else if (a === 'curve') this.curve = !this.curve; else this.down[a] = this.hits[a] = true; }
+  lift(a) { this.down[a] = false; }
+  /** Einmal pro Bild: kurze Tipper zählen auch, wenn der Finger schon wieder weg ist. */
+  frame() { const on = { ...this.down }; for (const a in this.hits) on[a] = true; this.hits = {}; on.curve = this.curve; on.sprint = this.sprint; return on; }
+  /** Nach einem Schuss ist der vorgemerkte Effet verbraucht. */
+  fired() { this.curve = false; if (this.root) this.draw(); }
+
+  draw() {
+    const s = this.base.style, f = this.finger !== null, d = Math.hypot(this.x, this.y), k = this.sprint ? SPRINT : 1;
+    s.left = f ? this.cx + 'px' : ''; s.top = f ? this.cy + 'px' : ''; this.base.classList.toggle('on', f); this.base.classList.toggle('sprint', this.sprint); this.knob.style.transform = d ? `translate(${this.x * R * k}px, ${-this.y * R * k}px)` : '';
+    for (const b of this.buttons) b.classList.toggle('on', b.dataset.t === 'curve' ? this.curve : !!this.down[b.dataset.t]);
+  }
+}

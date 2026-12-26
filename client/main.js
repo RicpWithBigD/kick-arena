@@ -8,6 +8,7 @@ import { Game } from './game.js';
 import { Replay } from './replay.js';
 import { Net } from './net.js';
 import { Input, defaultBinds } from './input.js';
+import { Touch } from './touch.js';
 import { sound, unlock, setVolume, crowd, bake, listen, setVenue, debugAudio } from './audio.js';
 import { L, clamp } from '../shared/core.js';
 
@@ -19,7 +20,7 @@ if (!['low', 'mid', 'high'].includes(opt.quality)) opt.quality = 'high';
 
 let world, game = null, demo = null, screen = 'main', lobby = null, lastSolo = null, paused = false, aim = null, resultAt = 0, hudOld = {}, playT = 0;
 const savedKeys = () => { try { return JSON.parse(store.get('keys', 'null')); } catch { return null; } };
-const input = new Input($('#c'), savedKeys()), replay = new Replay();
+const input = new Input($('#c'), savedKeys()), replay = new Replay(), touch = input.touch = new Touch($('#touch'));
 
 const say = t => { const e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(say.t); say.t = setTimeout(() => e.classList.remove('on'), 3200); };
 const text = (id, v) => { if (hudOld[id] !== v) { hudOld[id] = v; $(id).textContent = v; } };
@@ -35,7 +36,7 @@ function begin(o) {
   replay.stop(); demo = null; game = new Game({ ...o, send: (k, d) => net.send(k, d) }); game.kits = o.kits || [0, 2]; input.reset(); hudOld = {}; resultAt = 0; playT = 0;
   ground(o.venue); world.setup(o.roster, o.me, o.mode === 'duel', game.kits); show('game'); $('#duel').style.display = o.mode === 'duel' ? 'flex' : 'none'; $('#role').textContent = ''; $('#big').textContent = ''; $('#banner').classList.remove('on');
   const duo = o.roster.length === 2; for (const t of [0, 1]) { const e = $('#n' + t), c = getKit(game.kits[t]).jersey; e.textContent = duo ? o.roster.find(r => r.team === t).name : teamName(t); e.style.background = css(c); e.style.color = ink(c); }
-  refreshKeys(); $('#keys').style.opacity = 1;
+  refreshKeys(); $('#keys').style.opacity = 1; if (touch.active && innerHeight > innerWidth) say('Quer gehalten siehst du mehr vom Platz.');
   if (o.mode === 'duel') $('#keys').textContent = '';
 }
 function solo(mode) {
@@ -83,10 +84,10 @@ function hud(v, dt) {
   const s = v.s, m = me(), sec = Math.max(0, Math.ceil(s.tl)), p = v.p[game.me]; playT += dt;
   text('#s0', s.sc[0]); text('#s1', s.sc[1]); text('#clock', s.d ? (s.d.n < 10 ? `Runde ${Math.floor(s.d.n / 2) + 1}/5` : 'Sudden Death') : s.ot ? 'Golden Goal' : `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`);
   const n = s.ph === 'cd' ? Math.ceil(s.ct) : 0; if (n && hudOld['#big'] !== String(n)) sound.count(); text('#big', n ? String(n) : '');
-  let role = '';
+  let role = ''; touch.show(s.d ? (s.d.sh === game.me ? 'shooter' : 'keeper') : game.roster.length > 2 ? 'duo' : 'solo');
   if (s.ph === 'fk') role = s.fk[0] === game.me ? (s.fk[1] ? 'Elfmeter: zielen und schießen' : 'Freistoß: zielen und schießen') : s.fk[1] ? 'Elfmeter' : 'Freistoß'; else if (p?.off) role = 'Platzverweis: zurück nach dem nächsten Tor';
   if (s.d) {
-    const mine = s.d.sh === game.me, t = Math.ceil(s.d.t); role = s.d.st === 'prep' ? (mine ? 'Du schießt' : 'Du bist Torwart') : s.d.st === 'aim' ? (mine ? `Schieß! ${t} s` : `${input.keyName(input.binds.keys.left.find(Boolean))}/${input.keyName(input.binds.keys.right.find(Boolean))} bewegen, ${input.label('shoot')} hechtet (${input.keyName(input.binds.keys.up.find(Boolean))} hoch, ${input.keyName(input.binds.keys.down.find(Boolean))} flach)`) : '';
+    const mine = s.d.sh === game.me, t = Math.ceil(s.d.t); role = s.d.st === 'prep' ? (mine ? 'Du schießt' : 'Du bist Torwart') : s.d.st === 'aim' ? (mine ? `Schieß! ${t} s` : touch.active ? 'Stick bewegt, „Hechten“ springt (Stick hoch: hoch, runter: flach)' : `${input.keyName(input.binds.keys.left.find(Boolean))}/${input.keyName(input.binds.keys.right.find(Boolean))} bewegen, ${input.label('shoot')} hechtet (${input.keyName(input.binds.keys.up.find(Boolean))} hoch, ${input.keyName(input.binds.keys.down.find(Boolean))} flach)`) : '';
     const key = JSON.stringify(s.d.res) + s.d.sh; if (hudOld.duel !== key) { hudOld.duel = key; $('#duel').innerHTML = [0, 1].map(t => { const j = game.roster.findIndex(r => (r.team ? 1 : 0) === t), res = s.d.res[j], from = Math.max(0, res.length - (res.length >= 5 ? 4 : 5)); return '<div>' + Array.from({ length: 5 }, (_, i) => { const r = res[from + i]; return `<i class="${r === 1 ? 'g' : r === 0 ? 'x' : i + from === res.length && s.d.sh === j ? 'now' : ''}"></i>`; }).join('') + '</div>'; }).join(''); }
   }
   text('#role', role); $('#power').classList.toggle('on', input.charge > 0); $('#power i').style.width = input.charge * 100 + '%'; $('#stamina').style.visibility = p && !s.d ? 'visible' : 'hidden'; if (p) { $('#stamina i').style.width = p.st * 100 + '%'; $('#stamina').classList.toggle('low', p.st < 0.25); }
@@ -202,6 +203,7 @@ $('#nr').onchange = e => { opt.nr = cleanNumber(Math.round(+e.target.value)) || 
 $('#camera').onchange = e => { opt.camera = e.target.value; store.set('camera', opt.camera); };
 $('#quality').onchange = e => { store.set('quality', e.target.value); if (game) say('Grafik wird nach dem Match umgestellt'); else location.reload(); };
 input.onMenu = () => { if ($('#options').classList.contains('on')) closeOptions(); else if (screen === 'kit') act.kitDone(); else if (screen === 'game') pause(!paused); };
+touch.onMenu = input.onMenu;
 addEventListener('gamepadconnected', () => { say('Controller verbunden'); net.send('set', { pad: 1 }); }); addEventListener('gamepaddisconnected', () => say('Controller getrennt'));
 
 setTimeout(async () => {

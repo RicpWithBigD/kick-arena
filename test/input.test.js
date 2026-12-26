@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Input, cleanBinds, defaultBinds, ACTIONS } from '../client/input.js';
+import { Touch } from '../client/touch.js';
 
 function setup(t, binds) {
   const on = {}, old = Object.getOwnPropertyDescriptor(globalThis, 'navigator'), pad = { connected: true, mapping: 'standard', id: 'Xbox', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false })) }, state = { pad: null };
@@ -39,4 +40,25 @@ test('Kaputte Speicherdaten richten keinen Schaden an', () => {
   for (const x of [null, 5, 'x', {}, { keys: 3 }]) assert.deepEqual(cleanBinds(x), defaultBinds());
   const b = cleanBinds({ keys: { up: ['KeyW', 'KeyW'], tackle: ['ControlLeft', 'KeyX'], pass: 'x' }, pad: { shoot: 9, pass: 3, trick: 3 } });
   assert.deepEqual([b.keys.up, b.keys.tackle, b.pad.shoot, b.pad.pass, b.pad.trick], [['KeyW', ''], ['', 'KeyX'], -1, 3, -1]);
+});
+
+test('Touch: Stick, Sprint, kurze Tipper und Effet', t => {
+  const { i, read } = setup(t), h = i.touch = new Touch(); read(); h.press('shoot'); h.lift('shoot'); read(); read(); assert.equal(i.state.sh, 0, 'ohne Touch-Modus wirkungslos');
+  h.enable(true); h.clear(); h.move(0.1, 0); read(); assert.equal(i.state.x, 0, 'Ruhezone'); assert.equal(i.state.z, 0);
+  h.move(0, 1); read(); assert.ok(Math.abs(i.state.x - 1) < 1e-9, 'nach oben = Blickrichtung'); assert.equal(i.state.s, 0); h.move(1.5, 0); read(); assert.ok(Math.abs(i.state.z - 1) < 1e-9); assert.equal(i.state.s, 1);
+  h.press('pass'); h.lift('pass'); h.press('tackle'); h.lift('tackle'); read(); read(); assert.deepEqual([i.state.p, i.state.t], [1, 1]);
+  h.press('curve'); h.press('shoot'); for (let n = 0; n < 30; n++) read(); assert.ok(i.charge > 0.4); h.lift('shoot'); read(); assert.deepEqual([i.state.sh, i.state.fs, h.curve], [1, 1, false]);
+  h.press('shoot'); read(); h.lift('shoot'); read(); assert.deepEqual([i.state.sh, i.state.fs, i.state.m], [2, 0, 0]);
+});
+
+test('Touch: Pause lässt nichts hängen, Controller übernimmt', t => {
+  const { i, pad, state, read } = setup(t), h = i.touch = new Touch(); let menu = 0; h.onMenu = () => { menu++; }; h.enable(true); h.move(1, 0); h.press('shoot'); h.press('menu');
+  assert.deepEqual([menu, h.x, h.frame().shoot], [1, 0, undefined]); h.move(1, 0); i.menu([], null); read(); assert.equal(i.state.z, 0);
+  state.pad = pad; pad.buttons[3].pressed = true; read(); assert.equal(h.active, false);
+});
+
+test('Touch: Zielpunkt im Duell bleibt nach dem Loslassen stehen', t => {
+  const { i, read } = setup(t), h = i.touch = new Touch(); h.enable(true); read(); assert.equal(i.state.m, 0); h.show('shooter'); read(); assert.deepEqual([i.state.m, i.state.tz], [1, 0]);
+  h.move(0.8, 0.8); read(); const { tz, ty } = i.state; assert.ok(tz > 2 && ty > 1.8, `${tz} ${ty}`); h.move(0, 0); read(); assert.equal(i.state.tz, tz); h.move(0, -1); read(); assert.ok(i.state.ty <= 0.3);
+  h.show('keeper'); read(); assert.equal(i.state.m, 0); h.show('shooter'); read(); assert.equal(i.state.tz, 0);
 });
