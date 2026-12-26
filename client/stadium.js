@@ -11,6 +11,10 @@ export const tex = {};
 export async function loadTextures() {
   const loader = new THREE.TextureLoader();
   await Promise.all(['grass_c', 'grass_n', 'ball_c', 'ball_n'].map(async n => { const t = tex[n] ??= await loader.loadAsync(new URL(`./assets/${n}.webp`, import.meta.url).href); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 16; if (n === 'ball_c') t.colorSpace = THREE.SRGBColorSpace; }));
+  // weiches Zufallsmuster zum Nachschlagen (64 Zellen, kachelt): viel billiger als im Shader zu rechnen
+  const N = 256, r = dice(9), grid = Float32Array.from({ length: 4096 }, r), d = new Uint8Array(N * N), at = (x, y) => grid[(y & 63) * 64 + (x & 63)], s = t => t * t * (3 - 2 * t);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const i = x >> 2, j = y >> 2, a = s((x & 3) / 4), b = s((y & 3) / 4); d[y * N + x] = 255 * ((at(i, j) * (1 - a) + at(i + 1, j) * a) * (1 - b) + (at(i, j + 1) * (1 - a) + at(i + 1, j + 1) * a) * b); }
+  tex.noise = new THREE.DataTexture(d, N, N, THREE.RedFormat); Object.assign(tex.noise, { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, magFilter: THREE.LinearFilter, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true, unpackAlignment: 1, needsUpdate: true });
   return tex;
 }
 
@@ -28,14 +32,13 @@ function pitch(scene) {
   });
   lines.colorSpace = THREE.NoColorSpace;
   const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.93, envMapIntensity: 0.6 });
-  const u = { uLines: { value: lines }, uGrass: { value: tex.grass_c }, uBlade: { value: tex.grass_n }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uOut: { value: new THREE.Vector3() }, uGlowA: { value: new THREE.Vector3() }, uWet: { value: 0 } };
+  const u = { uLines: { value: lines }, uNoise: { value: tex.noise }, uGrass: { value: tex.grass_c }, uBlade: { value: tex.grass_n }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uOut: { value: new THREE.Vector3() }, uGlowA: { value: new THREE.Vector3() }, uWet: { value: 0 } };
   mat.onBeforeCompile = s => {
     Object.assign(s.uniforms, u);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = (modelMatrix * vec4(position, 1.0)).xyz;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
       varying vec3 vW; uniform sampler2D uLines, uGrass, uBlade; uniform vec3 uTint, uOut, uGlowA; uniform float uWet;
-      float h21(vec2 p){ p = fract(p * vec2(234.34, 435.345)); p += dot(p, p + 34.23); return fract(p.x * p.y); }
-      float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(h21(i), h21(i+vec2(1,0)), f.x), mix(h21(i+vec2(0,1)), h21(i+vec2(1,1)), f.x), f.y); }`)
+      uniform sampler2D uNoise; float vn(vec2 p){ return texture2D(uNoise, p / 64.0).r; }`)
       .replace('#include <map_fragment>', `
       vec2 q = vW.xz; float px = max(length(dFdx(q)), length(dFdy(q)));
       vec2 q1 = q * 0.62, q2 = vec2(q.x * 0.809 - q.y * 0.588, q.x * 0.588 + q.y * 0.809) * 0.171;      // zweite, gedrehte Lage: keine sichtbaren Kacheln

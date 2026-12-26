@@ -43,6 +43,11 @@ Aktueller Stand, offene Punkte und Fahrplan: `docs/STATUS.md` (nach jeder Phase 
 - Neue Ereignisse: `m.emit(...)` in `shared/`, Anzeige in `onEvent()` und Klang in `audio.js`.
 - Stil: halbrealistisch, nah an TV-Fußball (Entscheidung des Besitzers). Keine echten Vereins- oder Markenzeichen.
 - Volle und leichte Figur teilen sich die Punkte, nur die Dreiecksliste (`idx`/`idxLow`) unterscheidet sich.
+- Rasen, Ball und Körperschatten nur über `tools/build_textures.py` und `tools/bake_ao.py` ändern. Nach `build_human.py` immer `bake_ao.py` ausführen, sonst sind die Figuren schwarz.
+- Schatten rechnen mit der leichten Figur (Umschaltung in `updateMatrices`, `client/world.js`), danach stellt `render()` die Fassung nach `f.full` wieder her. Fassung nie an anderer Stelle umschalten.
+- Neue Hilfsobjekte in der Szene in `reflect()` ausblenden, sonst landen sie in den Spiegelungen.
+- Laufbewegung: Tempo und Schritt hängen über `cadence()` zusammen, nie getrennt ändern (Füße rutschen sonst, `test/graphics.test.js`).
+- Rauschen im Rasen-Shader nur über `vn()` (Nachschlagetextur); im Shader gerechnet kostete es am Handy 40 % mehr.
 - Knochengewichte der Figuren müssen exakt 255 ergeben, sonst zittern Säume.
 - Trikots und Stadion eines Matches legt der Server fest (`start`-Nachricht), der Browser wählt nur im Solo-Modus selbst. Neue Trikots müssen `test/kits.test.js` bestehen.
 - Reihenfolge in `shared/venues.js` und `client/venues.js` muss gleich sein.

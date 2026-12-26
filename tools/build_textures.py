@@ -38,7 +38,7 @@ def grass(size=1024, over=2, blades=52000):
     c *= np.clip(0.80 + (h - blur) * 1.1, 0.42, 1.25)[..., None]      # zwischen den Halmen ist es dunkler
     c /= c.mean((0, 1)); g = c.mean(2, keepdims=True); c = (g + (c - g) * 0.45) * 0.42                                                            # gleiche mittlere Helligkeit: Grundfarbe bestimmt das Stadion
     dx = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) * 1.6; dy = (np.roll(h, -1, 0) - np.roll(h, 1, 0)) * 1.6; n = np.sqrt(dx * dx + dy * dy + 1)
-    save(c, 'grass_c.webp', 72); save(np.dstack([0.5 - dx / n / 2, 0.5 + dy / n / 2, h]), 'grass_n.webp', 72)
+    save(c, 'grass_c.webp', 50); save(np.dstack([0.5 - dx / n / 2, 0.5 + dy / n / 2, h]), 'grass_n.webp', 45)
 
 
 def ball(w=2048):

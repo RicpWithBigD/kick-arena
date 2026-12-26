@@ -1,6 +1,6 @@
 # Projektstand (26.12.2026, Version 3.0.0)
 
-Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 77 %** (Schätzung, kein Messwert).
+Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 81 %** (Schätzung, kein Messwert).
 
 ## Fertig und getestet
 - Gemeinsame Spiellogik für Server und Browser, reproduzierbar über Startwert
@@ -22,6 +22,10 @@ Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 77 %** (Schätz
 - Gemessen (`npm run physics`, `npm run balance`): Torquote der Bots 36 bis 38 % (vorher 53 bis 60 %), Tore je Match 6,5 (1 gegen 1) und 8,1 (2 gegen 2)
 - Farbvorteil im 2 gegen 2 behoben (Dribbelwahl hing von der Prüfreihenfolge ab, Effet roter Bots war nicht gespiegelt). Spiegelprobe in `test/physics.test.js` sichert das ab
 - Freistoß, Elfmeter, Golden Goal, Ausdauer, drei Bot-Stufen
+- Grafik 1.0: Stil „TV-Abendspiel“, halbrealistisch mit eigener Marke (Nachtblau, Weiß, Limette). Rasen aus gezeichneten Halmen mit Mähstreifen, Ball aus 12 Fünf- und 20 Sechsecken, Sechsecknetz, LED-Banden, geschlossenes Dach mit Fachwerk und Strahlern, Logen, Videowände mit Spielstand, Eckfahnen
+- Licht: Umgebungslicht wird je Stadion aus dem Stadion selbst aufgenommen (`reflect()`), eigene Farbkurve, bis zu vier Schatten je Spieler auf „Hoch“, Kontaktschatten unter Füßen und Ball auf allen Stufen, vorberechnete Körperschatten (`tools/bake_ao.py`)
+- Laufen und Gehen nach Gelenkwinkeln der Ganganalyse, Schrittfrequenz folgt dem Tempo (`gait()`/`cadence()`, Standfuß rutscht höchstens 8 cm, `test/graphics.test.js`). Trikotstoff mit Falten, Gewebe und bewegtem Saum
+- Leistung (RTX 2060, 1600×900, Hoch): 5 bis 7 statt 4,9 ms je Bild. Handy-Nachbildung: Flächenlast wie vorher. Zusätzliche Ladegröße knapp 1 MB
 - Halbrealistische Grafik: vier anatomische Spielermodelle (CC0, MakeHuman) mit Gesichtern, Händen, Trikots und Torwarthandschuhen; Rasen, Stadion, Zuschauer, Flutlicht mit Doppelschatten, TV-Kamera, drei Qualitätsstufen
 - Torinszenierung: Jubelkamera mit vier Jubelarten, danach Zeitlupen-Wiederholung (`client/replay.js`), überspringbar mit der Schusstaste; nicht im Duell; auch online über eine künstlich schlechte Leitung geprüft
 - Leichte Figuren (ca. 14.000 statt 57.000 Dreiecke) auf Stufe Niedrig immer, auf Mittel ab etwa 8 m Abstand; bei dauerhaft unter 42 Bildern/s sinkt die Auflösung schrittweise
@@ -54,7 +58,8 @@ Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 77 %** (Schätz
 - Hochkant ist der Bildausschnitt schmal, im Match können Knöpfe die eigene Figur verdecken (im Duell durch eigene Kamera gelöst)
 - Handy-Überarbeitung 2 noch nicht am echten Gerät geprüft. In der Nachbildung nachgeholt und in Ordnung: Ton im Match (48 kHz, Spitze 0,81, keine Aussetzer, jede Schleife einmal), Online-Tor mit ausweichender Bedienung, Desktop (Menü, Umkleide, 2 gegen 2, Tor, Duell), Figur in der Umkleide vollständig in sieben Größen
 - Laufen am Controller fest auf dem linken Stick
-- Bewegungen sind berechnet, keine Aufnahmen echter Spieler (Motion Capture); Gesichter sind starr, Stoff schwingt nicht mit
+- Bewegungen sind berechnet, keine Aufnahmen echter Spieler (Motion Capture); Gesichter sind starr, Frisuren wirken in Nahaufnahme wie ein Helm, Zuschauer sind einfache Figuren
+- Grafik 1.0 nur am PC und in der Handy-Nachbildung geprüft, nicht auf einem echten Smartphone oder schwächeren PC
 - Schüsse und Pässe werden online erst vom Server bestätigt, Verzögerungsausgleich gibt es nur bei Grätschen
 - Sehr schlechte Leitung (240 ms, 6 % Verlust): andere Figuren stehen in etwa 13 % der Bilder kurz still
 - Nachgerechnete Bewegung nach einem Aussetzer (höchstens 0,6 s) beachtet Zusammenstöße mit anderen Figuren nicht
@@ -62,11 +67,12 @@ Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 77 %** (Schätz
 
 ## Fahrplan
 1. ~~Fundament~~ 2. ~~Umbau in Module~~ 3. ~~Fairness, Torwart, Ball, Bots (erste Runde)~~ 5. ~~Freistoß-Duell~~
-4. Grafik: Grundlage steht. Halbrealistische Figuren, Torjubel und Zeitlupe fertig. Offen: Stoffbewegung, weitere Frisuren und Gesichter
+4. Grafik: Grundlage steht. Halbrealistische Figuren, Torjubel und Zeitlupe fertig. Grafik 1.0 (Licht, Rasen, Stadion, Stoff, Gang) fertig. Offen: Frisuren, Mimik, Zuschauer, Schuss- und Torwartbewegungen
 6. Multiplayer: Paketverlust und Verzögerungsausgleich fertig. Offen: Partien mit echten Spielern über das Internet
 7. Ausbau: Tastenbelegung, Trikots, Klänge, Stadien und Touch fertig. Offen: Aussehen des Spielers wählbar
 
 ## Entscheidungen
+- 26.12.2026: Kein Blender: Figuren und Texturen entstehen reproduzierbar mit eigenen Python-Werkzeugen, ein zusätzlicher Export brächte derzeit keinen Vorteil. Sinnvoll wird Blender für Frisuren und handgemachte Animationen.
 - 26.12.2026: „Eine Runde“ Platzverweis bleibt wie in der ersten Fassung: bis zum nächsten Tor. Der Schutz des letzten Feldspielers ist entfallen, weil er Rot im 1 gegen 1 immer in Gelb verwandelte.
 - 26.12.2026: Hosting bei Railway (keine Karte nötig, WebSockets ohne Zeitlimit). Vergleich in `docs/DEPLOYMENT.md`.
 - 26.12.2026: Three.js/Node.js bleiben. Vollständige Neuschreibung in Module statt Textausschneiden aus `index.html`.

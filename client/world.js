@@ -45,7 +45,7 @@ export class World {
     this.scene.add(this.hemi = new THREE.HemisphereLight(0xc4d2ee, 0x2c3d24, 0.55)); this.fills = [];
     const key = new THREE.DirectionalLight(0xfff6ea, 2.5); key.position.set(-24, 42, 26); key.castShadow = true; key.shadow.mapSize.setScalar(quality === 'high' ? 4096 : this.auto ? TIERS[this.tier].shadow : 2048);
     Object.assign(key.shadow.camera, { left: -38, right: 38, top: 28, bottom: -28, near: 5, far: 110 }); key.shadow.bias = -0.0004; key.shadow.normalBias = 0.03; this.scene.add(key); this.key = key;
-    for (const [x, z] of [[34, -26], [30, 28], [-32, -27]]) {      // Flutlicht aus allen Ecken; auf "Hoch" wirft jedes davon Schatten (der typische Schattenstern)
+    for (const [x, z] of [[34, -26], [30, 28], [-32, -27]].slice(0, this.auto ? 2 : 3)) {      // Flutlicht aus allen Ecken; auf "Hoch" wirft jedes davon Schatten (der typische Schattenstern)
       const l = new THREE.DirectionalLight(0xe6eeff, 1); l.position.set(x, 36, z); this.scene.add(l); this.fills.push(l);
       if (quality === 'high') { l.shadow.mapSize.setScalar(2048); Object.assign(l.shadow.camera, { left: -38, right: 38, top: 28, bottom: -28, near: 5, far: 110 }); l.shadow.bias = -0.0005; l.shadow.normalBias = 0.035; }
     }
