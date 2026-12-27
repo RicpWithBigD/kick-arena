@@ -49,7 +49,7 @@ Ein einziger Node-Prozess liefert die Spieldateien, hält die WebSocket-Verbindu
 | `DRAIN_SECONDS` | Wartezeit für laufende Matches beim Beenden. Unter `drainingSeconds` in `railway.json` (10) bleiben | 0 |
 
 ## Profile dauerhaft speichern
-Auf Railway ist ein Volume eingerichtet und aktiv (`/health?json` zeigt `keep: 1`). Ohne Volume lägen die Profile im Container und wären nach jedem Update weg; das Spiel sagt das im Profil. So wurde es eingerichtet, das kann nur der Besitzer im Railway-Konto:
+Auf Railway ist ein Volume eingerichtet und aktiv (der Server meldet dem Browser `keep: 1`, dann fehlt der Hinweis im Profil). Ohne Volume lägen die Profile im Container und wären nach jedem Update weg; das Spiel sagt das im Profil. So wurde es eingerichtet, das kann nur der Besitzer im Railway-Konto:
 1. Im Projekt Rechtsklick auf die freie Fläche (oder Strg+K), „Volume“, dem Dienst zuordnen, Mount Path `/data`.
 2. „Deploy“ bestätigen. Mehr ist nicht nötig: Railway setzt `RAILWAY_VOLUME_MOUNT_PATH`, der Server liest es selbst.
 
