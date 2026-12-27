@@ -48,6 +48,7 @@ export function stepKeeper(m, g, dt) {
   if (g.off) return;
   const b = m.b, sx = g.t ? 1 : -1, line = sx * L;
   g.kcd -= dt;
+  if (m.duel?.st === 'result' && g.act <= GK.STEP) g.act = m.duel.goal ? GK.SAD : GK.CELEBRATE; if (g.act === GK.SAD || g.act === GK.CELEBRATE) return;      // Reaktion im Duell
   if (g.hold > 0) {
     g.hold -= dt; g.act = GK.HOLD; g.y = Math.max(0, g.y - 4 * dt);
     b.x = g.x - sx * 0.42; b.y = 1.1 + g.y; b.z = g.z; stopBall(b);

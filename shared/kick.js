@@ -50,7 +50,7 @@ export function shoot(m, p, i) {
   angle = aim.yaw + r.gauss() * wobble;
   const vy = high ? clamp(aim.vy + r.gauss() * wobble * speed * 0.55, -6, 12) : 0.5 + pw * 1.3, s = Math.sin(angle), c = Math.cos(angle);
   release(m, p, s * speed, vy, c * speed, 'shot', hit(s, c));
-  m.shot = { by: m.touch, id: m.kicks, t: m.time };
+  m.shot = { by: m.touch, id: m.kicks, t: m.time, v: speed, d: Math.hypot(dir * L - b.x, b.z), head, set: m.ph === 'fk' ? 1 + m.fk.pen : 0 };
 }
 
 /** Mitspieler suchen, auf den gezielt wird; Rückgabe inkl. Vorhaltepunkt. */

@@ -34,6 +34,13 @@ export function chase(me, ball, dir, view, aspect, pan = [0, 0]) {
   return { x, y: y + over * 0.62, z: clamp(z, -W - 1.2, W + 1.2), lx: dir * (f + g - over * 0.7), ly: 0, lz: z, fov: V.fov };
 }
 
+/** Eigener Freistoß oder Elfmeter: tief hinter dem Ball, der Schütze steht seitlich im Bild und verdeckt weder Ball noch Tor. */
+export function setPiece(ball, dir, aspect) {
+  const a = Math.atan2(dir * L - ball.x, -ball.z), tall = aspect < 0.8, back = tall ? 7.6 : 5.6, side = (ball.z * dir > 0 ? 1 : -1) * (tall ? 0.5 : 1.15), s = Math.sin(a), c = Math.cos(a);
+  return { x: ball.x - s * back + c * side, y: tall ? 3.9 : 2.5, z: clamp(ball.z - c * back - s * side, -W - 1.2, W + 1.2), lx: dir * L, ly: tall ? -2.2 : 0.2, lz: 0, fov: tall ? 56 : 44 };
+}
+export const SET_RANGE = 25;                                   // weiter weg wird eher gepasst: dann bleibt die Spielkamera
+
 /** Lage eines Punktes im Bild, -1 bis 1. Für Tests und für den Pfeil zum Ball. */
 export function project(k, p, aspect) {
   const fx = k.lx - k.x, fy = k.ly - k.y, fz = k.lz - k.z, d = Math.hypot(fx, fy, fz), h = Math.hypot(fx, fz), F = [fx / d, fy / d, fz / d], R = [-fz / h, 0, fx / h], U = [R[1] * F[2] - R[2] * F[1], R[2] * F[0] - R[0] * F[2], R[0] * F[1] - R[1] * F[0]], q = [p.x - k.x, (p.y || 0) - k.y, p.z - k.z], dot = v => v[0] * q[0] + v[1] * q[1] + v[2] * q[2], t = Math.tan(k.fov * Math.PI / 360), w = dot(F);

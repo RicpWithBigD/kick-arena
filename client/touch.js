@@ -11,6 +11,7 @@ export const phone = isPhone(globalThis.matchMedia?.bind(globalThis), globalThis
 export function staged(v, me) {
   if (!v) return false;
   if (v.duel && v.ph === 'duel') return v.duel.st === 'result' || (v.duel.st === 'flight' && v.duel.sh === me);      // der Torwart braucht seinen Knopf, solange der Ball fliegt
+  if (v.ph === 'cd') return (v.s?.ct ?? 0) > 3;               // Einlauf vor dem ersten Anstoß
   return v.ph === 'goal' || v.ph === 'foul' || v.ph === 'end' || !!v.p[me]?.off && !v.duel;
 }
 /** Zielpunkt für einen Schuss vom Ball aus in Richtung (dx, dz). Aufs gegnerische Tor liegt er auf der Torlinie und in Schusshöhe, sonst flach hinter dem Spielfeldrand. */

@@ -1,6 +1,6 @@
 // Match-Simulation. Läuft auf dem Server (online) und im Browser (solo) mit exakt demselben Code.
 // Phasen: cd (Countdown) · play · goal · foul · fk (Standard) · duel (Freistoß-Duell) · end
-import { L, GW, TICK, ACT, GK, BR, createRng } from './core.js';
+import { L, GW, TICK, ACT, BR, createRng } from './core.js';
 import { createBall, placeBall, flyBall, collideArena, goalAt, ballSpeed } from './ball.js';
 import { createPlayer, resetPlayer, stepPlayer, cleanInput, emptyInput, packSelf, packMove } from './player.js';
 import { canKick, shoot, pass, controlBall, bodyContact, resolveTackle, trickOnBall } from './kick.js';
@@ -8,15 +8,17 @@ import { createKeeper, resetKeeper, stepKeeper, keeperContact } from './keeper.j
 import { createRef, callFoul, stepFoul, stepRef, botSetPiece } from './referee.js';
 import { startDuel, stepDuel, duelGoal, wallContact, packDuel } from './duel.js';
 import { thinkBot } from './bot.js';
+import { startParty, stepParty, finale, rate, LONG, SHORT } from './party.js';
 
+export const OPENING = 5.2;                                   // erster Anstoß: Einlauf-Kamera, dann Countdown ab 3
 const MAX_QUEUE = 8, KEEP = 3, CATCH_UP = 36, WINDOW = 45, HISTORY = 20;
 
 export function createMatch({ roster, time = 300, mode = 'match', level = 1, seed = (Math.random() * 2 ** 32) >>> 0 }) {
-  const m = { mode, level, rng: createRng(seed), time: 0, tl: time, ph: 'cd', ct: 3, ot: 0, sc: [0, 0], gl: 0, round: 0,
+  const m = { mode, level, rng: createRng(seed), time: 0, tl: time, ph: 'cd', ct: OPENING, ot: 0, sc: [0, 0], gl: 0, round: 0,
     p: roster.map(createPlayer), g: [createKeeper(0), createKeeper(1)], b: createBall(), rf: createRef(),
     order: roster.map((_, i) => i), kicks: 0, touch: -1, shot: null, ownT: 9, foul: null, fk: null, duel: null, events: [], past: [], stats: { shots: [0, 0], saves: [0, 0], fouls: [0, 0], poss: [0, 0] } };
   m.emit = (type, who = -1, a = 0, b = 0) => {
-    m.events.push([type, who, a, b]);
+    m.events.push([type, who, a, b]); if (type === 'post') m.wood = m.time;
     if (m.events.length > 60) m.events.shift();
     const p = m.p[who];
     if (type === 'shot' && p) m.stats.shots[p.team]++;
@@ -141,6 +143,10 @@ function separate(m) {
   m.p.forEach((p, n) => { p.x += add[n][0]; p.z += add[n][1]; p.vx += add[n][2]; p.vz += add[n][3]; });
 }
 
+/** Szene überspringen: erst wenn alle Menschen im Match weiter wollen. Bots stimmen immer zu. */
+const allSkip = m => { const l = m.p.filter(p => !p.bot); return l.length > 0 && l.every(p => p.i.sk > p.skip); };
+const ending = m => { m.ph = 'end'; m.ct = 0; finale(m); m.emit('end', -1); };
+
 /** Ball in kleinen Teilschritten bewegen, damit harte Schüsse nichts durchschlagen. */
 function stepBall(m, dt) {
   const b = m.b;
@@ -168,15 +174,14 @@ export function stepMatch(m, dt = TICK) {
   stepRef(m, dt);
   if (m.ph === 'cd') {
     for (const p of m.p) { p.last = { sh: p.i.sh, p: p.i.p, t: p.i.t, k: p.i.k }; }
-    m.ct -= dt; if (m.ct <= 0) { m.ph = 'play'; m.emit('whistle', -1); }
+    if (m.ct > 3 && allSkip(m)) m.ct = 3; m.ct -= dt; if (m.ct <= 0) { m.ph = 'play'; m.emit('whistle', -1); }
     return;
   }
   if (m.ph === 'foul') { m.p.forEach(p => { p.actT -= dt; if (p.actT <= 0) p.act = 0; }); return stepFoul(m, dt); }
   if (m.ph === 'goal') {
     m.ct -= dt; stepBall(m, dt);
-    m.p.forEach(p => { if (!p.off) stepPlayer(p, emptyInput(), dt, true); });
-    m.g.forEach(g => { g.y = Math.max(0, g.y - 3 * dt); });
-    if (m.ct <= 0) { if (m.ot) { m.ph = 'end'; m.emit('end', -1); } else { kickoff(m); m.ph = 'cd'; m.ct = 2; } }
+    stepParty(m, dt); if (m.party.t > 1.2 && m.ct > 0.3 && allSkip(m)) m.ct = 0.3;
+    if (m.ct <= 0) { if (m.ot) ending(m); else { kickoff(m); m.ph = 'cd'; m.ct = 2; } }
     return;
   }
   if (m.ph === 'fk') botSetPiece(m, dt);
@@ -189,7 +194,7 @@ export function stepMatch(m, dt = TICK) {
     m.tl -= dt;
     if (m.tl <= 0 && !m.ot) {
       m.tl = 0;
-      if (m.sc[0] !== m.sc[1]) { m.ph = 'end'; m.emit('end', -1); return; }
+      if (m.sc[0] !== m.sc[1]) return ending(m);
       m.ot = 1; m.emit('golden', -1);
     }
   }
@@ -199,11 +204,9 @@ export function stepMatch(m, dt = TICK) {
   if (!goal) return;
   if (m.duel) return duelGoal(m);
   const team = goal - 1, by = m.touch >= 0 ? m.touch : m.shot ? m.shot.by : -1;
-  m.sc[team]++; m.gl = team; m.ph = 'goal'; m.ct = 5.4; m.round++;
-  m.p.forEach(p => { p.act = p.team === team ? ACT.CHEER : ACT.SAD; p.actT = 99; p.has = 0; });
-  m.g.forEach(g => { g.hold = 0; g.act = g.t === team ? GK.CELEBRATE : GK.DOWN; g.tm = 9; });
-  m.b.own = -1;
-  m.emit('goal', by, m.p[by] && m.p[by].team !== team ? 1 : 0);
+  m.sc[team]++; m.gl = team; m.ph = 'goal'; m.round++; const own = m.p[by] && m.p[by].team !== team ? 1 : 0, kind = own ? 0 : rate(m, by, team), far = m.shot?.by === by ? Math.min(60, Math.round(m.shot.d)) : 0;
+  m.ct = kind ? LONG : SHORT; m.b.own = -1; m.p.forEach(p => { p.skip = p.i.sk; }); startParty(m, team, by, kind);
+  m.emit('goal', by, own, kind + far * 10);
 }
 
 const round2 = v => Math.round(v * 100) / 100;
@@ -214,7 +217,7 @@ export function snapshot(m, exact = false) {
     b: [b.x, b.y, b.z, b.vx, b.vy, b.vz].map(r2),
     p: m.p.map(p => [r2(p.x), r2(p.z), r2(p.ry), r2(p.vx), r2(p.vz), p.act, p.off, p.yc, p.rc, r2(p.st), p.bot]),
     g: m.g.map(g => [r2(g.x), r2(g.y), r2(g.z), g.act, g.dz, g.off, r2(g.py)]),
-    r: [r2(m.rf.x), r2(m.rf.z), r2(m.rf.ry), m.rf.act], fc: m.ph === 'foul' ? m.foul.card : 0, fw: m.ph === 'foul' ? m.foul.by : -1,
+    r: [r2(m.rf.x), r2(m.rf.z), r2(m.rf.ry), m.rf.act], fc: m.ph === 'foul' ? m.foul.card : 0, fw: m.ph === 'foul' ? m.foul.by : -1, fo: m.ph === 'foul' ? m.foul.on : -1, he: m.ph === 'goal' ? m.party.hero : -1,
     fk: m.ph === 'fk' ? [m.fk.k, m.fk.pen] : 0, d: m.duel ? packDuel(m.duel) : 0,
     s: m.ph === 'end' ? { shots: m.stats.shots, saves: m.stats.saves, fouls: m.stats.fouls, poss: m.stats.poss.map(Math.round) } : 0 };
 }

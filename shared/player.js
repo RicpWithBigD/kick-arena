@@ -3,7 +3,7 @@
 // Deshalb darf die Funktion nur vom Spieler und seiner Eingabe abhängen, nicht vom übrigen Match.
 import { L, W, ACT, clamp, wrap } from './core.js';
 
-export const emptyInput = () => ({ n: 0, x: 0, z: 0, s: 0, sh: 0, pw: 0, p: 0, t: 0, k: 0, fs: 0, m: 0, tx: 0, ty: 0, tz: 0, rq: 0, vt: 0 });   // vt: Spielzeit des Bildes, das der Spieler gerade sieht
+export const emptyInput = () => ({ n: 0, x: 0, z: 0, s: 0, sh: 0, pw: 0, p: 0, t: 0, k: 0, fs: 0, m: 0, tx: 0, ty: 0, tz: 0, rq: 0, vt: 0, sk: 0 });   // sk: Szene überspringen (Zähler) · vt: Spielzeit des Bildes, das der Spieler gerade sieht
 
 /** Eingaben aus dem Netz sind nicht vertrauenswürdig: alles begrenzen. */
 export function cleanInput(d) {
@@ -13,7 +13,7 @@ export function cleanInput(d) {
   if (len > 1) { x /= len; z /= len; }
   const count = v => clamp(Math.floor(+v || 0), 0, 1e6);
   return { n: count(d.n), x, z, s: d.s ? 1 : 0, sh: count(d.sh), pw: clamp(d.pw, 0, 1), p: count(d.p), t: count(d.t), k: count(d.k),
-    fs: Math.sign(+d.fs || 0), m: d.m ? 1 : 0, tx: clamp(d.tx, -L - 4, L + 4), ty: clamp(d.ty, 0, 8), tz: clamp(d.tz, -W - 4, W + 4), rq: d.rq ? 1 : 0, vt: clamp(d.vt, 0, 1e6) };
+    fs: Math.sign(+d.fs || 0), m: d.m ? 1 : 0, tx: clamp(d.tx, -L - 4, L + 4), ty: clamp(d.ty, 0, 8), tz: clamp(d.tz, -W - 4, W + 4), rq: d.rq ? 1 : 0, vt: clamp(d.vt, 0, 1e6), sk: count(d.sk) };
 }
 
 export function createPlayer(r) {
@@ -21,7 +21,7 @@ export function createPlayer(r) {
     x: 0, z: 0, ry: 0, vx: 0, vz: 0, st: 1, tired: 0, has: 0,
     stun: 0, tk: 0, tkcd: 0, tkHit: 0, tkD: 0, trk: 0, trkcd: 0, tt: 0, tdx: 0, tdz: 0,
     kcd: 0, act: 0, actT: 0, want: null, last: { sh: 0, p: 0, t: 0, k: 0 }, i: emptyInput(), queue: [], ack: 0, idle: 0, low: 99, lowT: 0, mark: null,
-    off: 0, back: 0, fc: 0, wn: 0, yc: 0, rc: 0, ai: {} };
+    skip: 0, off: 0, back: 0, fc: 0, wn: 0, yc: 0, rc: 0, ai: {} };
 }
 
 export function resetPlayer(p, x, z, ry) {

@@ -7,7 +7,7 @@ import { Mover, WALL } from './moves.js';
 
 export { WALL };
 /** Erhöhen, wenn sich Modelle oder Texturen ändern: Browser behalten sie sonst bis zu einer Stunde und mischen alt mit neu. */
-export const ASSET_V = 4;
+export const ASSET_V = 5;
 
 /** Dummys der Freistoßmauer. Alle übrigen Trikots stehen in shared/kits.js. */
 export const DUMMY = { pat: 1, jersey: 0x59626f, second: 0x434b57, trim: 0xf0b400, shorts: 0x333944, sock: 0x59626f, boot: 0x23272e, accent: 0x8a919c, plain: 1 };

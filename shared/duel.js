@@ -1,5 +1,6 @@
 // Freistoß-Duell: je fünf Schüsse im Wechsel, bei Gleichstand Sudden Death (immer paarweise).
-import { L, BR, clamp } from './core.js';
+import { finale } from './party.js';
+import { L, BR, ACT, clamp } from './core.js';
 import { placeBall, bounceOff } from './ball.js';
 import { resetKeeper } from './keeper.js';
 import { aimAtGoal, LEVELS } from './bot.js';
@@ -39,6 +40,7 @@ function finish(m, goal) {
   if (d.st !== 'flight' && d.st !== 'aim') return;
   d.res[d.sh].push(goal ? 1 : 0); d.st = 'result'; d.t = 2.4; d.goal = goal ? 1 : 0;
   if (goal) { m.sc[m.p[d.sh].team]++; m.gl = m.p[d.sh].team; }
+  const s = m.p[d.sh]; s.act = goal ? ACT.CHEER : ACT.SAD; s.actT = 9;
   m.emit(goal ? 'goal' : 'miss', d.sh);
 }
 
@@ -61,7 +63,7 @@ export function stepDuel(m, dt) {
   if (d.t > 0) return;
   d.turn++; d.shotBy = 0;
   const pair = d.turn % 2 === 0;
-  if (d.turn >= SHOTS * 2 && pair && m.sc[0] !== m.sc[1]) { m.ph = 'end'; m.emit('end', -1); return; }
+  if (d.turn >= SHOTS * 2 && pair && m.sc[0] !== m.sc[1]) { m.ph = 'end'; finale(m); m.emit('end', -1); return; }
   setup(m);
   if (d.turn === SHOTS * 2) m.emit('sudden', -1);
 }

@@ -9,8 +9,9 @@ import { LOOKS } from './venues.js';
 import { Figure, DUMMY, WALL } from './figure.js';
 import { getKit, pickOthers } from '../shared/kits.js';
 import { L, W, GD, BR, ACT, clamp } from '../shared/core.js';
-import { chase, viewFor } from './camera.js';
+import { chase, viewFor, setPiece } from './camera.js';
 
+const DUEL = { shooter: 1, keeper: 1 };                        // Rollenwechsel im Duell: Schnitt statt Flug über den Platz
 export const css = h => '#' + h.toString(16).padStart(6, '0');
 
 // Eigene Farbabstimmung statt der Standardkurve: satte Mitten, tiefe Schatten mit etwas Nachtblau, weich auslaufende Lichter.
@@ -108,8 +109,8 @@ export class World {
 
   celebrate(team, ball) {
     const c = [new THREE.Color(this.kits[team].jersey), new THREE.Color('#fff'), new THREE.Color('#ffd23e')], { p, v, n } = this.conf;
-    for (let i = 0; i < n; i++) { const s = i % 2 ? 1 : -1; p.set([ball.x > 0 ? L - 1 : -L + 1, 0.5, s * (W - 1)], i * 3); v.set([-Math.sign(ball.x) * Math.random() * 13, 9 + Math.random() * 9, -s * Math.random() * 15], i * 3); this.confMesh.setColorAt(i, c[i % 3]); }
-    this.confMesh.instanceColor.needsUpdate = true; this.conf.t = 5; this.confMesh.visible = true; this.shake = 0.5; this.stadium.joy(team, 1); this.stadium.joy(1 - team, 0.15); this.stadium.netHit(ball, 0.7);
+    for (let i = 0; i < n; i++) { const s = i % 2 ? 1 : -1; p.set([ball.x ? Math.sign(ball.x) * (L - 1) : (Math.random() * 2 - 1) * (L - 3), 0.5, s * (W - 1)], i * 3); v.set([ball.x ? -Math.sign(ball.x) * Math.random() * 13 : 0, 9 + Math.random() * 9, -s * Math.random() * 15], i * 3); this.confMesh.setColorAt(i, c[i % 3]); }
+    this.confMesh.instanceColor.needsUpdate = true; this.conf.t = 5; this.confMesh.visible = true; this.shake = 0.5; this.stadium.joy(team, 1); this.stadium.joy(1 - team, 0.15); if (ball.x) this.stadium.netHit(ball, 0.7);
   }
 
   /** Alte Figuren verschwinden sofort, ihr Speicher wird erst frei, wenn die neuen gezeichnet sind. Sonst verwirft der Browser die Shader und übersetzt sie neu (am PC etwa 20 ms mehr je Wechsel). */
@@ -194,13 +195,15 @@ export class World {
   }
 
   render(dt, v, cam, real) {
-    this.closeup = cam.mode === 'cheer' || cam.mode === 'replay'; this.wind = cam.wind || 0;
+    this.closeup = cam.mode === 'scene'; const key = this.closeup ? 'scene ' + cam.key : cam.mode; this.wind = cam.wind || 0;
     this.stadium.near.visible = cam.mode !== 'tv';
-    if (cam.mode !== this.mode) { if (this.closeup || this.mode === 'replay' || this.mode === 'cheer') { this.snapCam = true; this.trailPts.length = 0; } this.mode = cam.mode; }
+    if (key !== this.mode) { if ((this.closeup || this.hard || DUEL[key] && DUEL[this.mode]) && !cam.soft) { this.snapCam = true; this.trailPts.length = 0; } this.hard = this.closeup && !cam.soft; this.mode = key; }
+    if (!!cam.slow !== !!this.slowmo) { this.slowmo = !!cam.slow; for (const f of this.bodies()) f.mover.cut(); }      // Beginn und Ende der Wiederholung: Haltungen springen mit dem Schnitt
+    if (cam.net) this.stadium.netHit(v.b, 0.7);
     this.time += dt; this.pace(real ?? dt);
     if (this.model) { const ry = cam.stage ? (this.held ? this.turn : this.turn += dt * 0.45) : this.time * 0.7; this.model.update({ x: 0, y: 0, z: 0, ry, vx: 0, vz: 0, act: 0 }, dt, { x: Math.sin(ry) * 5, y: 1.75, z: Math.cos(ry) * 5 }); }
     else if (v) this.pose(dt, v);
-    this.moveCamera(dt, v, cam); this.labels(); this.effects(dt, v); this.stadium.update(dt, this.camera); this.ground_();
+    this.moveCamera(this.closeup ? real ?? dt : dt, v, cam); this.labels(); this.effects(dt, v); this.stadium.update(dt, this.camera); this.ground_();
     for (const f of this.bodies()) f.detail(f.full ?? this.quality !== 'low');
     if (this.composer) this.composer.render(dt); else this.renderer.render(this.scene, this.camera);
     this.sweep();
@@ -209,10 +212,10 @@ export class World {
 
   pose(dt, v) {
     const b = v.b;
-    v.p.forEach((p, j) => { const f = this.players[j]; f.root.visible = p.off !== 2; if (f.root.visible) f.update({ ...p, y: 0, own: v.s?.ow === j, ...(v.duel && j === v.duel.sh ? this.runUp(v.duel, p, dt) : null), alert: v.duel ? 0 : clamp(1.3 - Math.hypot(p.x - b.x, p.z - b.z) / 22, 0, 1), wind: j === this.me ? this.wind : 0 }, dt, b); f.tag.visible = !this.closeup && this.me >= 0 && !(v.duel && j === this.me); });
+    v.p.forEach((p, j) => { const f = this.players[j]; f.root.visible = p.off !== 2; if (f.root.visible) f.update({ ...p, act: p.act || (p.off === 1 ? ACT.GLOOM : 0), y: 0, own: v.s?.ow === j, ...(v.duel && v.ph === 'duel' && j === v.duel.sh ? this.runUp(v.duel, p, dt) : null), alert: v.duel ? 0 : clamp(1.3 - Math.hypot(p.x - b.x, p.z - b.z) / 22, 0, 1), wind: j === this.me ? this.wind : 0 }, dt, b); f.tag.visible = !this.closeup && this.me >= 0 && !(v.duel && j === this.me); });
     v.g.forEach((g, j) => { const f = this.keepers[j]; f.root.visible = !g.off; if (!g.off) f.update({ x: g.x, y: g.y, z: g.z, ry: g.x > 0 ? -Math.PI / 2 : Math.PI / 2, vx: 0, vz: 0, act: g.act, dz: g.dz, goalie: 1 }, dt, b); });
-    if (v.r) { this.ref.root.visible = !v.duel; this.ref.update({ ...v.r, y: 0 }, dt, b); this.card.visible = v.r.act === ACT.REF_CARD || v.r.act === ACT.REF_POCKET; this.card.material.color.set(v.fc === 2 ? 0xe11d2e : 0xffd400); this.card.scale.setScalar(this.card.scale.x + ((v.r.act === ACT.REF_CARD ? 2.6 : 1) - this.card.scale.x) * Math.min(1, dt * 9)); }
-    this.cards(v); const by = v.ph === 'foul' && v.fc ? v.p[v.s?.fw] : null, g = this.guilty; g.visible = !!by; if (by) { g.position.x = by.x; g.position.z = by.z; g.scale.setScalar(1 + Math.sin(this.time * 7) * 0.08); if (v.r.act === ACT.REF_CARD || v.r.act === ACT.REF_WARN || by.off) g.material.color.set(['', '#ffd400', '#e11d2e', '#ff9f43'][v.fc]); else g.material.color.set(0xffffff); }
+    if (v.r) { this.ref.root.visible = !v.duel; this.ref.update({ ...v.r, y: 0 }, dt, b); this.card.visible = v.r.act === ACT.REF_CARD || v.r.act === ACT.REF_POCKET; this.card.material.color.set(v.fc === 2 ? 0xe11d2e : 0xffd400); this.card.scale.setScalar(this.card.scale.x + ((v.r.act === ACT.REF_CARD ? (this.closeup ? 1.25 : 2.6) : 1) - this.card.scale.x) * Math.min(1, dt * 9)); }
+    this.cards(v); const by = v.ph === 'foul' && v.fc ? v.p[v.s?.fw] : null, g = this.guilty; g.visible = !!by && (!this.closeup || this.mode === 'scene pair'); if (by) { g.position.x = by.x; g.position.z = by.z; g.scale.setScalar(1 + Math.sin(this.time * 7) * 0.08); if (v.r.act === ACT.REF_CARD || v.r.act === ACT.REF_WARN || by.off) g.material.color.set(['', '#ffd400', '#e11d2e', '#ff9f43'][v.fc]); else g.material.color.set(0xffffff); }
     if (v.duel) this.wall.forEach((f, i) => { const w = v.duel.w[i]; f.update({ x: w[0], z: w[1], y: 0, ry: Math.atan2(v.duel.bx - w[0], v.duel.bz - w[1]), vx: 0, vz: 0, act: WALL }, dt, b); });
     const prev = this.ball.position, dx = b.x - prev.x, dz = b.z - prev.z, d = Math.hypot(dx, dz);
     if (d > 0.0005 && d < 3) { this.tmp.set(dz / d, 0, -dx / d); this.ball.rotateOnWorldAxis(this.tmp, d / BR); }
@@ -253,7 +256,7 @@ export class World {
     const c = this.conf; if (c.t <= 0) return;
     c.t -= dt; const o = this.dummy;
     for (let i = 0; i < c.n; i++) { const k = i * 3; c.v[k + 1] -= 9 * dt; for (let a = 0; a < 3; a++) { c.v[k + a] *= Math.exp(-1.1 * dt); c.p[k + a] += c.v[k + a] * dt; } if (c.p[k + 1] < 0.03) { c.p[k + 1] = 0.03; c.v[k] = c.v[k + 1] = c.v[k + 2] = 0; } const air = c.p[k + 1] > 0.05; o.position.set(c.p[k], c.p[k + 1], c.p[k + 2]); o.rotation.set(air ? this.time * (3 + i % 5) + i : -Math.PI / 2, i, air ? this.time * 4 : 0); o.scale.setScalar(Math.min(1, c.t)); o.updateMatrix(); this.confMesh.setMatrixAt(i, o.matrix); }
-    this.confMesh.instanceMatrix.needsUpdate = true; if (this.mode === 'replay') c.t = 0; if (c.t <= 0) this.confMesh.visible = false;
+    this.confMesh.instanceMatrix.needsUpdate = true; if (this.slowmo) c.t = 0; if (c.t <= 0) this.confMesh.visible = false;
   }
 
   /** Hoch: immer volle Figuren. Mittel: volle nur in der Nähe. Niedrig: immer die leichte Fassung. */
@@ -295,7 +298,11 @@ export class World {
     const x = p.x + Math.sin(a) * on + Math.cos(a) * side, z = p.z + Math.cos(a) * on - Math.sin(a) * side; return { x, z, ry: Math.atan2(d.bx - x, d.bz - z) * (1 - r) + a * r };
   }
 
-  /** cam: { mode: 'chase'|'tv'|'shooter'|'keeper'|'menu', dir, panX, panY } */
+  /** Für die Regie: Lage und Kopfhöhe einer gezeichneten Figur. kind: 'p' Spieler, 'g' Torwart, 'r' Schiedsrichter */
+  at(kind, j) { const f = kind === 'p' ? this.players[j] : kind === 'g' ? this.keepers[j] : this.ref, p = f.root.position; return { x: p.x, z: p.z, ry: f.root.rotation.y, head: f.b.head.getWorldPosition(this.tmp).y + 0.1 }; }
+  react(kind, j, clip, time) { (kind === 'p' ? this.players : this.keepers)[j]?.mover.gesture(clip, time); }
+
+  /** cam: { mode: 'chase'|'tv'|'kick'|'shooter'|'keeper'|'menu'|'scene', dir, panX, panY }, bei 'scene' liefert die Regie (director.js) Ort, Blick und Bildwinkel. */
   moveCamera(dt, v, cam) {
     const w = this.want, l = this.tmp; let fov = 50, ease = 4.5;
     if (cam.stage) {                                                    // Handy-Umkleide: Figur füllt genau die freie Fläche neben der Auswahl
@@ -304,8 +311,8 @@ export class World {
     }
     else if (cam.mode === 'kit') { const x = this.camera.aspect > 1 ? -0.42 * this.camera.aspect : 0; w.set(x, 1.35, 4.3); l.set(x, 0.98, 0); fov = 34; }
     else if (!v || cam.mode === 'menu') { const a = this.time * 0.05; w.set(Math.cos(a) * 25, 7.5 + Math.sin(this.time * 0.11) * 2.5, Math.sin(a) * 15.5); l.set(v ? v.b.x * 0.35 : 0, 1, v ? v.b.z * 0.35 : 0); ease = 1.5; fov = 46; }
-    else if (cam.mode === 'cheer') { const f = this.players[cam.who], p = f.root.position, a = f.root.rotation.y + 0.55 + cam.t * 0.16; w.set(clamp(p.x + Math.sin(a) * 4.3, -L + 0.6, L - 0.6), 1.55 + cam.t * 0.12, clamp(p.z + Math.cos(a) * 4.3, -W + 0.6, W - 0.6)); l.set(p.x, 1.22, p.z); fov = this.camera.aspect < 0.8 ? 52 : 36; ease = 9; }
-    else if (cam.mode === 'replay') { const s = cam.side; if (cam.angle) { w.set(s * (L + GD + 1.7), 2.3, 3.2); fov = 48; } else { w.set(s * (L - 7), 2.1, W - 1.2); fov = 34; } l.set(v.b.x, Math.max(0.7, v.b.y * 0.8), v.b.z); ease = 7; }
+    else if (cam.mode === 'scene') { w.set(cam.x, cam.y, cam.z); l.set(cam.lx, cam.ly, cam.lz); fov = cam.fov; ease = cam.ease; }
+    else if (cam.mode === 'kick') { const k = setPiece(v.b, cam.dir, this.camera.aspect); w.set(k.x, k.y, k.z); l.set(k.lx, k.ly, k.lz); fov = k.fov; ease = 3.5; }
     else if (cam.mode === 'shooter') { const d = v.duel, a = Math.atan2(L - d.bx, -d.bz), fly = d.st === 'flight' || d.st === 'result' ? 1 : 0; const o = 1.25 * (d.w[1][1] > d.bz * 0.6 ? 1 : -1), back = 6.3 - fly * 1.2; w.set(d.bx - Math.sin(a) * back - Math.cos(a) * o, 2.7, d.bz - Math.cos(a) * back + Math.sin(a) * o); l.set(L, -0.9 + fly * 1.3, 0); fov = 44 - fly * 6; ease = 3;
       if (this.camera.aspect < 0.8) { const q = -0.2, far = back + 1.7; w.set(d.bx - Math.sin(a) * far - Math.cos(a) * q, 3.8, d.bz - Math.cos(a) * far + Math.sin(a) * q); l.set(L, -2.4 + fly * 1.6, 0); } }      // hochkant: Ball und Schütze stehen über den Knöpfen
     else if (cam.mode === 'keeper') { w.set(L + GD + 1.9, 3.8, v.g[1].z * 0.35); l.set(v.duel.bx, 0.6, v.duel.bz * 0.6); fov = 52; }

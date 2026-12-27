@@ -37,18 +37,19 @@ test('Bewegungen verschieben die Figur nicht gegenüber der Spielphysik', () => 
 });
 
 test('Keine Sprünge beim Wechsel zwischen allen Zuständen', () => {
-  const runs = [[0, Object.keys(PLAYER).map(Number).concat(ACT.CHEER), 0], [1, Object.keys(KEEPER).map(Number).concat(GK.CELEBRATE), 1]];
+  const runs = [0, 1, 2, 3].flatMap(i => { const all = i < 2 ? () => true : o => Array.isArray(o), acts = o => Object.keys(o).map(Number).filter(a => all(o[a])); return [[i, acts(PLAYER), 0], [i, acts(KEEPER), 1]]; });
   for (const [i, acts, goalie] of runs) for (const act of acts) for (const vz of goalie ? [0] : [0, 6]) {
     const f = figure(i), s = { ...still(), vz, goalie, dz: 1, ry: goalie ? Math.PI / 2 : 0 }, last = {}; let worst = 0, who = '';
     for (let k = 0; k < 150; k++) { s.act = k > 30 && k < 85 ? act : 0; step(f, s); for (const n of meta.bones) { const q = f.b[n].quaternion; if (last[n]) { const a = q.angleTo(last[n]); if (a > worst) { worst = a; who = `${n} Bild ${k}`; } last[n].copy(q); } else last[n] = q.clone(); assert.ok(Number.isFinite(q.x + q.w), `${act}: ${n}`); } }
-    if (process.env.ZEIG) console.log(goalie, act, vz, who, (worst * 57.3).toFixed(0)); assert.ok(worst < 1.0, `Zustand ${act} bei ${vz} m/s: ${who} springt um ${(worst * 57.3).toFixed(0)}°`);
+    if (process.env.ZEIG) console.log(goalie, act, vz, who, (worst * 57.3).toFixed(0)); assert.ok(worst < 1.0, `Figur ${i}, Zustand ${act} bei ${vz} m/s: ${who} springt um ${(worst * 57.3).toFixed(0)}°`);
   }
 });
 
 test('Jeder Spielzustand hat eine Bewegung und jeder Clip bewegt das gemeinsame Skelett', () => {
-  for (const o of [...Object.values(PLAYER), ...Object.values(KEEPER)]) for (const k of o.side ? ['L', 'R'] : ['']) assert.ok(D.clips[o.clip + k] && D.info[o.clip + k], o.clip + k);
-  for (const a of Object.values(ACT)) if (a) assert.ok(PLAYER[a] || a === ACT.CHEER, `ACT ${a}`);
-  for (const a of Object.values(GK)) assert.ok(KEEPER[a] || [GK.IDLE, GK.STEP, GK.CELEBRATE].includes(a), `GK ${a}`);
+  for (const o of [...Object.values(PLAYER), ...Object.values(KEEPER)].flat()) for (const k of o.side ? ['L', 'R'] : ['']) assert.ok(D.clips[o.clip + k] && D.info[o.clip + k], o.clip + k);
+  for (const a of Object.values(ACT)) if (a) assert.ok(PLAYER[a], `ACT ${a}`);
+  for (const a of Object.values(GK)) assert.ok(KEEPER[a] || [GK.IDLE, GK.STEP].includes(a), `GK ${a}`);
+  for (const n of ['ohno', 'clap', 'protest', 'cheer2']) assert.ok(D.clips[n], n);
   assert.ok(PLAYER[WALL]); for (const c of Object.values(D.clips)) for (const t of c.tracks) assert.ok(meta.bones.includes(t.name.split('.')[0]), t.name);
 });
 
