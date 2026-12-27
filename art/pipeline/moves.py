@@ -1,0 +1,139 @@
+"""Alle Bewegungen von Kick Arena. Teils aus Bewegungsaufnahmen (CMU), teils aus gesetzten Schlüsselposen.
+
+Neue Bewegung: Eintrag in library() ergänzen, dann art/build.ps1 aufrufen. Name = Name im Spiel (client/moves.js).
+"""
+import os, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import numpy as np
+import human as H, motion as M
+from motion import Clip, FPS, pose, keys, capture, sample, mirror, rx, ry, rz, mix
+from human import BI, BONES, step
+
+LEGS = [BI[b + s] for s in 'LR' for b in ('legU', 'legL', 'foot', 'toe')]
+
+
+def amplify(c, k, bones):
+    """Ausschlag um die mittlere Haltung vergrößern."""
+    q = M.quat(c.L[:, bones]); m = H.unit(q.mean(0)); a = M.mat(m); d = M.T_(a) @ M.mat(q); v = M.quat(d); v = np.where(v[..., 3:] < 0, -v, v); ang = 2 * np.arccos(np.clip(v[..., 3], -1, 1)); ax = H.unit(v[..., :3]); h = ang * k / 2; c.L[:, bones] = a @ M.mat(np.concatenate([ax * np.sin(h)[..., None], np.cos(h)[..., None]], -1)); return c
+
+
+def lean(rig, c, spine=0., hips=0., neck=0.):
+    """Oberkörper neigen, der Blick bleibt vorn."""
+    for b, a in (('hips', hips), ('spine', spine / 2), ('chest', spine / 2), ('neck', neck / 2), ('head', neck / 2)): c.L[:, BI[b]] = c.L[:, BI[b]] @ rx(a)
+    return c
+
+
+def natural(rig, c):
+    """Tempo, bei dem der Fuß von sich aus am wenigsten rutscht."""
+    best = (9, 1)
+    for v in np.arange(.2, 11, .1):
+        c.speed = v; s = M.slip(rig, c)[0]
+        D, P = rig.world(c.L, c.root); f = rig.feet(D, P, 'L'); j = np.argmin(f[:, :, 1], 1); k = f[:, :, 1].min(1) < f[:, :, 1].min() + .03; g = (np.roll(f, -1, 0) - f)[np.arange(len(c)), j, 2] * len(c) / c.dur; best = min(best, (abs(np.median(g[k & np.roll(k, -1)]) + v), v))
+    return best[1]
+
+
+def shot(rig, name, a, b, contact, scale=1.):
+    """Schuss aus der Aufnahme: Bilder a..b, Ballkontakt bei contact, Blick in Schussrichtung, ohne Fortbewegung."""
+    c = capture(rig, name, a, b); i = contact - a; f = c.L[i, 0] @ np.array([0, 0, 1.]); D, P = rig.world(c.L, c.root); v = P[i + 1, BI['footR']] - P[i - 1, BI['footR']]; M.yaw(c, -np.arctan2(v[0], v[2]) * .8 - np.arctan2(f[0], f[2]) * .2); t = np.arange(len(c)); D, P = rig.world(c.L, c.root); s = rig.feet(D, P, 'L')[:, 1]; hold = 1 / (1 + np.exp(-(8 - np.abs(t - i - 3)))); drift = np.stack([np.polyval(np.polyfit(t, c.root[:, k], 2), t) for k in (0, 1, 2)], 1); c.root[:, [0, 2]] -= drift[:, [0, 2]]
+    D, P = rig.world(c.L, c.root); g = np.minimum(*[rig.feet(D, P, S)[:, :, 1].min(1) for S in 'LR']); c.root[:, 1] -= np.convolve(np.pad(g, 2, 'edge'), np.ones(5) / 5, 'valid'); q = c.L[:, 0] @ np.array([0, 0, 1.]); yw = np.unwrap(np.arctan2(q[:, 0], q[:, 2])); ex = np.clip(yw - yw[i], -9, 9) * step(t, i + 3, len(c) - 3) * .85; c.L[:, 0] = ry(-ex) @ c.L[:, 0]; c.dur = (len(c) - 1) / FPS; c.contact = i / FPS; c.loop = 0; return c
+
+
+def looped(c, blend):
+    """Aufnahme ohne Takt (Stehen) zur Schleife machen: Ende in den Anfang überblenden."""
+    n = len(c) - blend; w = np.clip((np.arange(n) - (n - blend)) / blend, 0, 1); w = w * w * (3 - 2 * w); L, r = c.L[blend:].copy(), c.root[blend:].copy(); k = np.arange(n - blend, n); L[k] = mix(L[k], c.L[k - (n - blend)], w[k]); r[k] = r[k] * (1 - w[k])[:, None] + c.root[k - (n - blend)] * w[k][:, None]; o = Clip(L, r); o.dur = n / FPS; o.loop = 1; return o
+
+
+def shuffle(rig, v=2.0, T=.36, low=-.13, name=''):
+    """Seitschritt nach links in tiefer Haltung, Füße kreuzen nie."""
+    n = 16; t = np.arange(n) / n; s2 = np.sin(4 * np.pi * t); V = np.array([pose(rig, py=low, hx=.12, sx=.22, nx=-.2, aLx=-.45, aRx=-.45, aLz=.42, aRz=-.42, eL=-1.05, eR=-1.05, px=.02 * np.sin(2 * np.pi * k), sz=.03 * np.sin(2 * np.pi * k), lUx=-.4, rUx=-.4, lLx=.8, rLx=.8, lF=-.4, rF=-.4) for k in t]); c = M.build(rig, V); c.dur = T; c.loop = 1; c.speed = 0; c.root[:, 1] += .012 * s2; duty = .56; tr = v * T * duty
+    for S, off, x0 in (('L', 0., .25), ('R', .5, -.25)):
+        u = (t + off) % 1; st = u < duty; e = (u - duty) / (1 - duty); e_ = e * e * (3 - 2 * e); x = np.where(st, x0 + tr * (.5 - u / duty), x0 + tr * (-.5 + e_)); y = np.where(st, 0, .055 * np.sin(np.pi * np.clip(e, 0, 1))); J = rig.J[BI['foot' + S]]; tg = np.stack([x, J[1] + y, np.full(n, J[2] + .01)], 1); yw = ry(np.full(n, .22 if S == 'L' else -.22)); D, P = rig.world(c.L, c.root); rig.reach(c, S, tg, foot=yw, toe=np.broadcast_to(np.eye(3), (n, 3, 3)), D=D, P=P)
+    c.side = v; return c
+
+
+def library(rig, log=print):
+    K, p = {}, lambda **k: pose(rig, **k)
+    # ---- Fortbewegung (Aufnahmen) ----
+    for n, src in (('walk', '07_01'), ('jog', '35_17'), ('run', '16_45')): c = M.cycle(rig, capture(rig, src)); K[n] = M.plant(rig, c)
+    s = M.cycle(rig, capture(rig, '16_45')); amplify(s, 1.22, LEGS); amplify(s, 1.32, [BI[b + x] for x in 'LR' for b in ('armU', 'armL', 'clav')]); amplify(s, 1.3, [BI[b] for b in ('hips', 'spine', 'chest')]); lean(rig, s, spine=.13, hips=.05, neck=-.15); s.dur = .47; s.speed = natural(rig, s); log('Sprint natürlich bei %.1f m/s' % s.speed); K['sprint'] = M.plant(rig, s, thresh=.045)
+    b = K['walk'].copy(); amplify(b, .50, LEGS); amplify(b, .6, [BI[q + x] for x in 'LR' for q in ('armU', 'armL')]); b.dur = 1.2; b.speed = b.speed * .5 * 1.1 / 1.2; K['stroll'] = M.plant(rig, b)
+    b = K['walk'].copy(); b.L, b.root = b.L[::-1].copy(), b.root[::-1].copy() * [1, 1, 1]; lean(rig, b, spine=.12, neck=-.1); b.speed = -b.speed; K['back'] = M.plant(rig, b)
+    b = K['jog'].copy(); b.L, b.root = b.L[::-1].copy(), b.root[::-1].copy(); lean(rig, b, spine=.03, hips=.04, neck=-.05); b.speed = -b.speed; K['backrun'] = M.plant(rig, b)
+    K['sideL'] = shuffle(rig); K['sideR'] = mirror(K['sideL']); K['sideR'].side = -K['sideL'].side
+    c = capture(rig, '77_02', 40, 200); c.root[:, [0, 2]] -= c.root[:, [0, 2]].mean(0); f = (c.L[:, 0] @ np.array([0, 0, 1.])).mean(0); M.yaw(c, -np.arctan2(f[0], f[2])); D, P = rig.world(c.L, c.root)
+    for S in 'LR': a = P[:, BI['foot' + S]]; tg = np.tile(a.mean(0), (len(c), 1)); tg[:, 1] = rig.J[BI['foot' + S]][1]; yw = np.arctan2(*(D[:, BI['foot' + S]] @ np.array([0, 0, 1.])).mean(0)[[0, 2]]); c.root[:, 1] = c.root[:, 1] if S == 'R' else c.root[:, 1] - (c.root[:, 1].max() - rig.hip + .015); D, P = rig.world(c.L, c.root); rig.reach(c, S, tg, foot=ry(np.full(len(c), yw)), toe=np.broadcast_to(np.eye(3), (len(c), 3, 3)), D=D, P=P)
+    K['idle'] = looped(c, 30)
+    b_ = dict(hx=-.20, sx=.30, nx=-.05, py=-.16, lUx=-.62, lLx=.52, lF=-.02, lUz=.12, rUx=-.42, rLx=1.22, rF=-.35, rUz=-.16, rUy=-.25, sy=.12, aLx=.10, aLz=.72, eL=-.85, aRx=-.55, aRz=-.62, eR=-.95); K['brake'] = keys(rig, .2, (0, p(**b_)), (.2, p(**b_)))
+    r0 = dict(py=-.06, hx=.10, sx=.20, nx=-.12, lUx=-.40, rUx=-.34, lLx=.62, rLx=.58, lF=-.32, rF=-.34, lUz=.16, rUz=-.16, lUy=.15, rUy=-.15, aLx=-.32, aRx=-.36, aLz=.34, aRz=-.34, eL=-1.0, eR=-1.05); K['ready'] = keys(rig, 1.1, (0, p(**r0)), (.28, p(**{**r0, 'lUx': -.50, 'rUx': -.44, 'lLx': .80, 'rLx': .76, 'lF': -.40, 'rF': -.42, 'px': .03, 'aLx': -.38, 'eL': -1.12})), (.55, p(**{**r0, 'px': 0.})), (.83, p(**{**r0, 'lUx': -.50, 'rUx': -.44, 'lLx': .80, 'rLx': .76, 'lF': -.40, 'rF': -.42, 'px': -.03, 'aRx': -.42, 'eR': -1.16})), loop=True)
+    # ---- Ball ----
+    K['shoot'] = shot(rig, '11_01', 97, 117, 101); K['pass'] = shot(rig, '10_05', 71, 90, 74); c = capture(rig, '11_01', 91, 95); w = shot(rig, '11_01', 91, 104, 101); i = 4; K['wind'] = Clip(np.repeat(w.L[i:i + 1], 7, 0), np.repeat(w.root[i:i + 1], 7, 0), dur=.2, loop=0)
+    st = dict(lUx=-.22, lLx=.42, lF=-.2, sx=.18, aLz=.62, aRz=-.55, eL=-.7, eR=-.75, hx=.04); K['touch'] = keys(rig, .42, (0, p(**st, rUx=-.15, rLx=.4)), (.10, p(**st, rUx=-.62, rLx=.62, rUy=-.95, rUz=-.10, rF=-.28, sy=.12, aLx=-.2)), (.20, p(**st, rUx=-.30, rLx=.62, rUy=-.85, rUz=-.10, rF=-.22, sy=-.05, aLx=.1)), (.42, p(**st, rUx=-.10, rLx=.30, rF=-.18)))
+    c13 = capture(rig, '13_39'); top = int(np.argmax(c13.root[:, 1])); c = capture(rig, '13_39', top - 5, top + 16); f = (c.L[:, 0] @ np.array([0, 0, 1.])).mean(0); M.yaw(c, -np.arctan2(f[0], f[2])); c.root[:, [0, 2]] -= c.root[:, [0, 2]].mean(0); D, P = rig.world(c.L, c.root); lo = np.minimum(*[rig.feet(D, P, S)[:, :, 1].min(1) for S in 'LR']); air = np.maximum(lo, 0); c.root[:, 1] -= lo - air * .52; t = np.arange(len(c)); nod = -.35 * step(t, 5, 1) + .55 * step(t, 4, 7) * step(t, 13, 8); c.L[:, BI['chest']] = c.L[:, BI['chest']] @ rx(nod * .6); c.L[:, BI['neck']] = c.L[:, BI['neck']] @ rx(nod * .5); c.dur = (len(c) - 1) / FPS; c.contact = 5 / FPS; c.loop = 0; K['header'] = c
+    K['trick'] = keys(rig, .44, (0, p(lUx=-.3, lLx=.5, lF=-.2, rUx=-.35, rLx=.6, sx=.2, aLz=.5, aRz=-.5, eL=-.8, eR=-.8)), (.10, p(lUx=-.35, lLx=.62, lF=-.27, rUx=-.95, rLx=.75, rUz=.30, rF=.1, hy=.25, sx=.22, sy=.15, sz=-.12, aLz=.95, aRz=-.6, eL=-.6, eR=-.9, px=.03)), (.22, p(lUx=-.45, lLx=.80, lF=-.35, rUx=-.80, rLx=.50, rUz=-.55, rUy=-.3, hy=-.25, sx=.25, sy=-.2, sz=.14, aLz=.6, aRz=-1.0, eL=-.9, eR=-.6, px=-.05)), (.33, p(lUx=-.05, lLx=.65, lF=.2, rUx=-.50, rLx=.70, rUz=-.35, rF=-.2, sx=.25, aLz=.5, aRz=-.7, eL=-1.0, eR=-.9, px=-.04)), (.44, p(lUx=-.55, lLx=.75, rUx=-.1, rLx=.35, rF=-.15, sx=.2, aLz=.4, aRz=-.4, eL=-1.1, eR=-1.1)))
+    # ---- Zweikampf ----
+    sl = dict(hx=-1.02, sx=.50, sy=.28, nx=.35, rUx=-.62, rLx=.10, rF=.30, lUx=-.66, lUy=1.35, lUz=.30, lLx=1.95, lF=.5, aLx=1.05, aLz=.75, eL=-.25, wL=-.7, aRx=-.55, aRz=-1.15, eR=-.45)
+    K['tackle'] = keys(rig, .95, (0, p(lUx=-.6, lLx=1.0, rUx=-.7, rLx=.35, sx=-.05, hx=-.2, py=-.12, aLz=.5, aRz=-.7, eL=-.8, eR=-.8)), (.10, p(**{**sl, 'py': -.62, 'hx': -.82})), (.20, p(**{**sl, 'py': -.785})), (.42, p(**{**sl, 'py': -.785, 'rUx': -.50, 'rLx': .22, 'sx': .58, 'aRz': -.95})), (.60, p(hx=-.45, sx=.75, nx=-.2, py=-.66, lUx=-1.2, lUy=.7, lLx=2.35, lUz=.35, rUx=-1.25, rLx=1.45, rF=-.1, aLx=.55, aLz=.5, eL=-.15, wL=-.9, aRx=-.7, aRz=-.5, eR=-.6)), (.95, p(hx=.1, sx=.45, nx=-.25, py=-.18, lUx=-1.0, lLx=1.35, lF=-.35, rUx=-.15, rLx=.75, rF=.2, aLx=-.2, aRx=-.4, aLz=.4, aRz=-.4, eL=-.9, eR=-.9)), ground=-.15)
+    K['fall'] = keys(rig, 1.15, (0, p(hx=.25, sx=.35, lUx=-.5, lLx=.8, rUx=.3, rLx=.6, aLx=-.6, aRx=-.7, aLz=.5, aRz=-.5, eL=-.5, eR=-.5, py=-.08)), (.14, p(hx=.75, sx=.35, nx=-.4, lUx=-.55, lLx=1.35, rUx=.12, rLx=.75, aLx=-1.7, aRx=-1.8, aLz=.45, aRz=-.45, eL=-.5, eR=-.45, wL=-.5, wR=-.5, py=-.38)), (.30, p(hx=1.36, sx=.02, nx=-.55, lUx=-.25, lLx=.55, lUz=.2, rUx=.02, rLx=.25, lF=.8, rF=.9, aLx=-1.95, aRx=-2.1, aLz=.75, aRz=-.7, eL=-1.25, eR=-1.15, wL=-.4, wR=-.4, py=-.80)), (.52, p(hx=1.42, hz=.05, sx=-.05, nx=-.35, lUx=-.12, lLx=.35, lUz=.25, rUx=.02, rLx=.18, lF=.9, rF=1.0, aLx=-2.0, aRx=-2.2, aLz=.8, aRz=-.7, eL=-1.35, eR=-1.2, wL=-.3, wR=-.3, py=-.825)), (.80, p(hx=1.05, sx=.10, nx=-.45, lUx=-1.75, lLx=2.0, rUx=-.75, rLx=1.75, lF=.2, rF=.7, aLx=-1.35, aRx=-1.4, aLz=.3, aRz=-.3, eL=-.25, eR=-.2, wL=-1.0, wR=-1.0, py=-.53)), (1.15, p(hx=.25, sx=.55, nx=-.4, lUx=-1.15, lLx=1.25, lF=-.35, rUx=.05, rLx=.75, rF=.2, aLx=-.5, aRx=-.5, eL=-.7, eR=-.7, py=-.2)), ground=-.25)
+    # ---- Jubel und Enttäuschung ----
+    c = capture(rig, '13_39', top - 13, top + 11); f = (c.L[:, 0] @ np.array([0, 0, 1.])).mean(0); M.yaw(c, -np.arctan2(f[0], f[2])); c.root[:, [0, 2]] -= c.root[:, [0, 2]].mean(0); D, P = rig.world(c.L, c.root); lo = np.minimum(*[rig.feet(D, P, S)[:, :, 1].min(1) for S in 'LR']); c.root[:, 1] -= lo - np.maximum(lo, 0) * .72; n = len(c); u = np.arange(n); up = step(u, 5, 12) * step(u, n - 1, n - 7); arms = M.build(rig, np.array([p(aLx=-.4 - 2.45 * k, aRx=-.5 - 2.5 * k, aLz=.35, aRz=-.3, eL=-1.5 + 1.15 * k, eR=-1.6 + 1.35 * k, fL=1.2, fR=1.2) for k in up]))
+    for b in [BI[q + x] for x in 'LR' for q in ('clav', 'armU', 'armL', 'hand', 'fing')]: c.L[:, b] = arms.L[:, b]
+    w = 5; k = np.arange(w) / w; c.L[-w:] = mix(c.L[-w:], np.repeat(c.L[:1], w, 0), k); c.root[-w:] = c.root[-w:] * (1 - k)[:, None] + c.root[0] * k[:, None]; c.dur = n / FPS; c.loop = 1; K['cheer0'] = c
+    a = dict(sx=.14, nx=-.15, aLx=-.12, aRx=-.12, eL=-.12, eR=-.12, fL=.05, fR=.05); run = [(-.95, 1.25, -.1), (-.45, .55, -.2), (-.10, .45, 0), (.05, 1.0, .3)]; K['cheer1'] = keys(rig, .92, *[(i * .23, p(**a, aLz=1.52 + .16 * np.sin(i * 1.57), aRz=-1.52 + .16 * np.sin(i * 1.57), sz=.14 * np.sin(i * 1.57), hz=-.06 * np.sin(i * 1.57), lUx=run[i][0], lLx=run[i][1], lF=run[i][2], rUx=run[(i + 2) % 4][0], rLx=run[(i + 2) % 4][1], rF=run[(i + 2) % 4][2])) for i in range(4)], loop=True)
+    a = dict(lUx=-.42, lLx=.62, lF=-.24, lUz=.12, rUx=.12, rLx=.42, rF=.05, rUz=-.12, aLx=-.35, aLz=.45, eL=-1.55, fL=1.3, fR=1.3, nx=-.1); K['cheer2'] = keys(rig, 1.0, (0, p(**a, sx=.02, sy=.25, aRx=-1.55, aRz=-.55, eR=-2.05, py=0.)), (.16, p(**a, sx=-.04, sy=.38, aRx=-1.95, aRz=-.50, eR=-2.15)), (.34, p(**{**a, 'lUx': -.62, 'lLx': .95, 'lF': -.37, 'rUx': -.02, 'rLx': .75}, sx=.26, sy=-.18, aRx=-.62, aRz=-.32, eR=-1.5)), (.55, p(**{**a, 'lUx': -.55, 'lLx': .85, 'lF': -.34}, sx=.20, sy=-.10, aRx=-.75, aRz=-.34, eR=-1.65)), (.80, p(**a, sx=.06, sy=.18, aRx=-1.35, aRz=-.5, eR=-1.95)), loop=True)
+    a = dict(lUx=-.10, lLx=.18, lF=-.06, lUz=.16, rUx=-.06, rLx=.14, rF=-.06, rUz=-.16, fL=.05, fR=.05); K['cheer3'] = keys(rig, 1.6, (0, p(**a, sx=-.16, nx=-.30, aLx=-1.10, aRx=-1.10, aLz=1.15, aRz=-1.15, eL=-.45, eR=-.45, wL=.3, wR=.3)), (.40, p(**a, sx=-.22, nx=-.38, aLx=-2.35, aRx=-2.35, aLz=.70, aRz=-.70, eL=-.22, eR=-.22)), (.80, p(**a, sx=-.18, nx=-.34, aLx=-2.65, aRx=-2.65, aLz=.62, aRz=-.62, eL=-.12, eR=-.12, sy=.10)), (1.20, p(**a, sx=-.20, nx=-.36, aLx=-2.30, aRx=-2.30, aLz=.75, aRz=-.75, eL=-.25, eR=-.25, sy=-.10)), loop=True)
+    a = dict(lUx=-.08, lLx=.14, lF=-.06, rUx=.02, rLx=.10, rF=-.12, lUz=.12, rUz=-.12, aLx=.28, aRx=.28, aLz=.62, aRz=-.62, aLy=-.9, aRy=.9, eL=-1.62, eR=-1.62, wL=-.3, wR=-.3); K['sad'] = keys(rig, 3.2, (0, p(**a, sx=.22, nx=.42)), (1.1, p(**a, sx=.27, nx=.50, ny=.12)), (2.2, p(**a, sx=.23, nx=.40, ny=-.16)), loop=True)
+    K['wall'] = keys(rig, 2., (0, p(sx=.06, aLx=-.40, aRx=-.40, aLz=-.30, aRz=.30, eL=-.62, eR=-.62, lUz=.03, rUz=-.03, lUx=-.06, rUx=-.06, lLx=.12, rLx=.12, lF=-.06, rF=-.06)), (1., p(sx=.08, aLx=-.40, aRx=-.40, aLz=-.30, aRz=.30, eL=-.64, eR=-.64, lUz=.03, rUz=-.03, lUx=-.06, rUx=-.06, lLx=.12, rLx=.12, lF=-.06, rF=-.06)), loop=True)
+    # ---- Schiedsrichter: nur der Oberkörper wird benutzt ----
+    q0 = dict(aLz=.16, eL=-.25); one = lambda n, *k, d=1.2, loop=False: K.__setitem__(n, keys(rig, d, *[(t_, p(**q0, **v)) for t_, v in k], loop=loop))
+    one('card', (0, dict(aRx=-.6, aRz=-.1, eR=-1.6)), (.28, dict(aRx=-3.02, aRz=-.10, eR=-.12, sx=-.05, fR=.9)), (1.2, dict(aRx=-3.0, aRz=-.08, eR=-.06, sx=-.04, fR=.9))); wh = M.grab(rig, 'R', [-.03, 1.635, .15], aRx=-.75, aRy=.6, aRz=-.25, eR=-2.1, fR=1.0); one('whistle', (0, {**wh, 'eR': -1.6}), (.15, {**wh, 'sx': -.03}), (1.2, wh)); one('warn', (0, dict(aRx=-1.55, eR=-.55, sx=.1, fR=1.1)), (.2, dict(aRx=-1.25, eR=-.75, sx=.12, fR=1.1)), (.4, dict(aRx=-1.55, eR=-.55, sx=.1, fR=1.1)), (.6, dict(aRx=-1.25, eR=-.75, sx=.12, fR=1.1)), d=.8, loop=True); one('point', (0, dict(aRx=-.8, aRz=-.2, eR=-.8)), (.22, dict(aRx=-1.62, aRz=-.16, eR=-.04, sy=.15, fR=.2)), (1.2, dict(aRx=-1.58, aRz=-.16, eR=-.04, sy=.13, fR=.2))); pk = M.grab(rig, 'R', [.05, 1.34, .19], aRx=-.35, aRy=.7, aRz=-.2, eR=-1.8, nx=.32, fR=.6); one('pocket', (0, {**pk, 'eR': -1.3, 'nx': .1}), (.25, pk), (1.2, pk))
+    # ---- Torwart ----
+    g = dict(hx=.18, sx=.32, nx=-.32, lUx=-.62, rUx=-.62, lUz=.26, rUz=-.26, lUy=.25, rUy=-.25, lLx=.98, rLx=.98, lF=-.42, rF=-.42, aLx=-.62, aRx=-.62, aLz=.52, aRz=-.52, eL=-.98, eR=-.98, wL=.2, wR=.2, fL=-.05, fR=-.05); g2 = {**g, 'lUx': -.72, 'rUx': -.72, 'lLx': 1.16, 'rLx': 1.16, 'lF': -.50, 'rF': -.50, 'aLx': -.55, 'aRx': -.55}; K['kready'] = keys(rig, .9, (0, p(**g)), (.22, p(**{**g2, 'px': .02})), (.45, p(**g)), (.67, p(**{**g2, 'px': -.02})), loop=True); K['kstepL'] = shuffle(rig, 2.2, .34, -.16); K['kstepR'] = mirror(K['kstepL']); K['kstepR'].side = -2.2
+    fly = dict(hz=-1.40, sx=-.05, sz=-.22, aLx=-2.95, aRx=-2.75, aLz=.10, aRz=-.10, eL=-.08, eR=-.18, fL=-.15, fR=-.15, nx=-.1)
+    K['kdiveL'] = keys(rig, .75, (0, p(**{**g, 'hz': -.30, 'lUx': -.8, 'lLx': 1.3, 'rUx': -.25, 'rLx': .4, 'aLx': -1.3, 'aRx': -1.2, 'eL': -.7, 'eR': -.7, 'py': -.2})), (.13, p(**{**fly, 'hz': -.95, 'aLx': -2.3, 'aRx': -2.1, 'eL': -.35, 'eR': -.4}, lUx=-.65, lLx=1.1, rUx=.05, rLx=.12, rF=.5, py=-.40)), (.30, p(**fly, lUx=-.75, lLx=1.25, lF=.4, rUx=.10, rLx=.20, rF=.6, py=-.55)), (.75, p(**{**fly, 'hz': -1.46, 'eL': -.2, 'eR': -.35}, lUx=-.55, lLx=1.0, lF=.4, rUx=0., rLx=.35, rF=.6, py=-.60)), ground=False)
+    dn = dict(hz=-1.48, sx=.25, aLx=-2.05, aRx=-1.75, eL=-.75, eR=-1.1, aLz=.1, aRz=0., lUx=-.75, lLx=1.25, rUx=-.45, rLx=1.0, lF=.3, rF=.3, nx=.1); K['kdownL'] = keys(rig, .5, (0, p(**{**dn, 'sx': .05, 'aLx': -2.5, 'aRx': -2.3, 'eL': -.35, 'eR': -.6}, py=-.76)), (.25, p(**dn, py=-.80)), (.5, p(**dn, py=-.80)), ground=False)
+    K['kupL'] = keys(rig, .42, (0, p(**dn, py=-.80)), (.18, p(hz=-.75, hx=.5, sx=.4, nx=-.4, lUx=-1.55, lLx=2.2, rUx=-1.25, rLx=1.75, lF=-.2, rF=-.3, aLx=-1.1, aLz=.6, eL=-.3, aRx=-.9, aRz=-.3, eR=-.7, py=-.52)), (.42, p(**{**g2, 'hx': .35, 'sx': .4, 'lUx': -.95, 'rUx': -.95, 'lLx': 1.45, 'rLx': 1.45}, py=-.2)), ground=-.22)
+    for n in ('kdive', 'kdown', 'kup'): K[n + 'R'] = mirror(K[n + 'L'])
+    K['kjump'] = keys(rig, .7, (0, p(**{**g2, 'aLx': -1.4, 'aRx': -1.4, 'eL': -.7, 'eR': -.7}, py=-.15)), (.14, p(sx=-.12, nx=-.3, aLx=-2.98, aRx=-2.98, aLz=.12, aRz=-.12, eL=-.10, eR=-.10, fL=-.1, fR=-.1, lUx=-.55, lLx=1.05, rUx=.05, rLx=.25, lF=.5, rF=.6, py=.05)), (.42, p(sx=-.10, nx=-.3, aLx=-2.95, aRx=-2.95, aLz=.12, aRz=-.12, eL=-.12, eR=-.12, fL=-.1, fR=-.1, lUx=-.42, lLx=.85, rUx=.02, rLx=.35, lF=.4, rF=.5, py=.05)), (.70, p(**{**g, 'aLx': -1.8, 'aRx': -1.8, 'eL': -.6, 'eR': -.6}, py=-.1)), ground=False)
+    hold = lambda y, **k: M.grab(rig, 'R', [-.105, y, .36], **M.grab(rig, 'L', [.105, y, .36], aLx=-.4, aLy=-.2, aLz=.1, eL=-1.2, aRx=-.4, aRy=.2, aRz=-.1, eR=-1.2, fL=.5, fR=.5, lUx=-.15, lLx=.28, lF=-.13, rUx=-.05, rLx=.22, rF=-.17, lUz=.1, rUz=-.1, **k)); K['khold'] = keys(rig, 1.6, (0, p(**hold(1.12, sx=.16, nx=.05))), (.8, p(**hold(1.13, sx=.12))), loop=True); return K
+
+
+def slim(path):
+    """Unveränderliche Kanäle (Skalierung, Lage aller Knochen außer der Hüfte) aus der GLB entfernen: ein Drittel der Größe."""
+    import json, struct
+    b = open(path, 'rb').read(); n = struct.unpack('<I', b[12:16])[0]; j = json.loads(b[20:20 + n]); data = b[28 + n:]; hip = [i for i, x in enumerate(j['nodes']) if x.get('name') == 'hips'][0]; use = {}; acc = lambda i: use.setdefault(i, len(use))
+    for a in j['animations']:
+        a['channels'] = [c for c in a['channels'] if c['target']['path'] == 'rotation' or (c['target']['path'] == 'translation' and c['target']['node'] == hip)]; sm = []
+        for c in a['channels']: s = dict(a['samplers'][c['sampler']]); s['input'], s['output'] = acc(s['input']), acc(s['output']); c['sampler'] = len(sm); sm.append(s)
+        a['samplers'] = sm
+    for s in j.get('skins', []):
+        if 'inverseBindMatrices' in s: s['inverseBindMatrices'] = acc(s['inverseBindMatrices'])
+    A, V, out, full = [], [], b'', 0
+    for i in use:
+        a = dict(j['accessors'][i]); v = dict(j['bufferViews'][a['bufferView']]); a['bufferView'] = len(V); x = v.get('extensions', {}).get('EXT_meshopt_compression'); src = x or v; raw = data[src.get('byteOffset', 0):src.get('byteOffset', 0) + src['byteLength']]
+        if x: x = dict(x, byteOffset=len(out)); v = dict(v, byteOffset=full, extensions={'EXT_meshopt_compression': x}); full += (v['byteLength'] + 3) // 4 * 4
+        else: v = dict(v, byteOffset=len(out))
+        out += raw + b'\0' * (-len(raw) % 4); A.append(a); V.append(v)
+    j['accessors'], j['bufferViews'] = A, V; j['buffers'][0]['byteLength'] = len(out)
+    if len(j['buffers']) > 1: j['buffers'][1]['byteLength'] = full
+    t = json.dumps(j, separators=(',', ':')).encode(); t += b' ' * (-len(t) % 4); open(path, 'wb').write(struct.pack('<4sII', b'glTF', 2, 28 + len(t) + len(out)) + struct.pack('<I4s', len(t), b'JSON') + t + struct.pack('<I4s', len(out), b'BIN\0') + out)
+
+
+if __name__ == '__main__':
+    import json
+    import bpy, bl, rig as R, players
+    from bpy_extras import anim_utils
+    OUT = os.path.normpath(os.path.join(H.ROOT, '..', 'client', 'assets')); bl.reset(); B = H.Body(players.BODY); rg = M.Rig(B); K = library(rg); ar = R.armature(B); C = np.array([[1, 0, 0], [0, 0, 1], [0, -1, 0.]]); info = {}; ar.animation_data_create()
+    for b in ar.pose.bones: b.rotation_mode = 'QUATERNION'
+    Rb = [np.array(ar.data.bones[b].matrix_local.to_3x3()) for b in BONES]
+    for n, c in K.items():
+        d_ = max(1, round(c.dur * FPS)) / FPS; c.speed *= c.dur / d_; c.side = getattr(c, 'side', 0) * c.dur / d_; c.dur = d_; L, r, loop = c.L, c.root, getattr(c, 'loop', 0)      # ganze Bilder, sonst fehlt der Schleife das Ende
+        if loop: L, r = np.concatenate([L, L[:1]]), np.concatenate([r, r[:1]])
+        a = bpy.data.actions.new(n); slot = a.slots.new('OBJECT', ar.name); bag = anim_utils.action_ensure_channelbag_for_slot(a, slot); t = np.linspace(0, c.dur * FPS, len(r))
+        def curve(path, i, v, grp): f = bag.fcurves.new(path, index=i, group_name=grp); f.keyframe_points.add(len(v)); f.keyframe_points.foreach_set('co', np.stack([t, v], 1).astype('f4').ravel()); f.keyframe_points.foreach_set('interpolation', np.full(len(v), 1, 'i4')); f.update()
+        for i, b in enumerate(BONES):
+            q = M.quat(Rb[i].T @ (C.T @ L[:, i] @ C) @ Rb[i])
+            for k, j in enumerate((3, 0, 1, 2)): curve(f'pose.bones["{b}"].rotation_quaternion', k, q[:, j], b)
+        loc = (r - rg.J[0]) @ C @ Rb[0]
+        for k in range(3): curve('pose.bones["hips"].location', k, loc[:, k], 'hips')
+        tr = ar.animation_data.nla_tracks.new(); tr.name = n; s = tr.strips.new(n, 0, a); s.action_slot = slot; s.name = n; info[n] = {k: round(float(getattr(c, k)), 4) for k in ('dur', 'speed', 'side', 'contact', 'loop') if getattr(c, k, 0)}
+    f = os.path.join(OUT, 'moves.glb'); bpy.ops.export_scene.gltf(filepath=f, export_format='GLB', export_yup=True, export_animations=True, export_animation_mode='NLA_TRACKS', export_force_sampling=True, export_frame_step=1, export_optimize_animation_size=True, export_optimize_animation_keep_anim_armature=True, export_meshopt_compression_enable=True, export_skins=True, export_anim_slide_to_zero=True); slim(f); json.dump(info, open(os.path.join(OUT, 'moves.json'), 'w'), separators=(',', ':')); os.makedirs(os.path.join(H.ROOT, 'build'), exist_ok=True); bpy.ops.wm.save_as_mainfile(filepath=os.path.join(H.ROOT, 'build', 'moves.blend'), compress=True); print('[fertig]', len(K), 'Bewegungen', os.path.getsize(f) // 1024, 'KB')

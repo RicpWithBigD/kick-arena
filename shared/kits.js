@@ -1,6 +1,6 @@
 // Trikots: Auswahl, Ausweichfarben und Kontrastprüfung. Der Server legt die Trikots eines Matches fest, damit alle dasselbe sehen.
 // Alle Entwürfe sind frei erfunden, keine Vereinsfarben-Kombinationen mit Wiedererkennungswert.
-// pat: 0 feine Streifen, 1 einfarbig, 2 Ringel, 3 geteilt, 4 Schärpe, 5 breite Streifen, 6 Farbverlauf
+// pat: 0 feine Streifen, 1 einfarbig, 2 Ringel, 3 geteilt, 4 Schärpe, 5 breite Streifen, 6 Farbverlauf, 7 Kristallsplitter
 const kit = (name, pat, jersey, second, trim, shorts, sock, boot, accent) => ({ name, pat, jersey, second, trim, shorts, sock, boot, accent });
 
 /** Je Eintrag [Heim, Auswärts]. */
@@ -13,6 +13,7 @@ export const KITS = [
   [kit('Nacht', 6, 0x14161f, 0x2b3350, 0xd8ae4a, 0x14161f, 0x14161f, 0xd8ae4a, 0x0c0d12), kit('Nacht', 4, 0xe2c376, 0x14161f, 0x14161f, 0x14161f, 0xe2c376, 0x14161f, 0xd8ae4a)],
   [kit('Frost', 6, 0xf4f7fb, 0x9cc4ea, 0x16325c, 0x16325c, 0xf1f5fa, 0x2f8fe0, 0x16325c), kit('Frost', 6, 0x16325c, 0x2c68a8, 0xe9f3fc, 0xf1f5fa, 0x16325c, 0xf1f5fa, 0x2f8fe0)],
   [kit('Beere', 4, 0x8c1550, 0xf2a7c3, 0xfdeaf2, 0x3d0a28, 0x8c1550, 0xf4f4f6, 0xf2a7c3), kit('Beere', 5, 0xf6b9cf, 0xf0a0bd, 0x5a0d36, 0x5a0d36, 0xf6b9cf, 0x3d0a28, 0x8c1550)],
+  [kit('Splitter', 7, 0x14213f, 0x2f66e0, 0xf2f5fa, 0x14213f, 0xf2f5fa, 0x14213f, 0xc8ff3d), kit('Splitter', 7, 0xf2f5fa, 0x2f66e0, 0x14213f, 0xf2f5fa, 0x14213f, 0xc8ff3d, 0x14213f)],
 ];
 
 export const GOALIE = [

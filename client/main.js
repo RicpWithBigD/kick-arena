@@ -207,7 +207,7 @@ const SHIRT = 'M30 8 40 14Q50 19 60 14L70 8 94 22 85 42 74 37V92H26V37L15 42 6 2
 let shirtId = 0;
 function shirt(k) {
   const a = css(k.jersey), b = css(k.second), id = 's' + shirtId++;
-  const art = [`<path d="M36 0V99M50 0V99M64 0V99" stroke="${b}" stroke-width="3" opacity=".5"/>`, '', `<path d="M0 30H99M0 52H99M0 74H99" stroke="${b}" stroke-width="11"/>`, `<path d="M50 0H99V99H50Z" fill="${b}"/>`, `<path d="M20 88 80 24" stroke="${b}" stroke-width="13"/>`, `<path d="M34 0V99M50 0V99M66 0V99M18 0V99M82 0V99" stroke="${b}" stroke-width="8"/>`, `<path d="M0 0H99V99H0Z" fill="url(#g${id})"/>`][k.pat];
+  const art = [`<path d="M36 0V99M50 0V99M64 0V99" stroke="${b}" stroke-width="3" opacity=".5"/>`, '', `<path d="M0 30H99M0 52H99M0 74H99" stroke="${b}" stroke-width="11"/>`, `<path d="M50 0H99V99H50Z" fill="${b}"/>`, `<path d="M20 88 80 24" stroke="${b}" stroke-width="13"/>`, `<path d="M34 0V99M50 0V99M66 0V99M18 0V99M82 0V99" stroke="${b}" stroke-width="8"/>`, `<path d="M0 0H99V99H0Z" fill="url(#g${id})"/>`, `<path d="M22 84 34 50 40 62 32 96ZM66 92 78 52 82 66 74 98ZM30 40 44 20 40 38ZM60 34 72 14 70 36Z" fill="${b}"/><path d="M40 92 50 66 52 80 46 98ZM60 74 66 48 70 58Z" fill="${css(k.trim)}"/>`][k.pat];
   return `<svg viewBox="0 0 100 100" aria-hidden="true"><defs><clipPath id="${id}"><path d="${SHIRT}"/></clipPath><linearGradient id="g${id}" x2="0" y2="1"><stop offset=".2" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><g clip-path="url(#${id})"><path d="${SHIRT}" fill="${a}"/>${art}</g><path d="${SHIRT}" fill="none" stroke="${css(k.trim)}" stroke-width="3" stroke-linejoin="round"/></svg>`;
 }
 let away = 0, kitBefore = 'main';
@@ -273,6 +273,6 @@ touch.onMenu = input.onMenu;
 addEventListener('gamepadconnected', () => { document.body.classList.add('pad'); say('Controller verbunden'); net.send('set', { pad: 1 }); }); addEventListener('gamepaddisconnected', () => { document.body.classList.remove('pad'); say('Controller getrennt'); });
 
 setTimeout(async () => {
-  try { await Promise.all([loadFigures(), loadTextures()]); world = new World($('#c'), opt.quality, +store.get('tier', 1)); world.onTier = i => store.set('tier', i); startDemo(); show('main'); net.connect(); invited(); requestAnimationFrame(frame); $('#load').classList.add('off'); bake(); } catch (e) { console.error(e); $('#loadText').textContent = 'Die 3D-Grafik konnte nicht gestartet werden: ' + e.message; }
+  try { await Promise.all([loadFigures(phone), loadTextures()]); world = new World($('#c'), opt.quality, +store.get('tier', 1)); world.onTier = i => store.set('tier', i); startDemo(); show('main'); net.connect(); invited(); requestAnimationFrame(frame); $('#load').classList.add('off'); bake(); } catch (e) { console.error(e); $('#loadText').textContent = 'Die 3D-Grafik konnte nicht gestartet werden: ' + e.message; }
 }, 30);
 if (new URLSearchParams(location.search).has('debug')) window.KA = { get world() { return world; }, get game() { return game || demo; }, net, input, solo, opt, sound, debugAudio };

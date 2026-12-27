@@ -53,7 +53,7 @@ export class World {
       if (quality === 'high') { l.shadow.mapSize.setScalar(2048); Object.assign(l.shadow.camera, { left: -38, right: 38, top: 28, bottom: -28, near: 5, far: 110 }); l.shadow.bias = -0.0005; l.shadow.normalBias = 0.035; }
     }
     // Schatten rechnen immer mit der leichten Figur: gleiche Silhouette, ein Fünftel der Dreiecke
-    for (const l of [key, ...this.fills]) if (l.shadow) { const up = l.shadow.updateMatrices; l.shadow.updateMatrices = function (...a) { for (const f of world.bodies()) f.detail(false); return up.apply(this, a); }; }
+    for (const l of [key, ...this.fills]) if (l.shadow) { const up = l.shadow.updateMatrices; l.shadow.updateMatrices = function (...a) { for (const f of world.bodies()) f.detail(2); return up.apply(this, a); }; }
     this.stadium = buildStadium(this.scene, quality);
 
     this.ball = new THREE.Mesh(new THREE.SphereGeometry(BR, 48, 32), new THREE.MeshPhysicalMaterial({ map: tex.ball_c, normalMap: tex.ball_n, normalScale: new THREE.Vector2(1.1, 1.1), roughness: 0.42, clearcoat: this.auto || quality === 'low' ? 0 : 0.35, clearcoatRoughness: 0.35 })); this.ball.castShadow = this.ball.receiveShadow = true; this.scene.add(this.ball);
@@ -154,11 +154,11 @@ export class World {
     const add = f => { this.scene.add(f.root); return f; }, used = [new Set(), new Set()];
     const number = r => { const n = [r.nr, 10, 7, 9].find(k => k && !used[r.team].has(k)); used[r.team].add(n); return String(n); };
     this.players = roster.map((r, j) => {
-      const f = add(new Figure(this.kits[r.team], number(r), j * 2 + r.name.length)); f.name = r.name; f.tag = nameTag(r.name, css(this.kits[r.team].jersey), j === me); f.tag.material.opacity = me >= 0 && r.team !== roster[me].team ? 0.82 : 1; f.root.add(f.tag); return f;
+      const f = add(new Figure(this.kits[r.team], number(r), roster[0].name.length + j)); f.name = r.name; f.tag = nameTag(r.name, css(this.kits[r.team].jersey), j === me); f.tag.material.opacity = me >= 0 && r.team !== roster[me].team ? 0.82 : 1; f.root.add(f.tag); return f;
     });
     this.keepers = [0, 1].map(t => add(new Figure(others.goalies[t], '1', 3 + t)));
     this.ref = add(new Figure(others.referee, '', 1));
-    this.card = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.125, 0.006), new THREE.MeshBasicMaterial({ color: 0xffd400 })); this.card.position.set(0, -0.17, 0.03); this.card.visible = false; this.ref.b.handR.add(this.card);
+    this.card = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.125, 0.006), new THREE.MeshBasicMaterial({ color: 0xffd400 })); this.card.position.set(0, 0.17, 0.02); this.card.visible = false; this.ref.b.handR.add(this.card);
     if (duel) this.wall = [0, 1, 2].map(i => add(new Figure(DUMMY, '', i)));
     this.snapCam = true;
   }
@@ -209,7 +209,7 @@ export class World {
 
   pose(dt, v) {
     const b = v.b;
-    v.p.forEach((p, j) => { const f = this.players[j]; f.root.visible = p.off !== 2; if (f.root.visible) f.update({ ...p, y: 0, ...(v.duel && j === v.duel.sh ? this.runUp(v.duel, p, dt) : null), alert: v.duel ? 0 : clamp(1.3 - Math.hypot(p.x - b.x, p.z - b.z) / 22, 0, 1), wind: j === this.me ? this.wind : 0 }, dt, b); f.tag.visible = !this.closeup && this.me >= 0 && !(v.duel && j === this.me); });
+    v.p.forEach((p, j) => { const f = this.players[j]; f.root.visible = p.off !== 2; if (f.root.visible) f.update({ ...p, y: 0, own: v.s?.ow === j, ...(v.duel && j === v.duel.sh ? this.runUp(v.duel, p, dt) : null), alert: v.duel ? 0 : clamp(1.3 - Math.hypot(p.x - b.x, p.z - b.z) / 22, 0, 1), wind: j === this.me ? this.wind : 0 }, dt, b); f.tag.visible = !this.closeup && this.me >= 0 && !(v.duel && j === this.me); });
     v.g.forEach((g, j) => { const f = this.keepers[j]; f.root.visible = !g.off; if (!g.off) f.update({ x: g.x, y: g.y, z: g.z, ry: g.x > 0 ? -Math.PI / 2 : Math.PI / 2, vx: 0, vz: 0, act: g.act, dz: g.dz, goalie: 1 }, dt, b); });
     if (v.r) { this.ref.root.visible = !v.duel; this.ref.update({ ...v.r, y: 0 }, dt, b); this.card.visible = v.r.act === ACT.REF_CARD || v.r.act === ACT.REF_POCKET; this.card.material.color.set(v.fc === 2 ? 0xe11d2e : 0xffd400); this.card.scale.setScalar(this.card.scale.x + ((v.r.act === ACT.REF_CARD ? 2.6 : 1) - this.card.scale.x) * Math.min(1, dt * 9)); }
     this.cards(v); const by = v.ph === 'foul' && v.fc ? v.p[v.s?.fw] : null, g = this.guilty; g.visible = !!by; if (by) { g.position.x = by.x; g.position.z = by.z; g.scale.setScalar(1 + Math.sin(this.time * 7) * 0.08); if (v.r.act === ACT.REF_CARD || v.r.act === ACT.REF_WARN || by.off) g.material.color.set(['', '#ffd400', '#e11d2e', '#ff9f43'][v.fc]); else g.material.color.set(0xffffff); }

@@ -13,7 +13,7 @@ const MOUNTS = [
   ['/vendor/three/addons/', path.join(ROOT, 'node_modules/three/examples/jsm')],
 ];
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.json': 'application/json', '.bin': 'application/octet-stream', '.glb': 'model/gltf-binary', '.woff2': 'font/woff2', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg' };
-const TEXT = new Set(['.html', '.js', '.css', '.svg', '.json', '.bin']);
+const TEXT = new Set(['.html', '.js', '.css', '.svg', '.json', '.bin', '.glb']);
 const zipped = new Map(), pack = promisify(gzip);          // nebenläufig, damit laufende Matches nicht stocken
 
 export function resolveFile(url) {
