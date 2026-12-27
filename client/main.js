@@ -48,7 +48,7 @@ function show(name) {
   const old = screen; if (old === 'kit' && name !== 'kit') world?.showcase(null); if (place(old) !== place(name)) veil(); screen = name;
   for (const s of ['main', 'play', 'friends', 'lobby', 'profile', 'options', 'result', 'kit']) $('#' + s).classList.toggle('on', s === name); $('#hud').classList.toggle('on', name === 'game'); input.playing = name === 'game'; if (name !== 'game') pause(false); draw(name); cast();
 }
-const veil = () => { if (calm.matches) return; const e = $('#veil'); e.classList.remove('on'); void e.offsetWidth; e.classList.add('on'); };
+let veilT = 0; const veil = () => { if (calm.matches) return; const e = $('#veil'); e.classList.remove('on'); void e.offsetWidth; e.classList.add('on'); clearTimeout(veilT); veilT = setTimeout(() => e.classList.remove('on'), 900); };
 const draw = name => { ({ main: drawMain, play: drawPlay, friends: drawFriends, lobby: drawLobby, profile: drawProfile, result: drawResult })[name]?.(); };
 /** Trikots in der Lobby. Hat ein Team noch keinen Menschen, steht seine Farbe erst beim Anpfiff fest (null). */
 const lobbyKits = () => { const w = [0, 1].map(t => lobby.players.find(p => p.team === t)?.kit ?? null); return w.includes(null) ? w.map(k => (k === null ? null : k * 2)) : pickKits(...w); };
@@ -266,7 +266,7 @@ function drawResult() {
 /** Zurück mit Esc, der Taste B am Controller oder dem Pfeil oben links. Lobby und Ergebnis verlässt man nur bewusst über die Knöpfe. */
 function back() { if ($('#options').classList.contains('on')) closeOptions(); else if (screen === 'kit') act.kitDone(); else if (['play', 'friends', 'profile'].includes(screen)) show('main'); else if (screen === 'lobby' && lobby?.quick) toMenu(); }
 /** Löschen erst beim zweiten Druck. */
-function sure(id, f) { const b = $(id); if (b.dataset.sure) { delete b.dataset.sure; b.textContent = b.dataset.was; f(); return; } b.dataset.was = b.textContent; b.dataset.sure = 1; b.textContent = 'Wirklich löschen? Nicht umkehrbar'; setTimeout(() => { if (b.dataset.sure) { delete b.dataset.sure; b.textContent = b.dataset.was; } }, 5000); }
+function sure(id, f, ask = 'Wirklich löschen? Nicht umkehrbar') { const b = $(id); if (b.dataset.sure) { delete b.dataset.sure; b.textContent = b.dataset.was; f(); return; } b.dataset.was = b.textContent; b.dataset.sure = 1; b.textContent = ask; setTimeout(() => { if (b.dataset.sure) { delete b.dataset.sure; b.textContent = b.dataset.was; } }, 5000); }
 
 // ---------- Umkleide: Spieler, Frisur, Ausrüstung, Trikot ----------
 const SHIRT = 'M30 8 40 14Q50 19 60 14L70 8 94 22 85 42 74 37V92H26V37L15 42 6 22Z';
@@ -311,7 +311,7 @@ const drawLevel = () => $$('#level button').forEach(b => b.classList.toggle('on'
 const act = {
   quick: m => join({ kind: 'quick', mode: m }), create: () => join({ kind: 'create', mode: opt.lobbyMode }), go: show, back, against: v => { opt.bots = +v; store.set('vs', v); if (screen === 'play') drawPlay(); else show('play'); }, pick: m => (opt.bots ? solo(m) : join({ kind: 'quick', mode: m })), newMode: m => { opt.lobbyMode = m; store.set('lobbyMode', m); drawFriends(); },
   bot: v => net.send('set', { bot: v.split('.').map(Number) }), kick: id => net.send('kick', { id }), lobbyLevel: l => net.send('set', { level: +l }), stats: v => { soloTab = +v; $('#profBody').scrollTop = 0; drawProfile(); },
-  link: () => (net.online ? net.send('link') : say('Server nicht erreichbar')), claim: () => { const c = $('#claimCode').value.trim(); if (c.length === 8) net.send('claim', { code: c }); else say('Der Code hat 8 Zeichen'); }, wipe: () => sure('#wipeBtn', () => net.send('wipe')), wipeSolo: () => sure('#wipeSoloBtn', () => { soloStats = emptyStats(); store.set('solo', '{}'); drawProfile(); }),
+  link: () => (net.online ? net.send('link') : say('Server nicht erreichbar')), claim: () => { const c = $('#claimCode').value.trim(); if (c.length === 8) { const go = () => net.send('claim', { code: c }); if (profile?.xp) sure('#claimBtn', go, 'Ersetzt das Profil auf diesem Gerät. Weiter?'); else go(); } else say('Der Code hat 8 Zeichen'); }, wipe: () => sure('#wipeBtn', () => net.send('wipe')), wipeSolo: () => sure('#wipeSoloBtn', () => { soloStats = emptyStats(); store.set('solo', '{}'); drawProfile(); }),
   code: () => { const c = $('#code').value.trim().toUpperCase(); if (c.length === 6) join({ kind: 'code', code: c }); else say('Der Code hat 6 Zeichen'); },
   kits: () => { kitBefore = screen; away = 0; tab = 'who'; focus = 0; $('#nr').value = opt.nr; $('#rival').value = opt.rival; world.turn = 0.35; show('kit'); drawKits(); }, kit: i => { opt.kit = cleanKit(+i); saveKit(); drawKits(); }, side: s => { away = +s; drawKits(); },
   tab: t => { tab = t; focus = { hair: 1, gear: 2 }[t] ?? 0; if (t !== 'kit') world.turn = 0.35; $('#kits').scrollTop = 0; drawKits(); },

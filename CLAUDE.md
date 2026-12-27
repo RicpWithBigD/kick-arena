@@ -24,9 +24,9 @@ Aktueller Stand, offene Punkte und Fahrplan: `docs/STATUS.md` (nach jeder Phase 
 
 ## Aufbau
 - `shared/`: Spiellogik, identisch auf Server, im Browser und in Tests. Kein DOM, kein Three.js, kein `Math.random` (nur `m.rng`).
-  - `match.js` Ablauf und Snapshots · `player.js` Bewegung · `kick.js` Schuss, Pass, Ballkontrolle, Tackling · `ball.js` Physik · `keeper.js` Torwart · `bot.js` KI · `referee.js` Fouls/Karten/Standards · `duel.js` Freistoß-Duell · `party.js` Jubel und Enttäuschung nach Toren und Abpfiff · `kits.js` Trikots und Kontrast · `roster.js` Spielerkader: Aussehen, Frisuren, Schuhe, Zubehör · `venues.js` Stadionliste
-- `server/`: `app.js` HTTP/WebSocket/Takt · `rooms.js` Lobby, Matches, Wiedereinstieg · `static.js` Dateien (nur freigegebene Ordner)
-- `client/`: `main.js` Ablauf und Menüs · `game.js` Vorausberechnung und Glättung · `world.js` Renderer, Licht · `camera.js` Spielkamera (reine Rechnung) · `stadium.js` Rasen, Tore, Banden, Himmel · `arena.js` Tribünen, Licht, Personal, Fahnen · `crowd.js` Zuschauer · `venues.js` Licht, Himmel und Klang je Stadion · `figure.js` Spielermodell, Materialien, Detailstufen · `moves.js` wählt und mischt die Bewegungen · `director.js` Regie: Szenenkameras und Reaktionen · `replay.js` Aufzeichnung und Zeitlupe · `assets/` fertige Modelle, erzeugt mit `art/build.ps1` (Herkunft: `assets/LIZENZEN.md`) · `input.js` Tastatur, Maus, Controller · `touch.js` Stick und Knöpfe fürs Handy · `audio.js` · `net.js`
+  - `match.js` Ablauf und Snapshots · `player.js` Bewegung · `kick.js` Schuss, Pass, Ballkontrolle, Tackling · `ball.js` Physik · `keeper.js` Torwart · `bot.js` KI · `referee.js` Fouls/Karten/Standards · `duel.js` Freistoß-Duell · `party.js` Jubel und Enttäuschung nach Toren und Abpfiff · `kits.js` Trikots und Kontrast · `roster.js` Spielerkader: Aussehen, Frisuren, Schuhe, Zubehör · `venues.js` Stadionliste · `stats.js` Spielerwerte, Statistik, Stufen
+- `server/`: `app.js` HTTP/WebSocket/Takt · `rooms.js` Lobby, Matches, Wiedereinstieg, Wertung · `profiles.js` Spielerprofile als Dateien (`DATA_DIR`) · `static.js` Dateien (nur freigegebene Ordner)
+- `client/`: `main.js` Ablauf und Menüs · `views.js` HTML der Menüs aus Daten · `stage.js` Figuren und Kameras der Menüs · `icons.js` Logo und Symbole · `menu.css` Gestaltung der Menüs · `game.js` Vorausberechnung und Glättung · `world.js` Renderer, Licht · `camera.js` Spielkamera (reine Rechnung) · `stadium.js` Rasen, Tore, Banden, Himmel · `arena.js` Tribünen, Licht, Personal, Fahnen · `crowd.js` Zuschauer · `venues.js` Licht, Himmel und Klang je Stadion · `figure.js` Spielermodell, Materialien, Detailstufen · `moves.js` wählt und mischt die Bewegungen · `director.js` Regie: Szenenkameras und Reaktionen · `replay.js` Aufzeichnung und Zeitlupe · `assets/` fertige Modelle, erzeugt mit `art/build.ps1` (Herkunft: `assets/LIZENZEN.md`) · `input.js` Tastatur, Maus, Controller · `touch.js` Stick und Knöpfe fürs Handy · `audio.js` · `net.js`
 - `art/`: Blender-Pipeline für Spieler, Bewegungen, Stadion und Zuschauer (Quellen, Skripte, Anleitung in `art/README.md`). Wird nicht ausgeliefert.
 
 ## Regeln, die leicht kaputtgehen
@@ -78,5 +78,10 @@ Aktueller Stand, offene Punkte und Fahrplan: `docs/STATUS.md` (nach jeder Phase 
 - Dauerschleifen aus MP3 brauchen Überhang und `loopStart`/`loopEnd` (`LOOPS`, `client/audio.js`), sonst knackt es je nach Browser.
 - Am Handy kein `ConvolverNode` im laufenden Ton: Hall kommt aus `echo()` (vorberechnet). Lautstärken nicht pro Bild steuern, sondern über `set()` in `crowd()`.
 - Ton erst nach Nutzeraktion: neue Startwege über `unlock()`, nie einen eigenen `AudioContext` anlegen.
+- Statistik zählt nur `shared/match.js`/`kick.js` in `m.tally`, gewertet wird allein in `settle()` (`server/rooms.js`). Der Browser meldet nie Ergebnisse. Solo-Werte bleiben getrennt auf dem Gerät.
+- `TALLY` und `GROUPS` (`shared/stats.js`) nur hinten erweitern (Netzwerk- und Dateiformat). Gespeicherte Profile immer durch `cleanStats()`. Der Profilschlüssel ist geheim: nie an andere senden oder protokollieren.
+- Menü-HTML mit fremden Namen nur in `client/views.js` bauen und jeden Wert durch `esc()` schicken (`test/menu.test.js`). Knöpfe heißen `data-a="name:wert"` und brauchen einen Eintrag in `act` (`client/main.js`).
+- Neue Menüseite: `<main>` mit `.hole` (freie Fläche für die Figur) und Eintrag in `SHOTS` (`client/stage.js`). Menükameras nur dort, nie in der Regie.
+- Teamfarben auf dunklem Grund nur über `tint()` (`client/main.js`), sonst sind dunkle Trikots unsichtbar.
 - Neue Dateien in `client/` und `shared/` als `modulepreload` in `client/index.html` eintragen (Test vorhanden).
 - Neue ausgelieferte Ordner in `server/static.js` freigeben.

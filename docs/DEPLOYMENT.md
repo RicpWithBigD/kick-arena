@@ -22,7 +22,7 @@ Nach der Probezeit bitte den Ping prüfen. Ist er im kostenlosen Tarif schlecht 
 Ein einziger Node-Prozess liefert die Spieldateien, hält die WebSocket-Verbindungen und berechnet alle Matches. Railway davor übernimmt HTTPS. Der Browser leitet die Adresse (`wss://`) aus der aufgerufenen Seite ab, es ist nirgends eine Adresse eingetragen.
 
 - Nur **eine** Instanz betreiben: Lobbys liegen im Arbeitsspeicher. Ein Neustart beendet laufende Matches, die Browser verbinden sich danach von selbst neu.
-- Keine Datenbank, keine Zugangsdaten.
+- Keine Datenbank, keine Zugangsdaten. Spielerprofile sind kleine Dateien (siehe „Profile dauerhaft speichern“).
 - `railway.json` enthält Startbefehl, Zustandsprüfung (`/health`) und Neustart nach Absturz.
 
 ## Einmalig einrichten
@@ -45,7 +45,15 @@ Ein einziger Node-Prozess liefert die Spieldateien, hält die WebSocket-Verbindu
 | `MAX_PER_IP` | Verbindungen je Internetanschluss | 24 |
 | `TRUST_PROXY` | `1`/`0`: Spieleradresse aus den Kopfzeilen des Anbieters lesen | bei Railway, Render, Fly automatisch an |
 | `ALLOWED_ORIGINS` | weitere erlaubte Webseiten, mit Komma getrennt | nur die eigene |
+| `DATA_DIR` | Ordner für Spielerprofile | Volume des Anbieters, sonst `data/` |
 | `DRAIN_SECONDS` | Wartezeit für laufende Matches beim Beenden. Unter `drainingSeconds` in `railway.json` (10) bleiben | 0 |
+
+## Profile dauerhaft speichern
+Ohne Volume liegen die Profile im Container und sind nach jedem Update weg; das Spiel sagt das im Profil. Einrichten kann es nur der Besitzer im Railway-Konto:
+1. Im Projekt Rechtsklick auf die freie Fläche (oder Strg+K), „Volume“, dem Dienst zuordnen, Mount Path `/data`.
+2. „Deploy“ bestätigen. Mehr ist nicht nötig: Railway setzt `RAILWAY_VOLUME_MOUNT_PATH`, der Server liest es selbst.
+
+Kosten laut Railway (Stand 27.12.2026): 0,15 $ je GB und Monat für belegten Platz, verrechnet mit dem Guthaben. Probe und kostenloser Tarif erlauben 0,5 GB; ein Profil belegt wenige KB. Quellen: https://docs.railway.com/volumes und https://docs.railway.com/pricing/plans
 
 ## Schutz
 Der Server berechnet alles selbst und nimmt nur begrenzte Eingaben an. Fremde Webseiten, zu viele Verbindungen, Nachrichtenfluten, übergroße Nachrichten und stumme Verbindungen werden abgewiesen (`test/online.test.js`).

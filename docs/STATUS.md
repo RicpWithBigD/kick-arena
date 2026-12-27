@@ -1,6 +1,6 @@
 # Projektstand (27.12.2026, Version 3.0.0)
 
-Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 93 %** (Schätzung, kein Messwert).
+Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 95 %** (Schätzung, kein Messwert).
 
 ## Fertig und getestet
 - Gemeinsame Spiellogik für Server und Browser, reproduzierbar über Startwert
@@ -67,10 +67,21 @@ Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 93 %** (Schätz
   - Haare (`hair.py`): Strähnen folgen der Kämmrichtung ab dem Wirbel, feine Härchen am Ansatz, Flechtzöpfe und Dreadlocks als eigene Körper, Glanzband quer zum Haar. Strähnenbild 1024 Punkte
   - Geprüft: 141 Tests in 17 Dateien, `netcheck`, Umkleide am PC und in Handygröße (hoch und quer), kurzes Online-Match mit zwei Fenstern über den lokalen Server. Bildzeit gegen `ec96226`: PC 5,8 statt 5,7 ms, Handy-Nachbildung 4,0 bis 4,3 statt 4,3 bis 4,4 ms
 
+- Main Menu & Complete Game Experience 1.1 (Zweig `feature/menu-1.1`, noch nicht veröffentlicht): neue Startseite, Moduswahl, Freunde, Lobby, Profil und Ergebnisbildschirm, am Handy mit eigener Anordnung hoch und quer
+  - Menüs zeigen das echte Stadion und die echten Figuren (`client/stage.js`), zwei neue Bewegungen (`carry`, `akimbo`), Bilder der Moduskarten aus dem Spiel fotografiert, eigenes Logo, freie Schrift Barlow (OFL)
+  - Lobby auf dem Server: Bots je Platz, Teamtausch bei vollen Teams, Bereitschaft, Revanche sobald alle wollen, Rückkehr in die Lobby, Code und Einladungslink
+  - Vorlagen und Spielerwerte zählt die Spiellogik (`shared/stats.js`). Profile, Verlauf und Statistik je Modus speichert allein der Server (`server/profiles.js`), ohne Konto: geheimer Schlüssel im Browser, 8-stelliger Code für ein zweites Gerät, Löschen jederzeit
+  - Solo-Spiele zählen getrennt nur auf dem Gerät und bringen keine Stufe, weil der Server sie nicht prüfen kann
+  - Geprüft: 170 Tests, `netcheck`, `balance`, `loadtest`. Lokaler Server: zwei Browserfenster (PC- und Handygröße) von der Lobby über Match, Ergebnis, Revanche und Neuladen mitten im Match zurück zur Lobby; vier simulierte Spieler mit Tausch, Revanche, Weggang und Bot-Ersatz
+  - Leistung (RTX 2060, „Hoch“, 1920×1080): Menü 6,0 ms, Match 7,2 ms je Bild, erstes Bild eines Matches einmalig 70 ms
+
 ## Nicht am echten Gerät bzw. im echten Einsatz geprüft
 - Controller, Klang, Spielgefühl durch Menschen, Partien zwischen echten Menschen über das Internet (nur mit simulierten Spielern geprüft), schwächere PCs
 
 ## Bekannte Lücken
+- Online-Statistik auf Railway überlebt ein Update erst, wenn dort ein Volume eingerichtet ist (`docs/DEPLOYMENT.md`). Bis dahin zeigt das Profil einen Hinweis
+- Keine Rangliste, keine Freundesliste, keine Konten: Wer Browserdaten löscht und keinen Code erzeugt hat, verliert sein Profil. Absprachen zwischen Spielern (absichtlich verlieren) erkennt der Server nicht
+- Neue Menüs nur am PC und in der Handy-Nachbildung geprüft, nicht auf einem echten Smartphone
 - Spielerkader nur am PC und in der Handy-Nachbildung geprüft, nicht auf einem echten Smartphone. Vollbärte wirken aus nächster Nähe noch etwas grob, in Spielentfernung nicht. Alle Spieler sind Männer, Körperbau ändert nur das Aussehen, nie die Spielwerte
 - Match Presentation nur am PC und in der Handy-Nachbildung gesehen, nicht auf einem echten Smartphone und nicht mit echten Mitspielern. Auf dem öffentlichen Server mit zwei Fenstern geprüft. Gesichter bleiben beim Jubel starr, bei der Umarmung können sich Stoff und Arme leicht durchdringen
 - Bots sind auf jeder Stufe deutlich stärker als vorher; ob „Normal“ für Menschen passt, muss sich beim Spielen zeigen
@@ -103,6 +114,8 @@ Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 93 %** (Schätz
 7. Ausbau: Tastenbelegung, Trikots, Klänge, Stadien, Touch und wählbares Aussehen fertig
 
 ## Entscheidungen
+- 27.12.2026: Spielstände und Profile als einzelne JSON-Dateien statt Datenbank: keine Kosten, kein Zusatzdienst. Der Zugriff steckt allein in `server/profiles.js` und lässt sich dort gegen eine Datenbank tauschen.
+- 27.12.2026: Vom Referenzbild des Menüs übernommen sind Stimmung und Aufbau. Weggelassen: „Beenden“ (eine Webseite kann sich nicht selbst schließen) und „Ranglisten“ (gibt es nicht, also kein leerer Knopf).
 - 27.12.2026: Aussehen und Körperbau sind reine Darstellung. So bleibt jeder Spieler gleich stark, und niemand muss aus taktischen Gründen eine Figur wählen, die ihm nicht gefällt.
 - 27.12.2026: Jubelwege rechnet der Server, Kameras jeder Browser selbst: Alle sehen dieselben Figuren, und eine Szene kann nie den Spielstand verändern.
 - 27.12.2026: Wiederholungen nur bei besonderen Toren, sonst nur die kurze Torpause. Bei rund sechs bis acht Toren in fünf Minuten würde eine Zeitlupe nach jedem Tor den Spielfluss stören.

@@ -38,7 +38,7 @@ Danach `ASSET_V` in `client/figure.js` erhöhen und `npm test` ausführen.
 | `head.py`, `hair.py` | Gesicht mit Augen, Brauen und Kopfhaut, **Frisuren** (`STYLES`) und Vollbärte aus Haarkarten |
 | `kit.py`, `boots.py`, `paint.py` | Trikot, Hose, Stutzen, Unterhemd, Handschuhe, Handgelenkband, **Schuhmodelle** (`MODELS`) und ihre Texturen |
 | `rig.py`, `bl.py` | gemeinsames Skelett, Blender-Hilfen, GLB-Export |
-| `motion.py`, `moves.py` | Aufnahmen übertragen, Füße feststellen, 51 Bewegungen |
+| `motion.py`, `moves.py` | Aufnahmen übertragen, Füße feststellen, 53 Bewegungen |
 | `build_player.py`, `build_heads.py`, `mesh.py` | setzen alles zusammen, drei Detailstufen, Export |
 | `stadium.py` | drei Bauformen (`arena`, `offen`, `park`) mit Sitzplan, Lampen und Verschattung, dazu Tor, Bank, Tunnel, Kamera, Fahne, Mast |
 | `crowd.py` | zwölf Personen in drei Detailstufen (rund 700, 260 und 84 Dreiecke), zwölf Haltungen, gemeinsame Textur mit Farbmaske |

@@ -97,7 +97,7 @@ body.phone .screen.on, body.phone #hud.on, body.phone #pause.on { animation: ris
 
 /* Menüs am Handy: kompakt und ohne Tastaturbelegung (erscheint, sobald ein Controller verbunden ist) */
 body.phone:not(.pad) :is(#options > h2, #options > .hint, #binds, #options [data-a=bindReset]) { display: none; }
-body.phone #options { background: linear-gradient(90deg, #060a15f2 0, #060a15d8 60%, #060a1580 100%); } body.phone .field { flex-wrap: nowrap; } body.phone .field :is(input:not([type]), input[type=range], select) { width: auto; min-width: 0; flex: 0 1 240px; } body.phone .field input[type=range] { height: 32px; flex: 0 0 56%; }
+body.phone #options { background: linear-gradient(0deg, #040a1cf5, #040a1ce0); } body.phone .field { flex-wrap: nowrap; } body.phone .field :is(input:not([type]), input[type=range], select) { width: auto; min-width: 0; flex: 0 1 240px; } body.phone .field input[type=range] { height: 32px; flex: 0 0 56%; }
 /* Umkleide am Handy: eigene Anordnung mit der Figur als Bühne */
 #stage, #nrStep { display: none; }
 body.phone #stage { display: block; touch-action: none; cursor: grab; }
