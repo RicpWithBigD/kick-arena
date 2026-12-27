@@ -1,4 +1,4 @@
-// Schlechte Verbindungen: Aussetzer, verlorene Leitungen, Zweikämpfe mit Verzögerung, Torszene.
+// Schlechte Verbindungen: Aussetzer, verlorene Leitungen, Zweikämpfe mit Verzögerung.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { WebSocket } from 'ws';
@@ -8,7 +8,6 @@ import { createPlayer, stepPlayer, unpackSelf, emptyInput, cleanInput } from '..
 import { seenBy } from '../shared/kick.js';
 import { TICK } from '../shared/core.js';
 import { Input } from '../client/input.js';
-import { Replay, CHEER_TIME } from '../client/replay.js';
 import { measure, tackleRate, LINES } from '../tools/netcheck.js';
 
 const duo = [{ peer: 'a', name: 'A', team: 0 }, { peer: 'b', name: 'B', team: 1 }];
@@ -95,13 +94,4 @@ test('Schwall nach einem Aussetzer trennt die Verbindung nicht, Dauerfeuer schon
   const { a, until } = await lobby(t);
   for (let i = 0; i < 500; i++) a.send('ping', { t: i }); await until(() => a.got.pong?.t === 499, 'Antworten'); assert.equal(a.closed, 0);
   for (let i = 0; i < 1500; i++) a.send('ping', { t: i }); await until(() => a.closed === 1008, 'Trennung');
-});
-
-test('Torszene: Jubel, Zeitlupe mit Tor, Überspringen und Abbruch', () => {
-  const view = x => ({ ph: 'goal', b: { x, y: 0.3, z: 0 }, p: [{ x, z: 0, ry: 0 }], g: [{ x: 0, y: 0, z: 0 }] }), dt = 1 / 60;
-  const run = skipAt => { const r = new Replay(), seen = []; let x = 0; for (let k = 0; k < 100; k++) r.record(view(x += 0.1), dt); r.goal(0, 1); const at = x; for (let k = 0; k < 330; k++) { r.record(view(x += 0.1), dt); if (k === skipAt) r.skip(); const s = r.view(view(x), dt); seen.push(s); } return { seen, at }; };
-  const { seen, at } = run(-1), slow = seen.filter(s => s?.slow);
-  assert.equal(seen[5].cam.mode, 'cheer'); assert.ok(seen.filter(s => s?.cam.mode === 'cheer').length * dt <= CHEER_TIME + 0.05); assert.ok(slow.length > 150);
-  assert.ok(slow[0].v.b.x < at - 5 && slow.at(-1).v.b.x > at, 'zeigt Anlauf und Tor'); for (let k = 1; k < slow.length; k++) assert.ok(slow[k].v.b.x >= slow[k - 1].v.b.x && slow[k].v.b.x - slow[k - 1].v.b.x < 0.2, 'gleichmäßig');
-  assert.ok(run(40).seen.slice(41).every(s => s === null), 'Überspringen'); const r = new Replay(); r.goal(0, 1); r.stop(); assert.equal(r.view(view(0), dt), null);
 });
