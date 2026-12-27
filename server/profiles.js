@@ -1,51 +1,107 @@
-// Spielerprofile: Name, Statistik und Verlauf der Online-Matches, dauerhaft auf der Festplatte (je Profil eine Datei).
+// Spielerprofile: Name, Statistik, XP, Bewertung und Verlauf der Online-Matches, dauerhaft auf der Festplatte (je Profil eine Datei).
 // Es gibt kein Konto und kein Passwort. Der Browser besitzt einen zufälligen Schlüssel, gespeichert wird davon nur der Fingerabdruck:
 // Wer die Dateien liest, kann sich damit nicht als jemand anderes ausgeben. Ergebnisse schreibt allein rooms.js aus dem eigenen Match, nie der Browser.
+// Ein Match steht vor dem Buchen im Journal (Ordner .journal). Stürzt der Server mittendrin ab, wird es beim Start nachgeholt; die Matchnummer im Profil verhindert, dass es doppelt zählt.
 import { createHash, randomBytes, randomInt } from 'node:crypto';
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { gunzip, gzip } from 'node:zlib';
+import { promisify } from 'node:util';
 import path from 'node:path';
-import { cleanStats, addResult } from '../shared/stats.js';
+import { cleanProgress, applyResult, titleOpen } from '../shared/progress.js';
+import { cleanLook } from '../shared/roster.js';
+import { Board } from './board.js';
 
-const KEY = /^[0-9a-f]{48}$/, LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', CACHE = 3000;
-const wait = ms => new Promise(r => setTimeout(r, ms));
+const KEY = /^[0-9a-f]{48}$/, FILE = /^([0-9a-f]{32})\.json$/, LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', CACHE = 3000, BACKUPS = 14;
+const wait = ms => new Promise(r => setTimeout(r, ms)), pack = promisify(gzip), unpack = promisify(gunzip), names = d => readdir(d).catch(() => []);
+
+/** Erst vollständig daneben schreiben, dann umbenennen: Ein Absturz hinterlässt nie eine halbe Datei. */
+async function save(f, data) {
+  const tmp = f + '.neu'; await mkdir(path.dirname(f), { recursive: true }); await writeFile(tmp, data);
+  for (let n = 0; ; n++) try { await rename(tmp, f); return; } catch (e) { if (n > 4) throw e; await wait(60 * (n + 1)); }      // Virenscanner oder Cloud-Abgleich halten die Datei unter Windows kurz fest
+}
 
 export class Profiles {
   /** dir: Ordner für die Dateien, ohne Angabe nur im Arbeitsspeicher (Tests). keep: Überstehen die Dateien ein Update des Servers? Der Browser zeigt sonst einen Hinweis. */
-  constructor({ dir = null, keep = false, linkMs = 600000, log = console.error } = {}) { Object.assign(this, { dir, keep, linkMs, log, cache: new Map(), jobs: new Map(), links: new Map() }); }
+  constructor({ dir = null, keep = false, linkMs = 600000, log = console.error } = {}) { Object.assign(this, { dir, keep, linkMs, log, cache: new Map(), jobs: new Map(), links: new Map(), busy: new Set(), board: new Board(), ready: Promise.resolve() }); }
 
   static newKey() { return randomBytes(24).toString('hex'); }
   static id(key) { return KEY.test(key) ? createHash('sha256').update(key).digest('hex').slice(0, 32) : null; }
   file(id) { return path.join(this.dir, id.slice(0, 2), id + '.json'); }
 
+  // ---------- Start, Sicherung ----------
+  /** Beim Serverstart: angefangene Buchungen nachholen, Rangliste aus den Profilen aufbauen, Tagessicherung anlegen. */
+  open() {
+    if (!this.dir) return this.ready; this.timer = setInterval(() => this.backup().catch(e => this.log('Sicherung', e.message)), 3600000); this.timer.unref();
+    return this.ready = (async () => { await this.replay(); await this.scan(); await this.backup(); })().catch(e => this.log('Profile laden', e.message));
+  }
+  async ids() { const l = []; for (const d of await names(this.dir)) if (/^[0-9a-f]{2}$/.test(d)) for (const f of await names(path.join(this.dir, d))) { const m = FILE.exec(f); if (m) l.push(m[1]); } return l; }
+  async each(list, f) { for (let i = 0; i < list.length; i += 32) await Promise.all(list.slice(i, i + 32).map(f)); }
+  async scan() { const l = await this.ids(); await this.each(l, id => (this.board.known.has(id) ? 0 : this.queue(id, async () => { if (!this.board.known.has(id)) this.board.put(id, this.cache.get(id) || await this.fetch(id)); }).catch(() => {}))); if (l.length) this.log(`Profile geladen: ${l.length}`); }
+  async replay() {
+    const dir = path.join(this.dir, '.journal');
+    for (const f of await names(dir)) if (f.endsWith('.json')) try { const j = JSON.parse(await readFile(path.join(dir, f), 'utf8')); await this.post(j.id, j.list); this.log('Match nachgebucht', j.id); } catch (e) { this.log('Journal unlesbar', f, e.message); await rename(path.join(dir, f), path.join(dir, f + '.defekt')).catch(() => {}); }
+  }
+  backups() { return names(path.join(this.dir, '.sicherung')).then(l => l.filter(f => /^\d{4}-\d\d-\d\d\.json\.gz$/.test(f)).sort().reverse()); }
+  /** Einmal am Tag alle Profile in eine gepackte Datei; die letzten 14 bleiben. Zurückspielen: tools/restore.js */
+  async backup(day = new Date().toISOString().slice(0, 10)) {
+    if (!this.dir) return false; const dir = path.join(this.dir, '.sicherung'), old = await this.backups(); if (old.includes(day + '.json.gz')) return false; const all = {};
+    await this.each(await this.ids(), async id => { try { all[id] = JSON.parse(await readFile(this.file(id), 'utf8')); } catch { /* gerade gelöscht oder beschädigt */ } }); if (!Object.keys(all).length) return false;
+    await save(path.join(dir, day + '.json.gz'), await pack(JSON.stringify({ day, profiles: all }))); for (const f of (await this.backups()).slice(BACKUPS)) await rm(path.join(dir, f), { force: true }); return true;
+  }
+  /** Beschädigtes Profil aus der jüngsten Sicherung holen, die es enthält. */
+  async rescue(id) { for (const f of await this.backups()) try { const p = JSON.parse(await unpack(await readFile(path.join(this.dir, '.sicherung', f)))).profiles[id]; if (p) { this.log('Profil aus Sicherung geholt', id.slice(0, 6), f); return p; } } catch { /* nächste */ } return null; }
+
+  // ---------- Lesen und Schreiben ----------
   /** Alles zu einem Profil läuft nacheinander, damit zwei Ergebnisse sich nie überschreiben. */
   queue(id, job) { const p = (this.jobs.get(id) || Promise.resolve()).then(job); const end = p.catch(e => this.log('Profil', id.slice(0, 6), e.message)).then(() => { if (this.jobs.get(id) === end) this.jobs.delete(id); }); this.jobs.set(id, end); return p; }
 
-  async read(id) {
-    let p = this.cache.get(id); if (p) { this.cache.delete(id); this.cache.set(id, p); return p; } let raw = null;
+  async fetch(id) {
+    let raw = null;
     if (this.dir) try { raw = JSON.parse(await readFile(this.file(id), 'utf8')); } catch (e) {
-      if (e instanceof SyntaxError) { this.log('Profil beschädigt, wird beiseitegelegt:', id.slice(0, 6)); await rename(this.file(id), this.file(id) + '.defekt').catch(() => {}); } else if (e.code !== 'ENOENT') throw e;      // Lesefehler: lieber nichts anzeigen, als mit leeren Werten zu überschreiben
+      if (e instanceof SyntaxError) { this.log('Profil beschädigt, wird beiseitegelegt:', id.slice(0, 6)); await rename(this.file(id), this.file(id) + '.defekt').catch(() => {}); raw = await this.rescue(id); if (raw) await save(this.file(id), JSON.stringify(raw)).catch(() => {}); } else if (e.code !== 'ENOENT') throw e;      // Lesefehler: lieber nichts anzeigen, als mit leeren Werten zu überschreiben
     }
-    p = { name: typeof raw?.name === 'string' ? raw.name.slice(0, 12) : '', since: Number(raw?.since) || 0, ...cleanStats(raw) }; this.cache.set(id, p);
+    return { name: typeof raw?.name === 'string' ? raw.name.replace(/[\u0000-\u001f\u007f<>&"]/g, '').slice(0, 12) : '', since: Number(raw?.since) || 0, look: cleanLook(raw?.look), ...cleanProgress(raw) };
+  }
+  async read(id) {
+    let p = this.cache.get(id); if (p) { this.cache.delete(id); this.cache.set(id, p); return p; } p = await this.fetch(id); this.cache.set(id, p);
     if (this.cache.size > CACHE) for (const k of this.cache.keys()) if (k !== id && !this.jobs.has(k)) { this.cache.delete(k); break; }
     return p;
   }
-  /** Erst vollständig daneben schreiben, dann umbenennen: Ein Absturz hinterlässt nie eine halbe Datei. */
-  async write(id, p) {
-    if (!this.dir) return; const f = this.file(id), tmp = f + '.neu'; await mkdir(path.dirname(f), { recursive: true }); await writeFile(tmp, JSON.stringify(p));
-    for (let n = 0; ; n++) try { await rename(tmp, f); return; } catch (e) { if (n > 4) throw e; await wait(60 * (n + 1)); }      // Virenscanner oder Cloud-Abgleich halten die Datei unter Windows kurz fest
-  }
+  async write(id, p) { if (this.dir) await save(this.file(id), JSON.stringify(p)); }
 
   /** Das eigene Profil, wie es der Browser bekommt. */
-  view(p) { return { name: p.name, since: p.since, xp: p.xp, m: p.m, hist: p.hist, keep: this.keep ? 1 : 0 }; }
-  load(id) { return this.queue(id, async () => this.view(await this.read(id))); }
-  /** Ergebnis eines Matches eintragen (Aufbau: addResult in shared/stats.js). Ein Profil entsteht erst mit dem ersten Ergebnis. */
-  record(id, name, result) { return this.queue(id, async () => { const p = await this.read(id); p.name = name; p.since ||= result.t; const xp = addResult(p, result); try { await this.write(id, p); } catch (e) { this.log('Profil nicht gespeichert', id.slice(0, 6), e.message); } return { ...this.view(p), gain: xp }; }); }
-  remove(id) { return this.queue(id, async () => { this.cache.delete(id); if (this.dir) await rm(this.file(id), { force: true }); }); }
+  view(id, p) { return { name: p.name, since: p.since, tag: id.slice(-4).toUpperCase(), xp: p.xp, m: p.m, best: p.best, r: p.r, ach: p.ach, title: p.title, hist: p.hist, keep: this.keep ? 1 : 0 }; }
+  /** Für den Server: Ansicht fürs Senden und die Werte, mit denen gewertet wird. */
+  card(id) { return this.queue(id, async () => { const p = await this.read(id); return this.pair(id, p); }); }
+  pair(id, p) { return { view: this.view(id, p), info: { xp: p.xp, title: p.title, r: structuredClone(p.r), foes: structuredClone(p.foes) } }; }
+  load(id) { return this.card(id).then(c => c.view); }
+  /** Gibt es dieses Profil schon (mindestens ein Ergebnis)? */
+  exists(key) { const id = Profiles.id(key); return id ? this.queue(id, async () => (this.cache.get(id) || await this.fetch(id)).since > 0) : Promise.resolve(false); }
+
+  // ---------- Buchen ----------
+  /** Ergebnis eines Spielers eintragen (Aufbau: applyResult in shared/progress.js). Ein Profil entsteht erst mit dem ersten Ergebnis. Steht das Match schon drin, ändert sich nichts. */
+  record(id, name, result, look = null) {
+    return this.queue(id, async () => {
+      const p = await this.read(id), last = applyResult(p, result); let ok = true;
+      if (last) { p.name = name; p.since ||= result.t; if (look) p.look = look; this.board.put(id, p); try { await this.write(id, p); } catch (e) { ok = false; this.log('Profil nicht gespeichert', id.slice(0, 6), e.message); } }
+      const c = this.pair(id, p); if (last) Object.assign(c.view, { gain: last.xp, last }); return { ...c, ...c.view, ok };
+    });
+  }
+  async post(id, list) {
+    const done = await Promise.all(list.map(e => this.record(e.pid, e.name, e.res, e.look).catch(() => ({ ok: false })))); if (this.dir && done.every(d => d.ok)) await rm(path.join(this.dir, '.journal', id + '.json'), { force: true }); return done;
+  }
+  /** Ein Match für alle Beteiligten gemeinsam buchen. id: eindeutiger Name der Buchung, list: [{ pid, name, look, res }] */
+  book(id, list) {
+    const job = (async () => { if (this.dir) try { await save(path.join(this.dir, '.journal', id + '.json'), JSON.stringify({ id, list })); } catch (e) { this.log('Journal', e.message); } return this.post(id, list); })(); this.busy.add(job); job.finally(() => this.busy.delete(job)).catch(() => {}); return job;
+  }
+  /** Titel tragen, sofern freigespielt; leer = keiner. */
+  wear(id, title) { return this.queue(id, async () => { const p = await this.read(id); if (p.since && (title === '' || titleOpen(p, title))) { p.title = title; this.board.put(id, p); await this.write(id, p); } return this.pair(id, p); }); }
+  remove(id) { return this.queue(id, async () => { this.cache.delete(id); this.board.remove(id); if (this.dir) await rm(this.file(id), { force: true }); }); }
 
   /** Einmaliger Code, mit dem ein zweites Gerät dasselbe Profil übernimmt. */
   link(key) { const now = Date.now(); for (const [c, l] of this.links) if (l.until < now || l.key === key) this.links.delete(c); if (this.links.size > 2000) return null; const code = Array.from({ length: 8 }, () => LETTERS[randomInt(32)]).join(''); this.links.set(code, { key, until: now + this.linkMs }); return { code, ms: this.linkMs }; }
   claim(code) { const c = String(code ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8), l = this.links.get(c); this.links.delete(c); return l && l.until >= Date.now() ? l.key : null; }
 
   /** Vor dem Beenden: alles Angefangene fertig schreiben. */
-  async flush() { while (this.jobs.size) await Promise.all(this.jobs.values()); }
+  async flush() { clearInterval(this.timer); await this.ready; while (this.jobs.size || this.busy.size) await Promise.allSettled([...this.jobs.values(), ...this.busy]); }
 }

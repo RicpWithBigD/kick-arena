@@ -3,7 +3,7 @@ import { World, css } from './world.js';
 import { VENUES, cleanVenue, pickVenue } from '../shared/venues.js';
 import { LOOKS } from './venues.js';
 import { KITS, getKit, pickKits, cleanKit, cleanNumber } from '../shared/kits.js';
-import { PLAYERS, HAIR, TINT, BOOTS, GEAR, BUILD, cleanLook, defaultLook, dressRoster } from '../shared/roster.js';
+import { PLAYERS, HAIR, TINT, BOOTS, GEAR, BUILD, cleanLook, defaultLook, dressRoster, fitLook } from '../shared/roster.js';
 import { loadFigures, loadRest } from './figure.js';
 import { loadTextures } from './stadium.js';
 import { Game } from './game.js';
@@ -18,9 +18,11 @@ import { REASONS, SECOND } from '../shared/referee.js';
 import { sound, unlock, setVolume, crowd, bake, listen, setVenue, background, testSound, debugAudio, health } from './audio.js';
 import { L, clamp, wrap } from '../shared/core.js';
 import { SHOTS, POSE } from './stage.js';
-import { logo, icon } from './icons.js';
+import { logo, icon, badge } from './icons.js';
 import { esc, seats, slots, lobbyLine, levelBar, statsView, report, resultView, rematchLine } from './views.js';
-import { MODES, GROUPS, addResult, cleanStats, emptyStats } from '../shared/stats.js';
+import { MODES, GROUPS, addResult, cleanStats, emptyStats, levelOf } from '../shared/stats.js';
+import { RANKED, emptyProgress, placed, rankCode } from '../shared/progress.js';
+import { boardView, tiersView, rankCard, rankInfo, achieveView, overview, titleOptions, nextReward, gainView } from './ladder.js';
 
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const store = { get(k, d) { try { return localStorage.getItem('ka_' + k) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('ka_' + k, v); } catch { /* egal */ } } };
@@ -28,6 +30,7 @@ const opt = { volume: +store.get('volume', 0.7), fx: +store.get('fx', 1), crowd:
 if (!KITS[opt.rival]) opt.rival = -1;
 const any = n => Math.floor(Math.random() * n), saved = k => { try { return JSON.parse(store.get(k, 'null')); } catch { return null; } };
 opt.look = cleanLook(saved('look')); if (!opt.look) { opt.look = defaultLook(any(PLAYERS.length)); store.set('look', JSON.stringify(opt.look)); }      // wer noch nichts gewählt hat, bekommt einen Spieler zugelost
+let myLv = levelOf(+store.get('xp', 0)).lv; opt.look = fitLook(opt.look, myLv);
 if (!['low', 'mid', 'high', ...(phone ? ['auto'] : [])].includes(opt.quality)) opt.quality = phone ? 'auto' : 'high';
 $$('.brand').forEach(e => { e.innerHTML = logo(); }); $$('[data-i]').forEach(e => { e.innerHTML = icon(e.dataset.i); });
 document.body.classList.toggle('phone', phone); if (!phone) $('#quality option[value=auto]').remove();
@@ -46,10 +49,10 @@ const wipe = () => { if (calm.matches) return; const e = $('#wipe'); e.classList
 const PLACE = { kit: 'kit', game: 'game', lobby: 'line', result: 'end' }, place = n => PLACE[n] || 'home';
 function show(name) {
   const old = screen; if (old === 'kit' && name !== 'kit') world?.showcase(null); if (place(old) !== place(name)) veil(); screen = name;
-  for (const s of ['main', 'play', 'friends', 'lobby', 'profile', 'options', 'result', 'kit']) $('#' + s).classList.toggle('on', s === name); $('#hud').classList.toggle('on', name === 'game'); input.playing = name === 'game'; if (name !== 'game') pause(false); draw(name); cast();
+  for (const s of ['main', 'play', 'friends', 'lobby', 'rank', 'profile', 'options', 'result', 'kit']) $('#' + s).classList.toggle('on', s === name); $('#hud').classList.toggle('on', name === 'game'); input.playing = name === 'game'; if (name !== 'game') pause(false); draw(name); cast();
 }
 let veilT = 0; const veil = () => { if (calm.matches) return; const e = $('#veil'); e.classList.remove('on'); void e.offsetWidth; e.classList.add('on'); clearTimeout(veilT); veilT = setTimeout(() => e.classList.remove('on'), 900); };
-const draw = name => { ({ main: drawMain, play: drawPlay, friends: drawFriends, lobby: drawLobby, profile: drawProfile, result: drawResult })[name]?.(); };
+const draw = name => { ({ main: drawMain, play: drawPlay, friends: drawFriends, lobby: drawLobby, rank: openRank, profile: drawProfile, result: drawResult })[name]?.(); };
 /** Trikots in der Lobby. Hat ein Team noch keinen Menschen, steht seine Farbe erst beim Anpfiff fest (null). */
 const lobbyKits = () => { const w = [0, 1].map(t => lobby.players.find(p => p.team === t)?.kit ?? null); return w.includes(null) ? w.map(k => (k === null ? null : k * 2)) : pickKits(...w); };
 /** Wer im Menü zu sehen ist. */
@@ -77,7 +80,7 @@ function begin(o) {
   ground(o.venue); world.setup(o.roster, o.me, o.mode === 'duel', game.kits); show('game'); $('#duel').style.display = o.mode === 'duel' ? 'flex' : 'none'; $('#role').textContent = ''; $('#big').textContent = ''; $('#banner').classList.remove('on'); $('#cardBox').className = '';
   const duo = o.roster.length === 2; for (const t of [0, 1]) { const e = $('#n' + t), c = getKit(game.kits[t]).jersey; e.textContent = duo ? o.roster.find(r => r.team === t).name : teamName(t); e.style.setProperty('--c', css(c)); }
   refreshKeys(); $('#keys').style.opacity = 1; const tips = +store.get('tips', 0); if (touch.active && o.mode !== 'duel' && tips < 4) { store.set('tips', tips + 1); say('Zielen: „Schuss“ halten, in die gewünschte Richtung ziehen, loslassen.'); } else if (touch.active && innerHeight > innerWidth) say('Quer gehalten siehst du mehr vom Platz.');
-  if (o.mode === 'duel') $('#keys').textContent = ''; else caption(duo ? `${$('#n0').textContent} – ${$('#n1').textContent}` : `${teamName(0)} – ${teamName(1)}`, VENUES[world.venue], css(getKit(game.kits[0]).jersey), 2300);
+  if (o.mode === 'duel') $('#keys').textContent = ''; else caption(duo ? `${$('#n0').textContent} – ${$('#n1').textContent}` : `${teamName(0)} – ${teamName(1)}`, VENUES[world.venue] + (o.rated ? ' · Ranglistenspiel' : ''), css(getKit(game.kits[0]).jersey), 2300);
 }
 function solo(mode) {
   lastSolo = mode; if (lobby) { net.send('leave'); lobby = null; }
@@ -214,13 +217,16 @@ const net = new Net({
     if (!resumed && game && !game.solo) { say('Das Match ist nicht mehr verfügbar.'); toMenu(); } else if (!resumed && lobby) { lobby = null; if (screen === 'lobby') { say('Die Lobby gibt es nicht mehr.'); toMenu(); } else drawResult(); }
   },
   hi(d) { if (d.key) store.set('key', d.key); },
-  me(d) { profile = d; if (d.gain !== undefined) gained = d.gain; if (!$('#name').value && d.name) { $('#name').value = d.name; store.set('name', d.name); } if (screen !== 'game') draw(screen); },
+  me(d) {
+    profile = d; if (d.last) gained = d.last; myLv = levelOf(d.xp).lv; store.set('xp', d.xp); const fit = fitLook(opt.look, myLv); if (fit !== opt.look) { opt.look = fit; store.set('look', JSON.stringify(fit)); }
+    if (!$('#name').value && d.name) { $('#name').value = d.name; store.set('name', d.name); } if (screen !== 'game') draw(screen); },
+  top(d) { if (d.mode === ladder.mode) { ladder.data = d; if (screen === 'rank') drawRank(); } },
   link(d) { $('#linkOut').innerHTML = `<b>${esc(d.code)}</b> gilt 10 Minuten`; },
   key(d) { store.set('key', d.key); store.set('name', ''); $('#name').value = ''; lobby = null; net.renew(); say('Profil übernommen'); },
   lobby(d) {
     const first = !lobby; lobby = d; if (game) return; if (screen === 'result') { if (d.quick && d.players.length < d.size && d.players.find(p => p.id === net.id)?.again) show('lobby'); else drawResult(); } else if (first && screen !== 'kit') show('lobby'); else if (screen === 'lobby') { drawLobby(); cast(); }
   },
-  start(d) { begin({ roster: d.roster, kits: d.kits, venue: d.venue, me: d.me, mode: d.mode, solo: false }); },
+  start(d) { begin({ roster: d.roster, kits: d.kits, venue: d.venue, me: d.me, mode: d.mode, solo: false, rated: d.rated }); },
   st(d, m) { if (game && !game.solo) game.receive(d, m); },
   err: say, note: say, abort(t) { say(t); if (game && !game.solo) { idle(); show(lobby ? 'lobby' : 'main'); } },
 });
@@ -247,24 +253,37 @@ function drawLobby() {
 const mark = (id, i) => $$(`#${id} button`).forEach((b, k) => b.classList.toggle('on', k === i));
 function drawMain() {
   const name = $('#name').value.trim() || 'Dein Profil'; let src = ''; if (world) { world.modelKit = opt.kit * 2; src = world.thumb(opt.look, 'head', u => { const e = $('#chip img'); if (e) e.src = u; }); }
-  $('#chip').innerHTML = `<span class="ava"><img alt="" ${src ? `src="${src}"` : ''}></span><b>${esc(name)}</b>${levelBar(profile?.xp || 0)}`;
+  $('#chip').innerHTML = `<span class="ava"><img alt="" ${src ? `src="${src}"` : ''}></span><b>${esc(name)}</b>${levelBar(profile?.xp || 0)}${(c => (c < 0 ? '' : badge(c)))(Math.max(-1, ...RANKED.map(m => rankCode(profile?.r[m]))))}`;
   const on = profile?.hist?.length, h = on ? profile.hist : soloStats.hist, l = h[0]; $('#form').innerHTML = !l ? '' : `<p>${on ? 'Letzte Online-Spiele' : 'Letzte Solo-Spiele'}</p><div class="run">${h.slice(0, 5).map(r => `<i class="${r.w ? 'w' : ''}">${r.w ? 'S' : 'N'}</i>`).join('')}</div><strong>${l.sc[0]} : ${l.sc[1]}</strong><p>${l.w ? 'Sieg' : 'Niederlage'}${l.vs.length ? ' gegen ' + l.vs.map(esc).join(' & ') : ''}</p>`;
 }
-function drawPlay() { $('#play').dataset.vs = opt.bots; mark('against', opt.bots); drawLevel(); }
+function drawPlay() {
+  $('#play').dataset.vs = opt.bots; mark('against', opt.bots); drawLevel();
+  for (const m of RANKED) { const b = $(`#play [data-a="pick:${m}"]`), e = profile?.r[m]; b.querySelector('.myrk')?.remove(); if (opt.bots || !e) continue; const r = rankInfo(e), s = document.createElement('span'); s.className = 'myrk'; s.innerHTML = `${badge(r.code, e.n)}<em>${r.code < 0 ? `Einstufung ${e.n}/3` : r.name}</em>`; b.append(s); }
+}
+// ---------- Rangliste ----------
+const ladder = { mode: '1', view: 0, data: null };
+/** Seite anfordern. Ohne Angabe die mit dem eigenen Platz, für neue Spieler die Spitze. */
+function ask(page = placed(profile?.r[ladder.mode]) ? 'me' : 0) { net.send('top', { mode: ladder.mode, page }); }
+function openRank() { ask(ladder.data?.page && !ladder.data.rows.some(r => r.me) ? ladder.data.page : undefined); drawRank(); }
+function drawRank() {
+  mark('rankMode', RANKED.indexOf(ladder.mode)); mark('rankView', ladder.view); const e = profile?.r[ladder.mode], d = ladder.data; $('#rankMine').innerHTML = e ? rankCard(e, ladder.mode, d?.spot) : '';
+  $('#rankBody').innerHTML = ladder.view ? tiersView(e || emptyProgress().r['1']) : !net.online && !d ? '<p class="empty">Die Rangliste erscheint, sobald der Server erreichbar ist.</p>' : boardView(d); if (!world) return; world.modelKit = opt.kit * 2;
+  $$('#rankBody img[data-look]').forEach(i => { const l = cleanLook(i.dataset.look.split('.').map(Number)) || defaultLook(0), src = world.thumb(l, 'head', u => { i.src = u; }); if (src) i.src = src; });
+}
 function drawFriends() { mark('newMode', Math.max(0, MODES.indexOf(opt.lobbyMode))); }
-let soloTab = 0;
+let profTab = 0;
 function drawProfile() {
-  mark('profTab', soloTab); $('#profXp').innerHTML = profile ? levelBar(profile.xp) : 'Online-Profil erscheint, sobald der Server erreichbar ist.';
-  $('#profStats').innerHTML = soloTab ? statsView(soloStats, MODES, 'Noch kein Solo-Spiel beendet. Solo-Spiele zählen nur hier auf dem Gerät und bringen keine Stufe.') : profile ? statsView(profile, GROUPS, 'Noch kein Online-Spiel gewertet. Nach deinem ersten Match stehen hier Siege, Tore und Vorlagen.') : '';
+  mark('profTab', profTab); const soloTab = profTab === 3, p = profile; $('#profXp').innerHTML = p ? `${levelBar(p.xp)}<small>${nextReward(p.xp)}</small>` : 'Online-Profil erscheint, sobald der Server erreichbar ist.'; $('#title').innerHTML = p ? titleOptions(p) : ''; $('#title').disabled = !p?.since;
+  $('#profStats').innerHTML = !soloTab && p && profTab < 2 ? (profTab ? achieveView(p) : overview(p)) : soloTab ? statsView(soloStats, MODES, 'Noch kein Solo-Spiel beendet. Solo-Spiele zählen nur hier auf dem Gerät und bringen keine XP.') : profile ? statsView(profile, GROUPS, 'Noch kein Online-Spiel gewertet. Nach deinem ersten Match stehen hier Siege, Tore und Vorlagen.') : '';
   $('#keepHint').textContent = !soloTab && profile && !profile.keep ? 'Testbetrieb: Der Server hat noch keinen dauerhaften Speicher. Beim nächsten Update des Spiels beginnt die Online-Statistik neu.' : ''; for (const [id, on] of [['#wipeBtn', !soloTab], ['#wipeSoloBtn', soloTab]]) $(id).style.display = on ? '' : 'none';
 }
 function drawResult() {
   const r = res; if (!r) return; $('#resTeam').textContent = r.note; $('#resTitle').textContent = r.title; $('#resTitle').classList.toggle('won', !!r.won); if (drawResult.of !== r) { drawResult.of = r; $('#resBody').innerHTML = resultView(r); $('#resBody').scrollTop = 0; }
-  $('#resXp').innerHTML = r.solo ? 'Gezählt in deiner Solo-Statistik auf diesem Gerät' : gained === null ? '' : `<span class="gain">${gained ? `+${gained} EP` : 'Nicht gewertet'}</span>${levelBar(profile.xp)}`;
+  const g = $('#resGain'); if (r.solo) g.innerHTML = '<p class="hint">Gezählt in deiner Solo-Statistik auf diesem Gerät</p>'; else if (gained && g.of !== gained) { g.of = gained; g.innerHTML = gainView(gained, profile); g.querySelectorAll('u').forEach(u => u.animate([{ width: 0 }, { width: u.style.width }], { duration: calm.matches ? 0 : 900, easing: 'cubic-bezier(.2,.8,.2,1)' })); if (!calm.matches) g.querySelectorAll('.badge, .lvup').forEach(b => b.animate([{ transform: 'scale(1.5)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 420, delay: 250, fill: 'backwards', easing: 'cubic-bezier(.2,.9,.3,1)' })); }
   const mine = lobby?.players.find(p => p.id === net.id), b = $('#againBtn'); b.textContent = r.solo ? 'Noch einmal' : 'Revanche'; b.style.display = r.solo || lobby ? '' : 'none'; b.disabled = !r.solo && !!mine?.again; $('#toLobby').style.display = lobby ? '' : 'none'; $('#resLive').textContent = r.solo ? '' : lobby ? rematchLine(lobby, net.id) : 'Die Lobby ist geschlossen';
 }
 /** Zurück mit Esc, der Taste B am Controller oder dem Pfeil oben links. Lobby und Ergebnis verlässt man nur bewusst über die Knöpfe. */
-function back() { if ($('#options').classList.contains('on')) closeOptions(); else if (screen === 'kit') act.kitDone(); else if (['play', 'friends', 'profile'].includes(screen)) show('main'); else if (screen === 'lobby' && lobby?.quick) toMenu(); }
+function back() { if ($('#options').classList.contains('on')) closeOptions(); else if (screen === 'kit') act.kitDone(); else if (['play', 'friends', 'rank', 'profile'].includes(screen)) show('main'); else if (screen === 'lobby' && lobby?.quick) toMenu(); }
 /** Löschen erst beim zweiten Druck. */
 function sure(id, f, ask = 'Wirklich löschen? Nicht umkehrbar') { const b = $(id); if (b.dataset.sure) { delete b.dataset.sure; b.textContent = b.dataset.was; f(); return; } b.dataset.was = b.textContent; b.dataset.sure = 1; b.textContent = ask; setTimeout(() => { if (b.dataset.sure) { delete b.dataset.sure; b.textContent = b.dataset.was; } }, 5000); }
 
@@ -279,14 +298,14 @@ function shirt(k) {
 let away = 0, kitBefore = 'main', tab = 'who', focus = 0;      // focus: 0 ganze Figur, 1 Kopf, 2 Schuhe
 const glow = c => '#' + c.map(v => Math.round(255 * Math.min(1, 1.055 * (v * 1.5) ** (1 / 2.4) - 0.055)).toString(16).padStart(2, '0')).join('');
 /** Karten der Umkleide. part: Stelle im Aussehen (shared/roster.js), kind: Bildausschnitt. Die Vorschaubilder zeichnet das Spiel selbst. */
-function cards(part, names, kind, notes) {
-  return names.map((n, i) => { const look = part ? opt.look.map((v, k) => (k === part ? i : v)) : defaultLook(i), on = opt.look[part] === i, id = `t${part}_${i}`, put = u => { const e = document.getElementById(id); if (e) e.src = u; }, src = world.thumb(look, kind, put);
-    return `<button data-a="look:${part}.${i}" class="${on ? 'on' : ''}" aria-pressed="${on}"><img id="${id}" alt="" ${src ? `src="${src}"` : ''}><span>${n}</span>${notes ? `<small>${notes[i]}</small>` : ''}</button>`; }).join('');
+function cards(part, names, kind, notes, need) {
+  return names.map((n, i) => { const look = part ? opt.look.map((v, k) => (k === part ? i : v)) : defaultLook(i), on = opt.look[part] === i, id = `t${part}_${i}`, shut = need?.[i] > myLv, put = u => { const e = document.getElementById(id); if (e) e.src = u; }, src = world.thumb(look, kind, put);
+    return `<button data-a="look:${part}.${i}" class="${on ? 'on' : ''}${shut ? ' shut' : ''}" aria-pressed="${on}" ${shut ? 'disabled' : ''}><img id="${id}" alt="" ${src ? `src="${src}"` : ''}><span>${n}</span>${shut ? `<small>${icon('lock')}Stufe ${need[i]}</small>` : notes ? `<small>${notes[i]}</small>` : ''}</button>`; }).join('');
 }
 function drawKits() {
   world.showcase(opt.kit * 2 + away, opt.nr, opt.look, $('#name').value.trim() || PLAYERS[opt.look[0]].name); world.jobs.length = 0; $('#kit').dataset.tab = tab; $$('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.a === 'tab:' + tab)); const l = $('#kits'), at = l.dataset.tab === tab ? l.scrollLeft : null; l.dataset.tab = tab;
   l.innerHTML = tab === 'who' ? cards(0, PLAYERS.map(p => p.name), 'head', PLAYERS.map(p => `${p.tall.toFixed(2).replace('.', ',')} m<br>${BUILD[p.build]}`))
-    : tab === 'hair' ? cards(1, HAIR, 'head') : tab === 'gear' ? `<h2>Schuhe</h2>${cards(3, BOOTS.map(b => b[0]), 'feet')}<h2>Zubehör</h2>${cards(4, GEAR.map(g => g[0]), 'body')}`
+    : tab === 'hair' ? cards(1, HAIR, 'head') : tab === 'gear' ? `<h2>Schuhe</h2>${cards(3, BOOTS.map(b => b[0]), 'feet', null, BOOTS.map(b => b[4] || 0))}<h2>Zubehör</h2>${cards(4, GEAR.map(g => g[0]), 'body')}`
     : KITS.map((k, i) => `<button data-a="kit:${i}" class="${i === opt.kit ? 'on' : ''}" aria-pressed="${i === opt.kit}">${shirt(k[away])}<span>${k[0].name}</span></button>`).join('');
   $('#tints').innerHTML = TINT.map(([n, c], i) => `<button data-a="look:2.${i}" class="${i === opt.look[2] ? 'on' : ''}" aria-label="Haarfarbe ${n}" title="${n}" aria-pressed="${i === opt.look[2]}">${c ? `<i style="background:${glow(c)}"></i>` : n}</button>`).join('');
   $$('#kitSide button').forEach((b, i) => b.classList.toggle('on', i === away));
@@ -310,8 +329,8 @@ function closeOptions() { if (input.capture) input.finish(false); if (before ===
 const drawLevel = () => $$('#level button').forEach(b => b.classList.toggle('on', +b.dataset.a.slice(6) === opt.level));
 const act = {
   quick: m => join({ kind: 'quick', mode: m }), create: () => join({ kind: 'create', mode: opt.lobbyMode }), go: show, back, against: v => { opt.bots = +v; store.set('vs', v); if (screen === 'play') drawPlay(); else show('play'); }, pick: m => (opt.bots ? solo(m) : join({ kind: 'quick', mode: m })), newMode: m => { opt.lobbyMode = m; store.set('lobbyMode', m); drawFriends(); },
-  bot: v => net.send('set', { bot: v.split('.').map(Number) }), kick: id => net.send('kick', { id }), lobbyLevel: l => net.send('set', { level: +l }), stats: v => { soloTab = +v; $('#profBody').scrollTop = 0; drawProfile(); },
-  link: () => (net.online ? net.send('link') : say('Server nicht erreichbar')), claim: () => { const c = $('#claimCode').value.trim(); if (c.length === 8) { const go = () => net.send('claim', { code: c }); if (profile?.xp) sure('#claimBtn', go, 'Ersetzt das Profil auf diesem Gerät. Weiter?'); else go(); } else say('Der Code hat 8 Zeichen'); }, wipe: () => sure('#wipeBtn', () => net.send('wipe')), wipeSolo: () => sure('#wipeSoloBtn', () => { soloStats = emptyStats(); store.set('solo', '{}'); drawProfile(); }),
+  bot: v => net.send('set', { bot: v.split('.').map(Number) }), kick: id => net.send('kick', { id }), lobbyLevel: l => net.send('set', { level: +l }), board: m => { ladder.mode = m; ladder.data = null; ladder.view = 0; if (screen === 'rank') { ask(); drawRank(); } else show('rank'); }, ranks: v => { ladder.view = +v; $('#rankBody').scrollTop = 0; drawRank(); }, page: p => { ask(p === 'me' ? p : +p); $('#rankBody').scrollTop = 0; }, stats: v => { profTab = +v; $('#profBody').scrollTop = 0; drawProfile(); },
+  link: () => (net.online ? net.send('link') : say('Server nicht erreichbar')), secret, claim: () => { const c = $('#claimCode').value.trim(), k = /^(?:KA-)?([0-9a-f]{48})$/i.exec(c)?.[1].toLowerCase(); if (c.length === 8 || k) { const go = () => net.send('claim', k ? { key: k } : { code: c }); if (profile?.xp) sure('#claimBtn', go, 'Ersetzt das Profil auf diesem Gerät. Weiter?'); else go(); } else say('Ein Code hat 8 Zeichen, ein Schlüssel beginnt mit KA-'); }, wipe: () => sure('#wipeBtn', () => net.send('wipe')), wipeSolo: () => sure('#wipeSoloBtn', () => { soloStats = emptyStats(); store.set('solo', '{}'); drawProfile(); }),
   code: () => { const c = $('#code').value.trim().toUpperCase(); if (c.length === 6) join({ kind: 'code', code: c }); else say('Der Code hat 6 Zeichen'); },
   kits: () => { kitBefore = screen; away = 0; tab = 'who'; focus = 0; $('#nr').value = opt.nr; $('#rival').value = opt.rival; world.turn = 0.35; show('kit'); drawKits(); }, kit: i => { opt.kit = cleanKit(+i); saveKit(); drawKits(); }, side: s => { away = +s; drawKits(); },
   tab: t => { tab = t; focus = { hair: 1, gear: 2 }[t] ?? 0; if (t !== 'kit') world.turn = 0.35; $('#kits').scrollTop = 0; drawKits(); },
@@ -331,9 +350,11 @@ async function invite() {
   const url = `${location.origin}/?code=${lobby.code}`;
   try { if (phone && navigator.share) await navigator.share({ title: 'Kick Arena', text: `Spiel mit! Code ${lobby.code}`, url }); else { await navigator.clipboard.writeText(url); say('Einladungslink kopiert'); } } catch (e) { if (e.name !== 'AbortError') say(url); }
 }
+/** Schlüssel des Profils zum Aufbewahren. Er verlässt den Browser nur über die Zwischenablage. */
+async function secret() { const k = store.get('key', ''); if (!k) return say('Noch kein Profil vorhanden'); try { await navigator.clipboard.writeText('KA-' + k); say('Schlüssel kopiert. Bewahre ihn an einem sicheren Ort auf.'); } catch { $('#linkOut').innerHTML = `<code>KA-${esc(k)}</code>`; } }
 document.addEventListener('click', e => { unlock(); const b = e.target.closest('[data-a]'); if (!b) return; sound.click(); const [k, v] = b.dataset.a.split(':'); act[k]?.(v); b.blur(); });
 $('#code').onkeydown = e => { if (e.key === 'Enter') act.code(); };
-$('#name').value = store.get('name', ''); $('#name').onchange = () => { const n = $('#name').value.trim().slice(0, 12); $('#name').value = n; store.set('name', n); if (n) net.send('set', { name: n }); cast(); }; $('#claimCode').onkeydown = e => { if (e.key === 'Enter') act.claim(); }; $('#quality').value = opt.quality; $('#camera').value = opt.camera; drawLevel(); setVolume({ all: opt.volume, fx: opt.fx, crowd: opt.crowd });
+$('#name').value = store.get('name', ''); $('#name').onchange = () => { const n = $('#name').value.trim().slice(0, 12); $('#name').value = n; store.set('name', n); if (n) net.send('set', { name: n }); cast(); }; $('#title').onchange = e => { net.send('title', { id: e.target.value }); e.target.blur(); }; $('#claimCode').onkeydown = e => { if (e.key === 'Enter') act.claim(); }; $('#quality').value = opt.quality; $('#camera').value = opt.camera; drawLevel(); setVolume({ all: opt.volume, fx: opt.fx, crowd: opt.crowd });
 for (const [id, k] of [['volume', 'all'], ['fx', 'fx'], ['crowd', 'crowd']]) { $('#' + id).value = opt[id]; $('#' + id).oninput = e => { opt[id] = +e.target.value; setVolume({ [k]: opt[id] }); store.set(id, opt[id]); }; }
 $('#fx').onchange = () => sound.shot(); $('#crowd').onchange = () => sound.miss();
 for (const id of ['#venue', '#lobbyVenue']) $(id).innerHTML = '<option value="-1">Zufall</option>' + VENUES.map((n, i) => `<option value="${i}">${n}</option>`).join('');

@@ -4,8 +4,9 @@ import { createMatch, stepMatch, snapshot, selfState, queueInput, setBot } from 
 import { TICK } from '../shared/core.js';
 import { cleanVenue, pickVenue } from '../shared/venues.js';
 import { pickKits, cleanKit, cleanNumber } from '../shared/kits.js';
-import { cleanLook, dressRoster, PLAYERS } from '../shared/roster.js';
+import { cleanLook, dressRoster, fitLook, PLAYERS } from '../shared/roster.js';
 import { levelOf } from '../shared/stats.js';
+import { RANKED, PLACE, START, FRESH_PER_DAY, metToday, rankCode, rankWeight, ratingChange, xpWeight } from '../shared/progress.js';
 import { Profiles } from './profiles.js';
 
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -13,6 +14,7 @@ const MODES = ['1', '2', 'duel'];
 const MAX_ROOMS = 500, SNAP = 1 / 30;
 const code = () => Array.from({ length: 6 }, () => ALPHABET[randomInt(32)]).join('');
 const cleanName = n => String(n ?? '').replace(/[\u0000-\u001f\u007f<>&"]/g, '').trim().slice(0, 12) || 'Spieler';
+const short = pid => pid.slice(0, 12), avg = l => l.reduce((a, b) => a + b, 0) / l.length;
 const cleanMode = v => MODES.includes(String(v)) ? String(v) : '1';
 
 export class Rooms {
@@ -26,11 +28,11 @@ export class Rooms {
   host(r) { return r.members.find(p => p.send) || r.members[0]; }
 
   /** Neue Verbindung oder Rückkehr mit bekanntem Token. key: Schlüssel des Profils aus dem Browser; fehlt er, bekommt der Browser einen neuen. */
-  attach(send, token, key) {
+  attach(send, token, key, net = '') {
     const old = typeof token === 'string' ? this.tokens.get(token) : null;
     if (old && old.room) {
       old.send?.close?.(4001, 'An anderer Stelle geöffnet');  // Leitung brach unbemerkt weg: die neue Verbindung zählt
-      old.send = send; old.gone = 0; old.missed = null;
+      old.send = send; old.gone = 0; old.missed = null; old.net = net;
       send('hi', { id: old.id, token: old.token, resumed: 1 });
       const r = old.room;
       if (r.match && r.match.ph === 'end') { if (r.final) send.raw(r.final, true); this.finish(r); }      // Abpfiff verpasst: Endstand nachreichen
@@ -38,14 +40,16 @@ export class Rooms {
       this.tell(old); this.push(r);
       return old;
     }
-    const c = { id: 'p' + this.nextId++, token: randomBytes(16).toString('hex'), send, name: 'Spieler', team: 0, ready: 0, pad: 0, kit: 0, nr: 0, look: null, room: null, j: -1, gone: 0, again: 0, stay: 0, swap: 0, xp: 0, tries: 0 };
+    const c = { id: 'p' + this.nextId++, token: randomBytes(16).toString('hex'), send, name: 'Spieler', team: 0, ready: 0, pad: 0, kit: 0, nr: 0, look: null, room: null, j: -1, gone: 0, again: 0, stay: 0, swap: 0, xp: 0, title: '', rate: null, foes: null, net, tries: 0, seen: 0, ask: null, wait: 0 };
     this.tokens.set(c.token, c); const own = Profiles.id(key) ? key : Profiles.newKey(); c.key = own; c.pid = Profiles.id(own);
     send('hi', { id: c.id, token: c.token, resumed: 0, key: own }); this.tell(c);
     return c;
   }
 
   /** Dem Browser sein Profil schicken. */
-  tell(c) { this.profiles.load(c.pid).then(p => { c.xp = p.xp; c.send?.('me', p); if (c.room && !c.room.match) this.push(c.room); }, () => {}); }
+  tell(c) { this.profiles.card(c.pid).then(p => { this.take(c, p); if (c.room && !c.room.match) this.push(c.room); }, () => {}); }
+  /** Werte aus dem Profil übernehmen: Stufe, Titel und Bewertung für Lobby und Wertung. */
+  take(c, { view, info }) { c.xp = info.xp; c.title = info.title; c.rate = info.r; c.foes = info.foes; c.send?.('me', view); }
 
   /** Verbindung verloren: im laufenden Match übernimmt vorübergehend ein Bot. */
   detach(c) {
@@ -70,9 +74,18 @@ export class Rooms {
     else if (k === 'set') this.set(c, d);
     else if (k === 'kick') this.kick(c, d);
     else if (k === 'link') { const l = this.profiles.link(c.key); if (l) c.send('link', l); else c.send('err', 'Gerade nicht möglich. Bitte später erneut versuchen.'); }
+    else if (k === 'top') this.top(c, d);
+    else if (k === 'title') this.profiles.wear(c.pid, String(d.id ?? '').slice(0, 12)).then(p => { this.take(c, p); if (c.room) this.push(c.room); }, () => c.send?.('err', 'Speichern hat nicht geklappt'));
+    else if (k === 'claim' && typeof d.key === 'string') { if (++c.tries > 8) c.send('err', 'Zu viele Versuche. Bitte später erneut probieren.'); else this.profiles.exists(d.key).then(ok => (ok ? c.send?.('key', { key: d.key }) : c.send?.('err', 'Zu diesem Schlüssel gibt es kein Profil')), () => {}); }
     else if (k === 'claim') { const key = ++c.tries > 8 ? null : this.profiles.claim(d.code); if (key) c.send('key', { key }); else c.send('err', c.tries > 8 ? 'Zu viele Versuche. Bitte später erneut probieren.' : 'Dieser Code ist falsch oder abgelaufen'); }
     else if (k === 'wipe') this.profiles.remove(c.pid).then(() => this.tell(c), () => c.send?.('err', 'Löschen hat nicht geklappt'));
     else if (k === 'ping') c.send('pong', { t: +d.t || 0 });
+  }
+
+  /** Seite der Weltrangliste. Höchstens etwa sieben Antworten in der Sekunde je Spieler; wer schneller blättert, bekommt die zuletzt gewünschte Seite. */
+  top(c, d) {
+    c.ask = { mode: RANKED.includes(d.mode) ? d.mode : '1', page: d.page === 'me' ? 'me' : +d.page || 0 }; if (c.wait) return;
+    c.wait = setTimeout(() => this.profiles.ready.then(() => { c.wait = 0; c.seen = Date.now(); c.send?.('top', this.profiles.board.page(c.ask.mode, c.ask.page, c.pid)); }), Math.max(0, c.seen + 140 - Date.now())); c.wait.unref?.();
   }
 
   size(r) { return r.mode === '2' ? 4 : 2; }
@@ -95,29 +108,43 @@ export class Rooms {
     if (this.closing) return c.send('err', 'Der Server startet gleich neu. Bitte in einer Minute erneut versuchen.');
     let r;
     const mode = cleanMode(d.mode);
-    if (d.kind === 'quick') r = [...this.rooms.values()].find(x => x.quick && !x.match && x.mode === mode && x.members.length < this.size(x)) || this.create(mode, true);
+    if (d.kind === 'quick') {      // wartet mehr als eine Runde, dann die mit der ähnlichsten Stärke
+      const own = c.rate?.[mode]?.p ?? START, gap = x => Math.abs(avg(x.members.map(p => p.rate?.[mode]?.p ?? START)) - own);
+      r = [...this.rooms.values()].filter(x => x.mode === mode && this.open(x)).sort((x, y) => gap(x) - gap(y))[0] || this.create(mode, true);
+    }
     else if (d.kind === 'create') r = this.create(mode, false);
     else {
       r = this.rooms.get(String(d.code ?? '').toUpperCase().replace(/[^A-Z0-9]/g, ''));
-      if (!r) return c.send('err', 'Keine Lobby mit diesem Code gefunden');
+      if (!r || r.quick) return c.send('err', 'Keine Lobby mit diesem Code gefunden');      // in die Gegnersuche kommt man nicht gezielt, sonst könnten sich Freunde Rangpunkte zuspielen
       if (r.match?.ph === 'end') this.finish(r);
       if (r.match) return c.send('err', 'Dort läuft gerade ein Match');
       if (r.members.length >= this.size(r)) return c.send('err', 'Lobby ist voll');
     }
     if (!r) return c.send('err', 'Der Server ist gerade voll. Bitte später erneut versuchen.');
     Object.assign(c, { name: cleanName(d.name), pad: d.pad ? 1 : 0, kit: cleanKit(d.kit), nr: cleanNumber(d.nr), look: cleanLook(d.look), ready: r.quick ? 1 : 0, team: this.count(r, 0) <= this.count(r, 1) ? 0 : 1, room: r, j: -1, again: 0, stay: 0, swap: 0 });
-    r.members.push(c); this.fit(r);
+    r.members.push(c); this.fit(r); if (r.quick) this.balance(r);
     this.push(r);
   }
+
+  /** Wartet hier niemand mehr auf ein altes Ergebnis? Nur dann kommen Fremde dazu. */
+  open(r, n = 1) { return r.quick && !r.match && r.members.length + n <= this.size(r) && r.members.every(p => p.send && p.ready); }
+  /** Zwei Gruppen, die beide Gegner suchen (z. B. nach einer Revanche, zu der niemand kam), in einem Raum zusammenführen. */
+  gather(r) {
+    if (!r.members.length || r.members.length === this.size(r) || !this.open(r, 0)) return r; const o = [...this.rooms.values()].find(x => x !== r && x.mode === r.mode && this.open(x, r.members.length)); if (!o) return r;
+    this.rooms.delete(r.code); for (const p of r.members) { Object.assign(p, { room: o, team: this.count(o, 0) <= this.count(o, 1) ? 0 : 1, again: 0, stay: 0, swap: 0 }); o.members.push(p); } this.balance(o); return o;
+  }
+
+  /** Gegnersuche im 2 gegen 2: Der Stärkste spielt mit dem Schwächsten, damit beide Teams etwa gleich gut sind. */
+  balance(r) { if (r.mode !== '2' || r.members.length < 4) return; [...r.members].sort((a, b) => (b.rate?.['2']?.p ?? START) - (a.rate?.['2']?.p ?? START)).forEach((p, i) => { p.team = i === 0 || i === 3 ? 0 : 1; }); }
 
   leave(c) {
     const r = c.room;
     if (!r) return;
-    if (r.match && r.match.ph !== 'end') this.settle(r, r.log.find(e => e.c === c), true);
+    if (r.match && r.match.ph !== 'end') this.settle(r, r.log.filter(e => e.c === c), true);
     r.members = r.members.filter(p => p !== c);
     if (r.match && c.j >= 0 && r.match.ph !== 'end') { setBot(r.match, c.j, true); this.note(r, `${c.name} hat das Match verlassen – Bot übernimmt`); }
     c.room = null; c.j = -1; c.ready = c.again = c.stay = c.swap = 0; c.gone = 0;
-    if (!r.members.length) this.rooms.delete(r.code); else { if (!r.match) this.fit(r); this.push(r); }
+    if (!r.members.length) this.rooms.delete(r.code); else { if (!r.match) this.fit(r); this.push(this.gather(r)); }
   }
   /** Der Gastgeber räumt den Platz eines Spielers, dessen Verbindung weg ist, damit die anderen nicht warten müssen. */
   kick(c, d) { const r = c.room, p = r?.members.find(q => q.id === d.id); if (r && !r.match && p && !p.send && this.host(r) === c) this.forget(p); }
@@ -129,7 +156,7 @@ export class Rooms {
     if ('nr' in d) c.nr = cleanNumber(d.nr);
     if ('look' in d) c.look = cleanLook(d.look);
     if (!r) return;
-    if (!r.match) {
+    if (!r.match && !r.quick) {      // in der Gegnersuche legt der Server alles fest
       if ('name' in d) c.name = cleanName(d.name);
       if ('ready' in d) { c.ready = d.ready ? 1 : 0; c.stay = 0; if (!c.ready) c.again = 0; }
       if ('team' in d) { const t = d.team ? 1 : 0; if (t !== c.team) { if (this.count(r, t) < this.size(r) / 2) { c.team = t; r.members.forEach(p => { p.swap = 0; }); } else this.trade(r, c); } }
@@ -159,7 +186,7 @@ export class Rooms {
     if (!r) return;
     if (r.match && r.match.ph === 'end') this.finish(r);
     if (!r.match) { c.ready = c.again = d.ready ? 1 : 0; c.stay = 0; }
-    this.push(r);
+    this.push(this.gather(r));
   }
 
   /** Beendetes Match abräumen, die Lobby gilt wieder. stay: sieht noch das Ergebnis an. */
@@ -167,13 +194,30 @@ export class Rooms {
     r.match = null; r.final = ''; r.members.forEach(p => { p.j = -1; p.ready = p.again = 0; p.stay = 1; }); if (r.quick) for (const p of [...r.members]) if (!p.send) this.forget(p); for (const p of r.members) if (!p.send) p.gone = Date.now(); this.fit(r);
   }
 
-  /** Ergebnis ins Profil eintragen: nach dem Abpfiff oder wenn jemand das laufende Match verlässt (zählt als Niederlage). */
-  settle(r, e, left = false) {
-    if (!e || e.done) return; e.done = 1; e.left = left ? 1 : 0; const m = r.match, foes = r.log.filter(o => o.team !== e.team);
-    if (r.log.some(o => o !== e && o.pid === e.pid)) return;                                 // dasselbe Profil spielt gegen oder mit sich selbst
-    if (left && foes.length && foes.every(o => o.left)) return;                              // die Gegner sind vorher gegangen: Aufhören ist keine Niederlage
-    const sc = [m.sc[e.team], m.sc[1 - e.team]], res = { t: Date.now(), mode: r.mode, bots: foes.length ? 0 : 1, sc, w: !left && sc[0] > sc[1] ? 1 : 0, left: e.left, st: { ...m.tally[e.j] }, vs: r.roster.filter(q => q.team !== e.team).map(q => q.name) };
-    this.profiles.record(e.pid, e.name, res).then(p => { if (e.c.pid === e.pid) { e.c.xp = p.xp; e.c.send?.('me', p); } }, () => {});
+  /** Zählt dieses Match für die Rangliste? Nur Matches aus der Gegnersuche mit lauter verschiedenen Menschen. Festgelegt beim Anpfiff, zusammen mit den Punkten aller Spieler. */
+  rate(r) {
+    const l = r.log, now = Date.now(), met = (a, b) => Math.max(metToday(a.foes, short(b.pid), now), metToday(b.foes, short(a.pid), now)), pairs = l.flatMap(a => l.filter(b => b.team > a.team).map(b => [a, b]));
+    r.weight = pairs.length ? Math.min(...pairs.map(([a, b]) => rankWeight(met(a, b)))) : 1; r.xk = pairs.length ? Math.min(...pairs.map(([a, b]) => xpWeight(met(a, b)))) : 1;
+    r.why = r.mode === 'duel' ? 'duel' : l.length < this.size(r) ? 'bots' : !r.quick ? 'lobby' : l.some(e => !e.rate) ? 'fault' : l.some((a, i) => l.some((b, k) => k > i && (a.pid === b.pid || (a.net && a.net === b.net)))) ? 'net' : !r.weight ? 'often' : '';
+  }
+
+  /** Ergebnisse ins Profil eintragen: nach dem Abpfiff für alle gemeinsam oder für jemanden, der das laufende Match verlässt (Niederlage). Jeder Eintrag wird genau einmal gewertet. */
+  settle(r, list, left = false) {
+    const m = r.match, now = Date.now(), book = [], sec = Math.max(0, Math.round(m.time));
+    for (const e of list) {
+      if (e.done) continue; e.done = 1; const foes = r.log.filter(o => o.team !== e.team), mates = r.log.filter(o => o.team === e.team), ff = foes.length > 0 && foes.every(o => o.left); e.left = left && !ff ? 1 : 0;
+      if (r.log.some(o => o !== e && o.pid === e.pid)) continue;                             // dasselbe Profil spielt gegen oder mit sich selbst
+      if (left && !foes.length) continue;                                                    // Übungsmatch gegen Bots abgebrochen
+      const sc = [m.sc[e.team], m.sc[1 - e.team]], w = ff || (!left && sc[0] > sc[1]) ? 1 : 0; let rk = null, why = r.why, fresh = 0;      // haben alle Gegner aufgegeben, ist es ein Sieg, egal wie es steht
+      if (!why) {
+        const own = e.rate[r.mode], all = l => l.map(o => o.rate[r.mode].p); fresh = own.n >= PLACE && foes.every(o => o.rate[r.mode].n < PLACE) ? 1 : 0;
+        if (fresh && w && metToday(e.foes, 'neu', now) >= FRESH_PER_DAY) why = 'fresh'; else rk = { foe: avg(all(foes)), d: ratingChange({ own: all(mates), foe: all(foes), n: own.n, win: w, weight: r.weight, fresh: !!fresh, alone: !e.left && mates.some(o => o.left) }) };
+      }
+      const res = { t: now, id: r.id, mode: r.mode, bots: foes.length ? 0 : 1, sc, w, left: e.left, ff: ff ? 1 : 0, sec, ot: m.ot ? 1 : 0, xk: r.xk, fresh, rk, why, foes: foes.map(o => short(o.pid)), fk: m.goals.filter(g => g[1] === e.j && !g[4] && g[5] === 2).length, st: { ...m.tally[e.j] }, vs: r.roster.filter(q => q.team !== e.team).map(q => q.name) };
+      book.push({ pid: e.pid, name: e.name, look: e.look, res });
+    }
+    if (!book.length) return; const who = r.log.filter(e => book.some(b => b.pid === e.pid));
+    this.profiles.book(left ? `${r.id}-${who[0].j}` : r.id, book).then(done => done.forEach((p, i) => { const e = who.find(q => q.pid === book[i].pid); if (p.view && e.c.pid === e.pid) this.take(e.c, p); })).catch(e => this.log('Buchung', e));
   }
 
   canStart(r) {
@@ -185,25 +229,25 @@ export class Rooms {
     const auto = (r.quick && r.members.length === this.size(r) || r.members.every(p => p.again)) && this.canStart(r);      // Schnellsuche voll oder alle wollen eine Revanche
     r.startAt = auto ? r.startAt || Date.now() + (r.members.length > 1 ? this.countdownMs : 0) : 0;
     this.cast(r, 'lobby', { code: r.code, mode: r.mode, quick: r.quick ? 1 : 0, bots: r.bots, fill: r.fill, level: r.level, venue: r.venue, host: this.host(r)?.id, playing: r.match ? 1 : 0, size: this.size(r), ok: this.canStart(r) ? 1 : 0,
-      soon: r.startAt ? Math.max(0, r.startAt - Date.now()) : 0, players: r.members.map(p => ({ id: p.id, name: p.name, team: p.team, ready: p.ready, pad: p.pad, kit: p.kit, nr: p.nr, look: p.look, lv: levelOf(p.xp).lv, again: p.again, stay: p.stay, swap: p.swap, on: p.send ? 1 : 0 })) });
+      soon: r.startAt ? Math.max(0, r.startAt - Date.now()) : 0, players: r.members.map(p => ({ id: p.id, name: p.name, team: p.team, ready: p.ready, pad: p.pad, kit: p.kit, nr: p.nr, look: fitLook(p.look, levelOf(p.xp).lv), lv: levelOf(p.xp).lv, title: p.title, rk: r.mode === 'duel' ? -1 : rankCode(p.rate?.[r.mode]), again: p.again, stay: p.stay, swap: p.swap, on: p.send ? 1 : 0 })) });
   }
 
   start(r) {
     r.startAt = 0; r.members.forEach(p => { p.again = p.stay = p.swap = 0; });
-    const roster = r.members.map((p, j) => { p.j = j; return { peer: p.id, name: p.name, team: p.team, nr: p.nr, look: p.look, bot: 0 }; });
+    const roster = r.members.map((p, j) => { p.j = j; return { peer: p.id, name: p.name, team: p.team, nr: p.nr, look: fitLook(p.look, levelOf(p.xp).lv), bot: 0 }; });
     let n = 0;
     for (const t of [0, 1]) while (roster.filter(x => x.team === t).length < this.size(r) / 2) roster.push({ peer: 'bot' + n, name: 'Bot ' + ++n, team: t, bot: 1 });
     r.roster = dressRoster(roster, randomInt(PLAYERS.length));      // Aussehen legt der Server fest, damit alle dieselben Spieler sehen
     r.ground = pickVenue(r.venue);
     r.kits = pickKits(...[0, 1].map(t => r.members.find(p => p.team === t)?.kit ?? null));     // der erste Spieler eines Teams bestimmt das Trikot
     r.match = createMatch({ roster, time: this.matchTime, mode: r.mode === 'duel' ? 'duel' : 'match', level: r.level });
-    r.log = r.members.map((c, j) => ({ c, j, pid: c.pid, name: c.name, team: c.team, left: 0, done: 0 }));
+    r.id = randomBytes(8).toString('hex'); r.log = r.members.map((c, j) => ({ c, j, pid: c.pid, name: c.name, look: c.look, team: c.team, rate: c.rate, foes: c.foes, net: c.net, left: 0, done: 0 })); this.rate(r);
     r.acc = 0; r.since = 0; this.log(`Match ${r.code} startet (${r.mode}, ${r.members.length} Spieler), laufend: ${this.active}`);
     for (const p of r.members) this.sendStart(r, p);
     this.push(r);
   }
 
-  sendStart(r, p) { p.send?.('start', { roster: r.roster, kits: r.kits, venue: r.ground, me: p.j, mode: r.mode === 'duel' ? 'duel' : 'match' }); }
+  sendStart(r, p) { p.send?.('start', { roster: r.roster, kits: r.kits, venue: r.ground, me: p.j, mode: r.mode === 'duel' ? 'duel' : 'match', rated: r.why ? 0 : 1 }); }
 
   /** Vom Server-Takt aufgerufen. Ein Fehler in einem Raum darf nie andere Räume treffen. */
   tick(dt, now = Date.now()) {
@@ -236,7 +280,7 @@ export class Rooms {
       const ok = p.send.raw(`{"k":"st","d":${body},"me":${p.j >= 0 ? JSON.stringify(selfState(m, p.j)) : 0}}`, last);
       p.missed = ok ? null : [...(p.missed || []), ...snap.ev].slice(-30);
     }
-    if (last) { this.log(`Match ${r.code} beendet ${m.sc.join(':')}`); r.final = `{"k":"st","d":${shared},"me":0}`; for (const e of r.log) this.settle(r, e); }
+    if (last) { this.log(`Match ${r.code} beendet ${m.sc.join(':')}`); r.final = `{"k":"st","d":${shared},"me":0}`; this.settle(r, r.log); }
     if (m.ph === 'end') r.over = m;                          // Endstand wurde verschickt, danach keine Last mehr
   }
 }

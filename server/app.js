@@ -10,6 +10,12 @@ const BACKLOG = 12 * 1024;                                   // so viel darf in 
 
 /** Adresse des Spielers. Hinter dem Verteiler eines Anbieters steht sie nur in dessen Kopfzeilen; fehlt sie dort, gibt es keine Begrenzung statt einer falschen. */
 const address = (req, proxy) => (proxy ? req.headers['x-real-ip'] || req.headers['cf-connecting-ip'] || req.headers['fly-client-ip'] || '' : req.socket.remoteAddress || '');
+/** Internetanschluss für den Schutz vor Punkteschieberei: gleiche öffentliche Adresse, bei IPv6 dasselbe Netz. Nur im Arbeitsspeicher, wird nie gespeichert oder gesendet. Heimnetz und eigener Rechner sind nicht unterscheidbar und zählen als unbekannt. */
+export function network(ip) {
+  const v4 = /(\d+)\.(\d+)\.\d+\.\d+$/.exec(ip); if (v4) { const [a, b] = [+v4[1], +v4[2]]; return a === 10 || a === 127 || a === 0 || (a === 192 && b === 168) || (a === 172 && b > 15 && b < 32) || (a === 169 && b === 254) ? '' : v4[0]; }
+  if (!ip.includes(':') || /^(::1?$|f[cde])/i.test(ip)) return ''; const [l, r] = ip.toLowerCase().split('%')[0].split('::'), a = l ? l.split(':') : [], b = r ? r.split(':') : [];
+  return (r === undefined ? a : [...a, ...Array(Math.max(0, 8 - a.length - b.length)).fill('0'), ...b]).slice(0, 4).map(x => x.replace(/^0+(?=.)/, '')).join(':');
+}
 /** Fremde Webseiten dürfen den Server nicht mitbenutzen. Programme ohne Origin (Tests) sind erlaubt. */
 function sameSite(req, extra) {
   const o = req.headers.origin; if (!o || extra.includes(o)) return true;
@@ -18,7 +24,7 @@ function sameSite(req, extra) {
 
 export function createApp(options = {}) {
   const { maxPerIp = 1000, origins = [], proxy = false, build = 'lokal', helloMs = 10000, dataDir = null, keepData = false } = options, perIp = new Map();
-  const profiles = new Profiles({ dir: dataDir, keep: keepData, log: options.log }), rooms = new Rooms({ ...options, profiles }), born = performance.now();
+  const profiles = new Profiles({ dir: dataDir, keep: keepData, log: options.log }), rooms = new Rooms({ ...options, profiles }), born = performance.now(); profiles.open();
   const server = http.createServer((req, res) => {
     if (req.url === '/health?json') {                         // Auslastung für Lasttest und Betrieb, ohne persönliche Daten
       const c = process.cpuUsage(); res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
@@ -55,7 +61,7 @@ export function createApp(options = {}) {
       try { msg = JSON.parse(data.toString()); } catch { return; }
       if (!msg || typeof msg.k !== 'string') return;
       try {
-        if (msg.k === 'hello') { if (!member) member = rooms.attach(send, msg.d?.token, msg.d?.key); } else if (member?.send === send) rooms.handle(member, msg.k, msg.d);
+        if (msg.k === 'hello') { if (!member) member = rooms.attach(send, msg.d?.token, msg.d?.key, network(ip)); } else if (member?.send === send) rooms.handle(member, msg.k, msg.d);
       } catch (e) { rooms.log('Fehler bei Nachricht', msg.k, e); }
     });
   });

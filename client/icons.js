@@ -39,7 +39,25 @@ const ART = {
   crown: `<path ${F} d="M3 7l4.600 4L12 4l4.400 7L21 7l-1.600 11H4.600zM4.600 19.500h14.800V21H4.600z"/>`, check: `<path stroke-width="3" ${S} d="M4.500 12.500l5 5L19.500 7"/>`, plus: `<path stroke-width="3" ${S} d="M12 5v14M5 12h14"/>`, close: `<path stroke-width="2.800" ${S} d="M6 6l12 12M18 6L6 18"/>`,
   share: `<g stroke-width="2" ${S}><path d="M8.500 13.300l7 4M15.500 6.700l-7 4"/><circle cx="6" cy="12" r="2.700"/><circle cx="18" cy="5.300" r="2.700"/><circle cx="18" cy="18.700" r="2.700"/></g>`, swap: `<path stroke-width="2.400" ${S} d="M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4"/>`,
   cup: `<path ${F} fill-rule="evenodd" d="M6.500 2.500h11V5H21v3.200c0 2.700-1.800 4.400-4.300 4.700-.8 1.600-2 2.700-3.500 3.100V19h3.300v2.500h-9V19h3.300v-3c-1.500-.4-2.700-1.500-3.500-3.100C4.800 12.600 3 10.900 3 8.200V5h3.500zM5 7v1.200c0 1.200.5 2 1.600 2.500-.1-.6-.1-1.200-.1-1.800V7zm14 0h-1.500v1.900c0 .6 0 1.200-.1 1.800 1.100-.5 1.600-1.300 1.600-2.500z"/>`,
-  exit: `<path stroke-width="2.400" ${S} d="M10 4H5v16h5M14 8l5 4-5 4M9 12h10"/>`, person: `<path ${F} d="M12 11.500a4.300 4.300 0 100-8.600 4.300 4.300 0 000 8.600zM12 13c-4.500 0-7.500 2.400-7.500 6v2h15v-2c0-3.600-3-6-7.500-6z"/>`,
+  exit: `<path stroke-width="2.400" ${S} d="M10 4H5v16h5M14 8l5 4-5 4M9 12h10"/>`, star: `<path ${F} d="M12 2l2.900 6.300 6.900.8-5.100 4.700 1.400 6.800L12 17.200 5.900 20.600l1.400-6.800L2.200 9.100l6.900-.8z"/>`,
+  flame: `<path ${F} fill-rule="evenodd" d="M13 1.500c.6 3.600 6.500 6 6.500 12.300A7.500 7.500 0 0112 21.500a7.500 7.500 0 01-7.500-7.700c0-3 1.700-5 3.200-6.400.2 1.700.9 2.600 1.700 3 .2-3.900 1.500-6.600 3.600-8.900zM12.300 12c-1.600 1.700-2.800 2.800-2.800 4.500a2.600 2.600 0 005.200 0c0-1.700-1.300-2.700-2.400-4.500z"/>`,
+  glove: `<path ${F} d="M6 10V5.500a1.300 1.300 0 012.600 0V9h.6V3.700a1.300 1.300 0 012.600 0V9h.6V4.200a1.300 1.300 0 012.600 0V10h.6V6.700a1.200 1.200 0 012.400 0V14c0 1.500-.5 2.500-1.200 3.300H7.200C5 15.500 3.500 13.300 2.300 11.200c-.5-1 .9-1.900 1.800-1.100zM7.500 18.600h9.300v2.900H7.500z"/>`,
+  medal: `<path ${F} fill-rule="evenodd" d="M5.500 1.500h4l2.500 5 2.500-5h4l-3.700 7.200a6.800 6.800 0 11-5.600 0zM12 10.700a4.200 4.200 0 100 8.400 4.200 4.200 0 000-8.400z"/>`,
+  lock: `<path ${F} fill-rule="evenodd" d="M7 10V7.500a5 5 0 0110 0V10h1.500v11h-13V10zm2.500 0h5V7.500a2.500 2.500 0 00-5 0zM12 13.500a1.600 1.600 0 00-.8 3V18.500h1.600v-2a1.600 1.600 0 00-.8-3z"/>`,
+  person: `<path ${F} d="M12 11.500a4.300 4.300 0 100-8.600 4.300 4.300 0 000 8.600zM12 13c-4.500 0-7.500 2.400-7.500 6v2h15v-2c0-3.600-3-6-7.500-6z"/>`,
 };
 export const icon = n => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ART[n]}</svg>`;
 export const ICONS = Object.keys(ART);
+
+// Rangabzeichen: geschliffenes Wappen mit dem Fünfeck eines Balls. Je höher der Rang, desto mehr Schwingen; die Balken darunter zeigen die Stufe im Rang, ohne Rang die Einstufungsspiele.
+const METAL = [['#ffd0a8', '#c97a42', '#7a3f1b'], ['#ffffff', '#b4c2d6', '#5f6f8a'], ['#fff3b8', '#f0b92f', '#94630a'], ['#dcfff3', '#43cfa8', '#0e6e59'], ['#eaf6ff', '#6fbcff', '#2a56d4'], ['#ffd9e2', '#ff4672', '#8f1040'], ['#8492b2', '#4b5979', '#29334e']];
+const star = (r, k = 0) => Array.from({ length: 5 }, (_, i) => { const a = (i * 72 - 90 + k) * Math.PI / 180; return `${(50 + Math.cos(a) * r).toFixed(1)} ${(47 + Math.sin(a) * r).toFixed(1)}`; });
+const BALL5 = 'M' + star(12.5).join('L') + 'Z', SEAM = star(12.5).map((p, i) => `M${p}L${star(23)[i]}`).join('');
+/** code: Rang aus rankOf(), -1 = noch ohne Rang · n: Einstufungsspiele bisher */
+export function badge(code, n = 0) {
+  const tier = code < 0 ? 6 : Math.floor(code / 3), [a, b, c] = METAL[tier], wings = [0, 0, 1, 2, 3, 3, 0][tier], lit = code < 0 ? n : tier > 4 ? 0 : code % 3 + 1;
+  const wing = Array.from({ length: wings }, (_, i) => `<path d="M16 ${25 + i * 13}L${-11 + i * 7} ${13 + i * 15}L${-4 + i * 6} ${28 + i * 13}L16 ${37 + i * 12}Z" fill="${i % 2 ? c : b}"/><path d="M16 ${25 + i * 13}L${-11 + i * 7} ${13 + i * 15}L16 ${31 + i * 13}Z" fill="${a}" opacity=".75"/>`).join('');
+  return `<svg class="badge" viewBox="-14 -12 128 128" aria-hidden="true">${wing}${wing ? `<g transform="translate(100 0) scale(-1 1)">${wing}</g>` : ''}${tier === 5 ? `<path d="M30 8L25-10l13 7L50-11l12 8 13-7-5 18L50 1z" fill="#ffd45e"/>` : ''}
+    <path d="M50 3L88 17V58L50 99z" fill="${c}"/><path d="M50 3L12 17V58L50 99z" fill="${b}"/><path d="M50 3L88 17 80 23 50 12 20 23 12 17z" fill="${a}"/><path d="M50 12L80 23V55L50 88 20 55V23z" fill="#0a1636"/><path d="M50 12L80 23V55L50 88z" fill="#050c22"/><path d="M20 23l12-4.400L58 79l-8 9-30-33z" fill="${b}" opacity=".28"/><path d="${SEAM}" stroke="${b}" stroke-width="3.600" stroke-linecap="round" fill="none"/><path d="${BALL5}" fill="${code < 0 ? 'none' : a}" stroke="${b}" stroke-width="2.600" stroke-linejoin="round"/>
+    ${tier === 5 ? '' : [0, 1, 2].map(i => `<path d="M${26 + i * 17} 103h13l-3 9h-13z" fill="${i < lit ? a : '#ffffff26'}"/>`).join('')}</svg>`;
+}

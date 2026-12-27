@@ -13,6 +13,7 @@ export const SHOTS = {
   play: { at: HOME, yaw: NORTH + 0.42, eye: 1.4, y: 1.22, h: 1.5, w: 0.86, fov: 30 },
   friends: { at: HOME, yaw: NORTH - 0.5, eye: 1.4, y: 1.22, h: 1.5, w: 0.86, fov: 30 },
   profile: { at: HOME, yaw: NORTH - 0.3, eye: 1.5, y: 1.16, h: 1.62, w: 1.1, fov: 27 },
+  rank: { at: HOME, yaw: NORTH + 0.3, eye: 1.4, y: 1.2, h: 1.56, w: 0.95, fov: 28 },
   options: { at: HOME, yaw: NORTH - 1.5, eye: 1.45, y: 1.22, h: 1.55, w: 0.95, fov: 30 },
   lobby: { at: [-6, 2], yaw: NORTH, eye: 1.3, y: 0.98, h: 2.12, w: 0, fov: 26, row: 1.5 },
   result: { at: [-6, -2], yaw: NORTH, eye: 0.95, y: 1.2, h: 2.5, w: 1.1, fov: 30, row: 1.05 },
