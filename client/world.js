@@ -131,7 +131,7 @@ export class World {
   /** Umgebungslicht und Spiegelungen kommen aus dem Stadion selbst (Flutlicht, Himmel, Rasen, Ränge), einmal je Stadion aufgenommen. */
   reflect() {
     const s = this.scene, keep = [...this.bodies().map(f => f.root), this.ball, this.shade, this.marker, this.aim, this.way, this.guilty, this.trail, this.confMesh], was = keep.map(o => o.visible), old = this.envMap, i = s.environmentIntensity, gen = new THREE.PMREMGenerator(this.renderer);
-    keep.forEach(o => { o.visible = false; }); s.environment = null; this.envMap = gen.fromScene(s, 0, 0.5, 400, { position: new THREE.Vector3(0, 2.2, 0) }); s.environment = this.envMap.texture; s.environmentIntensity = i; keep.forEach((o, j) => { o.visible = was[j]; }); gen.dispose(); old?.dispose();
+    keep.forEach(o => { o.visible = false; }); this.stadium.mirror(true); s.environment = null; this.envMap = gen.fromScene(s, 0, 0.5, 400, { position: new THREE.Vector3(0, 2.2, 0) }); s.environment = this.envMap.texture; s.environmentIntensity = i; keep.forEach((o, j) => { o.visible = was[j]; }); this.stadium.mirror(false); gen.dispose(); old?.dispose();
   }
 
   bodies() { return [...this.players, ...this.keepers, ...this.wall, this.ref, this.model].filter(Boolean); }
@@ -200,7 +200,7 @@ export class World {
     this.time += dt; this.pace(real ?? dt);
     if (this.model) { const ry = cam.stage ? (this.held ? this.turn : this.turn += dt * 0.45) : this.time * 0.7; this.model.update({ x: 0, y: 0, z: 0, ry, vx: 0, vz: 0, act: 0 }, dt, { x: Math.sin(ry) * 5, y: 1.75, z: Math.cos(ry) * 5 }); }
     else if (v) this.pose(dt, v);
-    this.moveCamera(dt, v, cam); this.labels(); this.effects(dt, v); this.stadium.update(dt); this.ground_();
+    this.moveCamera(dt, v, cam); this.labels(); this.effects(dt, v); this.stadium.update(dt, this.camera); this.ground_();
     for (const f of this.bodies()) f.detail(f.full ?? this.quality !== 'low');
     if (this.composer) this.composer.render(dt); else this.renderer.render(this.scene, this.camera);
     this.sweep();
