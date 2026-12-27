@@ -72,6 +72,12 @@ def library(rig, log=print):
     c = calm(capture(rig, '77_02')); c.root[:, [0, 2]] -= c.root[:, [0, 2]].mean(0); f = (c.L[:, 0] @ np.array([0, 0, 1.])).mean(0); M.yaw(c, -np.arctan2(f[0], f[2])); D, P = rig.world(c.L, c.root)
     for S in 'LR': a = P[:, BI['foot' + S]]; tg = np.tile(a.mean(0), (len(c), 1)); tg[:, 1] = rig.J[BI['foot' + S]][1]; yw = np.arctan2(*(D[:, BI['foot' + S]] @ np.array([0, 0, 1.])).mean(0)[[0, 2]]); yw = np.clip(yw, -.21, .21); c.root[:, 1] = c.root[:, 1] if S == 'R' else c.root[:, 1] - (c.root[:, 1].max() - rig.hip + .015); D, P = rig.world(c.L, c.root); rig.reach(c, S, tg, foot=ry(np.full(len(c), yw)), toe=np.broadcast_to(np.eye(3), (len(c), 3, 3)), D=D, P=P)
     K['idle'] = c
+    def arms(c, sides, **k):                                 # ruhiges Stehen, aber mit gesetzten Armen (Menü)
+        a = M.build(rig, p(**k)[None]); o = c.copy()
+        for S in sides:
+            for b in ('armU', 'armL', 'hand', 'fing'): o.L[:, BI[b + S]] = a.L[0, BI[b + S]]
+        return o
+    K['carry'] = arms(c, 'L', **M.grab(rig, 'L', [.375, .905, .085], aLx=.30, aLy=.1, aLz=.50, eL=-.95, wL=0., fL=.35)); K['akimbo'] = arms(c, 'LR', **M.grab(rig, 'R', [-.175, 1.035, .055], **M.grab(rig, 'L', [.175, 1.035, .055], aLx=.45, aLy=-.4, aLz=.85, eL=-1.75, aRx=.45, aRy=.4, aRz=-.85, eR=-1.75, fL=.7, fR=.7)))
     b_ = dict(hx=-.20, sx=.30, nx=-.05, py=-.16, lUx=-.62, lLx=.52, lF=-.02, lUz=.12, rUx=-.42, rLx=1.22, rF=-.35, rUz=-.16, rUy=-.25, sy=.12, aLx=.10, aLz=.72, eL=-.85, aRx=-.55, aRz=-.62, eR=-.95); K['brake'] = keys(rig, .2, (0, p(**b_)), (.2, p(**b_)))
     r0 = dict(py=-.06, hx=.10, sx=.20, nx=-.12, lUx=-.40, rUx=-.34, lLx=.62, rLx=.58, lF=-.32, rF=-.34, lUz=.16, rUz=-.16, lUy=.15, rUy=-.15, aLx=-.32, aRx=-.36, aLz=.34, aRz=-.34, eL=-1.0, eR=-1.05); K['ready'] = keys(rig, 1.1, (0, p(**r0)), (.28, p(**{**r0, 'lUx': -.50, 'rUx': -.44, 'lLx': .80, 'rLx': .76, 'lF': -.40, 'rF': -.42, 'px': .03, 'aLx': -.38, 'eL': -1.12})), (.55, p(**{**r0, 'px': 0.})), (.83, p(**{**r0, 'lUx': -.50, 'rUx': -.44, 'lLx': .80, 'rLx': .76, 'lF': -.40, 'rF': -.42, 'px': -.03, 'aRx': -.42, 'eR': -1.16})), loop=True)
     # ---- Ball ----

@@ -34,3 +34,7 @@ Tribünen, Dach, Trainerbänke, Tore, Eckfahnen, Kameras, Strahler, Masten, Tunn
 ## Rasen und Ball
 
 `grass_*.webp` und `ball_*.webp` sind selbst berechnet (`tools/build_textures.py`), ohne fremde Bilder und ohne Markenzeichen.
+
+## Schriften (`fonts/`)
+
+Barlow und Barlow Condensed, © 2017 The Barlow Project Authors (https://github.com/jpt/barlow), SIL Open Font License 1.1 (`fonts/OFL.txt`), unverändert aus den npm-Paketen `@fontsource/barlow` und `@fontsource/barlow-condensed`. Verwendet für Oberfläche, Rückennummern, Banden und Videowand.

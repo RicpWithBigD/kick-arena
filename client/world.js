@@ -6,11 +6,12 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { buildStadium, tex } from './stadium.js';
 import { LOOKS } from './venues.js';
-import { Figure, DUMMY, WALL, faceReady } from './figure.js';
+import { Figure, DUMMY, WALL, FONT, faceReady } from './figure.js';
 import { getKit, pickOthers } from '../shared/kits.js';
 import { PLAYERS, castRoster } from '../shared/roster.js';
 import { L, W, GD, BR, ACT, clamp } from '../shared/core.js';
 import { chase, viewFor, setPiece } from './camera.js';
+import { Stage } from './stage.js';
 
 const DUEL = { shooter: 1, keeper: 1 };                        // Rollenwechsel im Duell: Schnitt statt Flug über den Platz
 export const css = h => '#' + h.toString(16).padStart(6, '0');
@@ -27,7 +28,7 @@ function nameTag(text, color, own) {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, transparent: true, toneMapped: false, sizeAttenuation: false })); s.renderOrder = own ? 6 : 5; s.center.set(0.5, 0); s.position.y = 2.0;
   s.draw = (txt, card = '') => {
-    const g = c.getContext('2d'); g.clearRect(0, 0, 384, 80); g.font = "700 40px 'Bahnschrift','Segoe UI',sans-serif";
+    const g = c.getContext('2d'); g.clearRect(0, 0, 384, 80); g.font = `700 46px ${FONT}`;
     if (own) { g.fillStyle = '#c8ff3d'; g.strokeStyle = 'rgba(8,12,24,.75)'; g.lineWidth = 7; g.lineJoin = 'round'; g.beginPath(); g.moveTo(164, 26); g.lineTo(220, 26); g.lineTo(192, 62); g.closePath(); g.stroke(); g.fill(); if (card) { g.fillStyle = card; g.strokeRect(238, 20, 28, 40); g.fillRect(238, 20, 28, 40); } t.needsUpdate = true; return; }
     const extra = card ? 38 : 0, w = Math.min(370, g.measureText(txt).width + 44 + extra), x = 192 - w / 2;
     g.fillStyle = 'rgba(8,12,24,.78)'; g.beginPath(); g.roundRect(x, 10, w, 58, 12); g.fill(); g.save(); g.clip(); g.fillStyle = color; g.fillRect(x, 10, 11, 58); g.restore();
@@ -64,7 +65,7 @@ export class World {
       vertexShader: 'varying vec2 vP; varying float vA; void main(){ vP = uv * 2.0 - 1.0; vA = instanceColor.r; gl_Position = projectionMatrix * viewMatrix * instanceMatrix * vec4(position, 1.0); }',
       fragmentShader: 'varying vec2 vP; varying float vA; void main(){ float d = dot(vP, vP); if (d > 1.0) discard; float k = 1.0 - d; gl_FragColor = vec4(0.004, 0.012, 0.004, k * k * vA); }' }), 48);
     this.shade.setColorAt(0, new THREE.Color()); this.shade.frustumCulled = false; this.shade.renderOrder = 1; this.scene.add(this.shade); this.spotM = new THREE.Matrix4();
-    this.buildTrail(); this.buildConfetti();
+    this.buildTrail(); this.buildConfetti(); this.stage = new Stage(this);
     this.aim = new THREE.Group(); const am = new THREE.MeshBasicMaterial({ color: 0xffd23e, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthTest: false, toneMapped: false });
     this.aim.add(new THREE.Mesh(new THREE.RingGeometry(0.3, 0.37, 40), am), new THREE.Mesh(new THREE.CircleGeometry(0.06, 16), am)); this.aim.children.forEach(m => { m.renderOrder = 4; }); this.scene.add(this.aim);
     // Ring unter der eigenen Figur: Der helle Bogen ist die Ausdauer (vorn beginnend), die Spitze zeigt die Laufrichtung.
@@ -132,11 +133,11 @@ export class World {
 
   /** Umgebungslicht und Spiegelungen kommen aus dem Stadion selbst (Flutlicht, Himmel, Rasen, Ränge), einmal je Stadion aufgenommen. */
   reflect() {
-    const s = this.scene, keep = [...this.bodies().map(f => f.root), this.ball, this.shade, this.marker, this.aim, this.way, this.guilty, this.trail, this.confMesh], was = keep.map(o => o.visible), old = this.envMap, i = s.environmentIntensity, gen = new THREE.PMREMGenerator(this.renderer);
+    const s = this.scene, keep = [...this.bodies().map(f => f.root), ...(this.stage.ball ? [this.stage.ball] : []), this.ball, this.shade, this.marker, this.aim, this.way, this.guilty, this.trail, this.confMesh], was = keep.map(o => o.visible), old = this.envMap, i = s.environmentIntensity, gen = new THREE.PMREMGenerator(this.renderer);
     keep.forEach(o => { o.visible = false; }); this.stadium.mirror(true); s.environment = null; this.envMap = gen.fromScene(s, 0, 0.5, 400, { position: new THREE.Vector3(0, 2.2, 0) }); s.environment = this.envMap.texture; s.environmentIntensity = i; keep.forEach((o, j) => { o.visible = was[j]; }); this.stadium.mirror(false); gen.dispose(); old?.dispose();
   }
 
-  bodies() { return [...this.players, ...this.keepers, ...this.wall, this.ref, this.model].filter(Boolean); }
+  bodies() { return [...this.players, ...this.keepers, ...this.wall, this.ref, this.model, ...this.stage.cast].filter(Boolean); }
 
   /** Dunkle Flecken am Boden: d = Länge, w = Breite, a = Stärke. */
   spot(x, z, w, d, ry, a) { if (this.spots > 47 || a <= 0.01) return; const m = this.spotM.makeRotationY(ry); m.scale(this.tmp.set(w * 2, 1, d * 2)); m.setPosition(x, 0.011, z); this.shade.setMatrixAt(this.spots, m); this.shade.instanceColor.setX(this.spots++, a); }
@@ -152,7 +153,7 @@ export class World {
 
   /** kits: Trikotnummern beider Teams aus shared/kits.js · roster[].look: Aussehen aus shared/roster.js */
   setup(roster, me, duel, kits) {
-    this.clear(); this.me = me; this.kits = kits.map(getKit); const others = pickOthers(...kits); this.stadium.fans(...this.kits);
+    this.clear(); this.stage.clear(); this.ball.visible = true; this.me = me; this.kits = kits.map(getKit); const others = pickOthers(...kits); this.stadium.fans(...this.kits);
     const add = f => { this.scene.add(f.root); return f; }, used = [new Set(), new Set()];
     const looks = castRoster(roster.map(r => r.look ?? null), duel ? 6 : 3), rest = looks.slice(roster.length).map(l => [l[0], l[1], l[2], 0, 0]), first = l => PLAYERS[l[0]].name;      // Torwarte und Schiedsrichter: übrige Spieler in einheitlicher Ausrüstung
     const number = r => { const n = [r.nr, 10, 7, 9, 8].find(k => k && !used[r.team].has(k)); used[r.team].add(n); return String(n); };
@@ -166,12 +167,15 @@ export class World {
     this.snapCam = true;
   }
 
+  /** Farben der Fans in den Menüs: Hinter dem Tor, auf das die Kamera blickt, stehen die eigenen. */
+  colors(kits) { this.kits = kits.map(getKit); this.stadium.fans(this.kits[1], this.kits[0]); }
+
   /** Umkleide: eine einzelne Figur mit dem gewählten Aussehen, Änderungen gelten sofort an derselben Figur. kit = null beendet die Ansicht. */
   showcase(kit, number, look, name) {
-    this.ball.visible = kit === null;
-    if (kit === null) { for (const f of [this.model, this.mini]) if (f) this.retire(f); this.model = this.mini = null; this.jobs.length = 0; this.snapCam = true; return; }
+    this.ball.visible = false;
+    if (kit === null) { for (const f of [this.model, this.mini]) if (f) this.retire(f); this.model = this.mini = null; this.jobs.length = 0; this.snapCam = true; this.dusk(false); return; }
     if (this.model) { this.model.wear(getKit(kit), String(number), name); this.model.dress(look); this.modelKit = kit; return; }
-    this.snapCam = true; this.modelKit = kit;
+    this.snapCam = true; this.modelKit = kit; this.stage.clear();
     for (const f of [...this.players, ...this.keepers, ...this.wall, this.ref]) if (f) f.root.visible = false;
     this.marker.visible = this.guilty.visible = this.way.visible = false; this.model = new Figure(getKit(kit), String(number), look, { name }); this.model.full = null; this.scene.add(this.model.root);
   }
@@ -215,6 +219,7 @@ export class World {
   }
 
   render(dt, v, cam, real) {
+    if (cam.mode === 'show') return this.menu(dt, cam, real); if (this.shown) { this.shown = false; this.dusk(!!this.model); this.camera.clearViewOffset(); this.snapCam = true; }
     this.closeup = cam.mode === 'scene'; const key = this.closeup ? 'scene ' + cam.key : cam.mode; this.wind = cam.wind || 0;
     this.stadium.near.visible = cam.mode !== 'tv';
     if (key !== this.mode) { if ((this.closeup || this.hard || DUEL[key] && DUEL[this.mode]) && !cam.soft) { this.snapCam = true; this.trailPts.length = 0; } this.hard = this.closeup && !cam.soft; this.mode = key; }
@@ -230,6 +235,16 @@ export class World {
     this.sweep();
     if (!this.warm) { this.warm = true; this.confMesh.visible = this.conf.t > 0; }      // Konfetti einmal unsichtbar klein mitzeichnen, damit beim ersten Tor kein Shader mehr übersetzt werden muss
   }
+
+  /** Menü: nur Stadion und die Figuren des Auftritts (stage.js), keine Spielszene. */
+  menu(dt, cam, real) {
+    this.shown = true; this.mode = 'show'; this.dusk(true); this.time += dt; this.pace(real ?? dt); this.stadium.near.visible = true; this.stage.camera(dt, cam.rect, cam.mouse); this.stage.update(dt); this.camera.getWorldDirection(this.look).multiplyScalar(6).add(this.camera.position);
+    this.effects(dt); this.stadium.update(dt, this.camera); this.ground_(); for (const f of this.bodies()) f.detail(f.full ?? this.quality !== 'low'); if (this.jobs.length) this.snap();
+    if (this.composer) this.composer.render(dt); else this.renderer.render(this.scene, this.camera); this.sweep(); if (!this.warm) { this.warm = true; this.confMesh.visible = this.conf.t > 0; }
+  }
+
+  /** Nachtblaue Luft in den Menüs: Ränge und Rasen treten zurück, die Figur hebt sich ab. */
+  dusk(on) { const f = this.scene.fog, v = LOOKS[this.venue].fog; if (on) { f.color.setHex(0x0a1c4c); f.near = 7; f.far = 78; } else { f.color.set(v[0]); f.near = v[1]; f.far = v[2]; } }
 
   pose(dt, v) {
     const b = v.b;

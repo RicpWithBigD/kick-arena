@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { L, W, GW, GH, GD } from '../shared/core.js';
-import { ASSET_V } from './figure.js';
+import { ASSET_V, FONT } from './figure.js';
 import { canvas, dice, shapes, loadArena, buildArena } from './arena.js';
 
 const box = (w, h, d, mat, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); return m; };
@@ -121,7 +121,7 @@ function boards(scene, phone) {
     ads.forEach(([t, k], i) => {
       const a = w / ads.length, x = i * a, bg = g.createLinearGradient(x, 0, x + a, 0); for (const [p, c] of [['#071233', '#0b1f58', '#071233'], ['#a9e612', '#c8ff3d', '#a9e612'], ['#e9eef7', '#ffffff', '#e9eef7']][k].map((c, j) => [j / 2, c])) bg.addColorStop(p, c); g.fillStyle = bg; g.fillRect(x, 0, a + 1, h);
       g.save(); g.beginPath(); g.rect(x, 0, a, h); g.clip(); g.fillStyle = ['#c8ff3d', '#071233', '#0b1f58'][k]; for (const e of [0, 1]) for (let j = 0; j < 3; j++) { const q = e ? x + a - 22 - j * 26 : x + 8 + j * 26; g.globalAlpha = 0.9 - j * 0.28; g.beginPath(); g.moveTo(q + 30, 0); g.lineTo(q + 44, 0); g.lineTo(q + 14, h); g.lineTo(q, h); g.fill(); } g.globalAlpha = 1;
-      g.font = "italic 900 80px 'Bahnschrift','Arial Black',sans-serif"; const m = Math.min(1, (a - 190) / g.measureText(t).width); g.translate(x + a / 2, h / 2 + 5); g.scale(m, 1); const [l, r] = t === 'KICK ARENA' && !k ? ['KICK ', 'ARENA'] : [t, '']; const wl = g.measureText(l).width, wr = g.measureText(r).width; g.textAlign = 'left'; g.fillStyle = k ? '#071233' : '#ffffff'; g.fillText(l, -(wl + wr) / 2, 0); g.fillStyle = '#c8ff3d'; g.fillText(r, (wl - wr) / 2, 0); g.restore();
+      g.font = `italic 800 100px ${FONT}`; const m = Math.min(1, (a - 190) / g.measureText(t).width); g.translate(x + a / 2, h / 2 + 3); g.scale(m, 1); const [l, r] = t === 'KICK ARENA' && !k ? ['KICK ', 'ARENA'] : [t, '']; const wl = g.measureText(l).width, wr = g.measureText(r).width; g.textAlign = 'left'; g.fillStyle = k ? '#071233' : '#ffffff'; g.fillText(l, -(wl + wr) / 2, 0); g.fillStyle = '#c8ff3d'; g.fillText(r, (wl - wr) / 2, 0); g.restore();
     });
     g.fillStyle = 'rgba(0,0,10,.16)'; for (let y = 0; y < h; y += 4) g.fillRect(0, y, w, 1);      // Leuchtpunktzeilen
   });
@@ -227,13 +227,13 @@ function screens(scene, wall, [x0, y, legs]) {
 }
 function wallScreen() {
   let old = ''; const w = { tex: canvas(960, 280, () => {}) }; w.tex.colorSpace = THREE.SRGBColorSpace;
-  const F = "'Bahnschrift','Arial Narrow',sans-serif";
+  const F = FONT;
   w.draw = i => {
     const key = JSON.stringify(i ?? 0); if (key === old) return; old = key; const g = w.tex.image.getContext('2d'), bg = g.createLinearGradient(0, 0, 960, 280); bg.addColorStop(0, '#050b22'); bg.addColorStop(0.5, '#0c2160'); bg.addColorStop(1, '#050b22'); g.fillStyle = bg; g.fillRect(0, 0, 960, 280); g.textBaseline = 'middle'; g.textAlign = 'center';
-    if (!i) { g.font = `italic 900 128px ${F}`; g.textAlign = 'left'; const a = g.measureText('KICK').width, b = g.measureText('ARENA').width, x = 480 - (a + b) / 2; g.fillStyle = '#fff'; g.fillText('KICK', x, 146); g.fillStyle = '#c8ff3d'; g.fillText('ARENA', x + a, 146); }
+    if (!i) { g.font = `italic 800 168px ${F}`; g.textAlign = 'left'; const a = g.measureText('KICK').width, b = g.measureText('ARENA').width, x = 480 - (a + b) / 2; g.fillStyle = '#fff'; g.fillText('KICK', x, 146); g.fillStyle = '#c8ff3d'; g.fillText('ARENA', x + a, 146); }
     else {      // Tor: Vereinsfarbe und Jubel. Den Spielstand zeigt allein die Anzeige oben im Bild.
       g.fillStyle = i.c; g.globalAlpha = 0.85; g.fillRect(0, 0, 960, 280); g.globalAlpha = 1; g.fillStyle = 'rgba(4,8,24,.55)'; for (let k = -2; k < 9; k++) { g.beginPath(); g.moveTo(k * 130, 280); g.lineTo(k * 130 + 150, 0); g.lineTo(k * 130 + 195, 0); g.lineTo(k * 130 + 45, 280); g.fill(); }
-      g.fillStyle = '#fff'; g.font = `italic 900 170px ${F}`; g.fillText('TOR!', 480, 122); g.fillStyle = '#c8ff3d'; g.font = `700 54px ${F}`; g.fillText(i.n, 480, 232, 860);
+      g.fillStyle = '#fff'; g.font = `italic 800 200px ${F}`; g.fillText('TOR!', 480, 122); g.fillStyle = '#c8ff3d'; g.font = `700 54px ${F}`; g.fillText(i.n, 480, 232, 860);
     }
     w.tex.needsUpdate = true;
   }; w.draw(null); return w;

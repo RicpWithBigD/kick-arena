@@ -3,12 +3,12 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { Mover, WALL } from './moves.js';
+import { Mover, WALL, CARRY, AKIMBO } from './moves.js';
 import { PLAYERS, TINT, BOOTS, GEAR, TALL, defaultLook } from '../shared/roster.js';
 
-export { WALL };
+export { WALL, CARRY, AKIMBO };
 /** Erhöhen, wenn sich Modelle oder Texturen ändern: Browser behalten sie sonst bis zu einer Stunde und mischen alt mit neu. */
-export const ASSET_V = 9;
+export const ASSET_V = 10;
 
 /** Dummys der Freistoßmauer. Alle übrigen Trikots stehen in shared/kits.js. */
 export const DUMMY = { pat: 1, jersey: 0x59626f, second: 0x434b57, trim: 0xf0b400, shorts: 0x333944, sock: 0x59626f, boot: 0x23272e, accent: 0x8a919c, plain: 1 };
@@ -16,13 +16,13 @@ export const DUMMY = { pat: 1, jersey: 0x59626f, second: 0x434b57, trim: 0xf0b40
 let data = null;
 /** Lädt Modelle, Texturen und Bewegungen einmalig. Muss vor der ersten Figur abgeschlossen sein. small: halbe Texturgröße fürs Handy, first: Gesichter, die sofort gebraucht werden. Die übrigen folgen im Hintergrund. */
 export async function loadFigures(small = false, first = []) {
-  if (data) return;
+  if (data) return; const fonts = globalThis.document?.fonts, type = fonts && Promise.all(['600', '700', 'italic 800'].map(w => fonts.load(`${w} 40px 'Barlow Condensed'`))).catch(() => {});      // muss da sein, bevor Rückennummern gezeichnet werden
   const url = n => new URL(`./assets/${n}?v=${ASSET_V}`, import.meta.url).href, json = async n => { const r = await fetch(url(n)); if (!r.ok) throw new Error('Spielermodell fehlt: ' + n); return r.json(); };
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), glb = n => loader.loadAsync(url(n)), pic = async (n, size, color) => {
     const r = await fetch(url(n)); if (!r.ok) throw new Error('Textur fehlt: ' + n); const w = small ? size / 2 : size, t = new THREE.Texture(await createImageBitmap(await r.blob(), { resizeWidth: w, resizeHeight: w, resizeQuality: 'high', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }));
     t.flipY = false; t.colorSpace = color ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = small ? 4 : 8; t.needsUpdate = true; return t;
   };
-  const [meta, heads, info, model, tops, anim, kitM, kitN, bodyC, bodyN, headN, hairT, scalp] = await Promise.all([json('players.json'), json('heads.json'), json('moves.json'), glb('players.glb'), glb('heads.glb'), glb('moves.glb'), pic('kit_m.webp', 2048), pic('kit_n.webp', 2048), pic('body_c.webp', 1024, 1), pic('body_n.webp', 512), pic('head_n.webp', 1024), pic('hair.webp', 1024), pic('scalp.webp', 1024)]);
+  const [meta, heads, info, model, tops, anim, kitM, kitN, bodyC, bodyN, headN, hairT, scalp] = await Promise.all([json('players.json'), json('heads.json'), json('moves.json'), glb('players.glb'), glb('heads.glb'), glb('moves.glb'), pic('kit_m.webp', 2048), pic('kit_n.webp', 2048), pic('body_c.webp', 1024, 1), pic('body_n.webp', 512), pic('head_n.webp', 1024), pic('hair.webp', 1024), pic('scalp.webp', 1024), type]);
   data = prepare({ ...meta, ...heads, tris: { ...meta.tris, ...heads.tris } }, info, [model.scene, tops.scene], anim.animations);
   Object.assign(data, { kitM, kitN, headN, hairT, scalp, small, shard: shards(small ? 256 : 512), skins: heads.faces.map(c => skin({ map: bodyC, normalMap: bodyN, color: new THREE.Color(...c.tone).multiplyScalar(2) })) });
   data.faces = heads.faces.map((c, i) => { const map = { value: plain(c.tone) }; let job = null; const f = { map, ready: false, load: () => (job ??= pic(`face${i}_c.webp`, 1024, 1).then(t => { map.value = t; f.ready = true; }, e => { job = null; throw e; })) }; return f; });
@@ -177,10 +177,12 @@ function kitShader(s) {
   s.fragmentShader = before(s.fragmentShader, 'opaque_fragment', 'if (reg < 3.5) outgoingLight += diffuseColor.rgb * occ * 0.16 * pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 3.0);');
 }
 
+/** Eigene Schrift (assets/fonts, OFL), damit Nummern auf jedem Gerät gleich aussehen. */
+export const FONT = "'Barlow Condensed','Arial Narrow',sans-serif";
 /** Rückennummer (untere vier Fünftel) und Name darüber in einem Bild. */
 function print(number, name) {
   const w = data.small ? 256 : 512, k = w / 256, c = document.createElement('canvas'); c.width = w; c.height = w * 1.25; const x = c.getContext('2d'); x.scale(k, k); x.textAlign = 'center'; x.textBaseline = 'alphabetic'; x.fillStyle = '#fff';
-  x.font = "700 236px 'Bahnschrift Condensed','Bahnschrift','Arial Narrow',sans-serif"; x.fillText(number, 128, 276, 240); x.font = "700 50px 'Bahnschrift SemiCondensed','Bahnschrift','Arial Narrow',sans-serif"; x.fillText(name.toUpperCase(), 128, 46, 248);
+  x.font = `700 268px ${FONT}`; x.fillText(number, 128, 288, 240); x.font = `700 56px ${FONT}`; x.fillText(name.toUpperCase(), 128, 48, 248);
   const t = new THREE.CanvasTexture(c); t.anisotropy = 8; return t;
 }
 

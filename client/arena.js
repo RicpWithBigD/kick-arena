@@ -27,7 +27,7 @@ export function places(kind) {
   return out;
 }
 
-const F = "'Bahnschrift','Arial Narrow',sans-serif", LIME = '#c8ff3d';
+const F = "'Barlow Condensed','Arial Narrow',sans-serif", LIME = '#c8ff3d';
 const art = {
   /** Stehende Werbung an der Tribünenwand, nur eigene Texte. */
   front: () => canvas(2048, 96, (g, w, h) => { const t = [['KICK ARENA', '#0b2a86', '#fff'], ['FAIR PLAY', '#f2f5fa', '#0b1f58'], ['1 GEGEN 1', '#0b2a86', LIME], ['SPIELTAG', '#c8ff3d', '#071233'], ['KICK ARENA', '#0a1430', '#fff'], ['2 GEGEN 2', '#0b2a86', '#fff'], ['ANPFIFF', '#f2f5fa', '#0b1f58'], ['FREISTOSS-DUELL', '#0b2a86', LIME]], a = w / t.length; g.textAlign = 'center'; g.textBaseline = 'middle'; t.forEach(([s, b, c], i) => { g.fillStyle = b; g.fillRect(i * a, 0, a, h); g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(i * a, 0, 2, h); g.fillStyle = c; g.font = `italic 900 50px ${F}`; g.fillText(s, (i + 0.5) * a, h / 2 + 3, a - 26); }); }),
