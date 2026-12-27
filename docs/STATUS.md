@@ -61,12 +61,17 @@ Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 93 %** (Schätz
 - Bots, Torwarte, Schiedsrichter und Mauer werden aus dem Kader besetzt, kein Gesicht doppelt; Bots heißen wie ihr Spieler. Online legt der Server das Aussehen fest
 - Geprüft: 140 Tests in 17 Dateien. Echtes Online-Match (2 gegen 2, zwei Browserfenster in PC- und Handygröße, lokaler Server): 3839 verglichene Spielstände und alle vier Figuren gleich, mit Tor, Gelb, Rot, Abpfiff; danach Frisur-, Spieler- und Teamwechsel in der Lobby und zweites Match
 - Leistung abwechselnd gegen die Online-Version `64eff9a` (RTX 2060, „Hoch“, 1920×1080): 7,1 statt 6,9 ms je Bild, 355 statt 328 Zeichenaufrufe, Dreiecke gleich (0,7 Mio.). Handy-Nachbildung 740×360: 3,9 bis 4,0 statt 3,5 bis 3,8 ms. Ladegröße der Seite 7,8 statt 6,2 MB (übertragen); übrige Gesichter laden nach dem Start
+- Character Polish 1.1 (Zweig `feature/character-polish-1.1`, noch nicht veröffentlicht):
+  - Zittern im Stand: Blenders Export rundete Drehungen auf 8 Bit. Mit `bl.precise()` 0,06 statt 1,27 mm Ruck je Bild an der Hüfte; Test „atmet ruhig“, die Fassung `ec96226` fällt durch ihn durch. Neue ruhige Standbewegung mit Atmung. Die Schatten der Umkleide waren gemessen nicht beteiligt und sind unverändert
+  - Schuhe (`boots.py`): Leisten aus dem gemessenen Fuß, Stutzen steckt im Kragen, eigene Sohle, Stollen und Schnürung, drei Detailstufen ohne nachträgliches Ausdünnen
+  - Haare (`hair.py`): Strähnen folgen der Kämmrichtung ab dem Wirbel, feine Härchen am Ansatz, Flechtzöpfe und Dreadlocks als eigene Körper, Glanzband quer zum Haar. Strähnenbild 1024 Punkte
+  - Geprüft: 141 Tests in 17 Dateien, `netcheck`, Umkleide am PC und in Handygröße (hoch und quer), kurzes Online-Match mit zwei Fenstern über den lokalen Server. Bildzeit gegen `ec96226`: PC 5,8 statt 5,7 ms, Handy-Nachbildung 4,0 bis 4,3 statt 4,3 bis 4,4 ms
 
 ## Nicht am echten Gerät bzw. im echten Einsatz geprüft
 - Controller, Klang, Spielgefühl durch Menschen, Partien zwischen echten Menschen über das Internet (nur mit simulierten Spielern geprüft), schwächere PCs
 
 ## Bekannte Lücken
-- Spielerkader nur am PC und in der Handy-Nachbildung geprüft, nicht auf einem echten Smartphone. Vollbärte und Afro-Haaransatz wirken aus nächster Nähe noch etwas grob, in Spielentfernung nicht. Alle Spieler sind Männer, Körperbau ändert nur das Aussehen, nie die Spielwerte
+- Spielerkader nur am PC und in der Handy-Nachbildung geprüft, nicht auf einem echten Smartphone. Vollbärte wirken aus nächster Nähe noch etwas grob, in Spielentfernung nicht. Alle Spieler sind Männer, Körperbau ändert nur das Aussehen, nie die Spielwerte
 - Match Presentation nur am PC und in der Handy-Nachbildung gesehen, nicht auf einem echten Smartphone und nicht mit echten Mitspielern. Auf dem öffentlichen Server mit zwei Fenstern geprüft. Gesichter bleiben beim Jubel starr, bei der Umarmung können sich Stoff und Arme leicht durchdringen
 - Bots sind auf jeder Stufe deutlich stärker als vorher; ob „Normal“ für Menschen passt, muss sich beim Spielen zeigen
 - Neue Physik, Torwart und Bots nur in Simulationen und kurzen Browser-Matches geprüft, Spielgefühl durch Menschen offen
