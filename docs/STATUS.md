@@ -90,6 +90,18 @@ Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 95 %** (Schätz
   - Simuliert (`npm run matchsim`, erfundene Spieler, 2 Stunden): 1 gegen 1 mit 30 Spielern 8 s Wartezeit und 68 Punkte Abstand (Mitte), mit 12 Spielern 14 s und 88. 2 gegen 2 mit 40 Spielern 18 s und 32 Punkte zwischen den Teams, mit 8 Spielern 41 s, dort geben 11 % nach vier Minuten auf. Ohne Grenzen läge der Abstand bei 91 bis 178 Punkten
   - Echte Verbindungen, lokaler Server: 120 Clients mit 28 Ablehnungen und 19 Verbindungsabbrüchen, 272 Starts und 272 Buchungen, Punktesumme 0, kein Auftrag doppelt oder verwaist, höchstens 2 ms Rechenzeit. Browser: 1 gegen 1, 2 gegen 2 und Duo in PC- und Handygröße, zwei Browserfenster (PC gegen Handy) gegeneinander
   - Geprüft: 215 Tests, `netcheck`, `balance`, `loadtest`, Absturztest
+- Tournament System 1.0 (Zweig `feature/tournament-1.0`, noch nicht online): eigene K.-o.-Turniere mit 4, 8 oder 16 Spielern oder Zweierteams, öffentlich oder nur mit Code
+  - Aufbau: `shared/cup.js` rechnet den Baum (Setzliste, faire Auslosung, Freilose, Weiterkommen), `server/cups.js` führt Anmeldung, Aufruf, Ergebnis und Speicherung. Gespielt wird im vorhandenen Lobby- und Matchsystem, Identität, XP und Erfolge sind die bisherigen
+  - Ablauf: anmelden, volles Turnier startet nach 30 s oder vorher durch den Gastgeber (ab 3 Teilnehmern, Rest Freilose), Baum, Aufruf mit 3 min Frist, Gegenüberstellung, Match, Sieger rückt vor, Siegerehrung. Nicht erschienen: kampflos. Golden Goal bei Gleichstand
+  - 2 gegen 2: Partner per Team-Code oder zugelost. Teams stehen ab der Auslosung fest; fehlt der Partner, spielt ein Bot unter seinem Namen, nie ein anderer Mensch
+  - Manipulation: Ergebnisse entstehen nur aus Serverräumen, jedes Match wird genau einmal entschieden, ein Profil steckt in höchstens einem Turnier und einem Raum. Der Browser kennt keine Kennungen anderer
+  - Belohnung einmalig am Ende: Teilnahme 30, je Runde 20, Finale 40, Sieg 100 XP, fünf Erfolge und zwei Titel, höchstens drei Turniere am Tag und nur mit mindestens drei verschiedenen Internetanschlüssen. Nie Rangpunkte. Die Matches bringen dazu die üblichen Match-XP
+  - Speicherung: eine Datei je Turnier unter `DATA_DIR/.turniere/`, 30 Tage. Nach einem Neustart werden unterbrochene Matches mit 5 min Frist neu aufgerufen, beendete zählen weiter
+  - Oberfläche: Übersicht, Erstellen, Teilnehmer, zweiseitiger Baum mit Pokal am Bildschirm, eine Runde je Seite am Handy, Spieleliste, Match-Detail, Leiste zum eigenen Match in allen Menüs, Siegerehrung mit den Figuren der Sieger und einem eigenen Pokal
+  - Simuliert (`npm run cupsim`): über 800 Turniere mit Ausfällen, Aufgaben und rund einem Serverneustart je Turnier ohne Regelverstoß; übliche Dauer 20 bis 25 min
+  - Echte Verbindungen, lokaler Server: alle Größen in beiden Modi mit verkürzten Matches (`test/cups.test.js`); dazu ein 1 gegen 1 mit 4 Spielern und ein 2 gegen 2 mit 4 Teams in voller Matchlänge auf dem unveränderten Server (13 min), mit einem Verbindungsabbruch im Halbfinale und einem hart beendeten Server nach den Halbfinals: richtige Sieger, Teams unverändert, jede Belohnung einmal, nach erneutem Neustart alles gleich
+  - Browser: 8 Spieler im 1 gegen 1, 16 Teams im 2 gegen 2 und ein privates Turnier mit einem PC- und einem Handyfenster als Team, bis zur Siegerehrung, mit verkürzten Matches und simulierten Gegnern
+  - Geprüft: 251 Tests, `netcheck`, `balance`, `matchsim`, `cupsim`, `loadtest`
 
 ## Nicht am echten Gerät bzw. im echten Einsatz geprüft
 - Controller, Klang, Spielgefühl durch Menschen, Partien zwischen echten Menschen über das Internet (nur mit simulierten Spielern geprüft), schwächere PCs
@@ -99,6 +111,8 @@ Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 95 %** (Schätz
 - Zwei Gegner am selben Internetanschluss (etwa PC und Handy im selben WLAN) bekommen XP, aber keine Rangpunkte. Das verhindert Punkteschieberei, trifft aber auch ehrliche Mitbewohner
 - Gegnersuche noch nicht mit echten Menschen über das Internet geprüft. Bei wenigen Spielern kommt ein gewertetes 2 gegen 2 selten zustande, weil es vier Menschen braucht; „Match gefunden“ meldet sich nur, solange die Seite offen ist. Aufträge und Sperren liegen im Speicher und enden mit einem Neustart des Servers. Regionen gibt es nicht, der Ping fließt nur leicht ein. Rangstufen sind Startwerte und müssen mit echten Spielerzahlen überprüft werden
 - Keine Freundesliste, keine Konten: Wer Browserdaten löscht und weder Sicherungsschlüssel noch Code hat, verliert sein Profil. Absprachen über verschiedene Anschlüsse sind durch Tagesgrenzen begrenzt, aber nicht ausgeschlossen; neue Profile kann jeder anlegen
+- Turniere noch nicht mit echten Menschen über das Internet gespielt, nur mit simulierten Mitspielern auf dem lokalen Server. Auf einem echten Smartphone nicht geprüft
+- Turniere: nur K.-o., keine Gruppenphase, kein Spiel um Platz 3, kein Zuschauen im laufenden Match (nur Live-Stand). Wer die Seite schließt, erfährt nichts vom Aufruf. Freunde im selben WLAN zählen als ein Internetanschluss, reine Heimrunden bringen deshalb nur Match-XP
 - Neue Menüs nur am PC und in der Handy-Nachbildung geprüft, nicht auf einem echten Smartphone
 - Spielerkader nur am PC und in der Handy-Nachbildung geprüft, nicht auf einem echten Smartphone. Vollbärte wirken aus nächster Nähe noch etwas grob, in Spielentfernung nicht. Alle Spieler sind Männer, Körperbau ändert nur das Aussehen, nie die Spielwerte
 - Match Presentation nur am PC und in der Handy-Nachbildung gesehen, nicht auf einem echten Smartphone und nicht mit echten Mitspielern. Auf dem öffentlichen Server mit zwei Fenstern geprüft. Gesichter bleiben beim Jubel starr, bei der Umarmung können sich Stoff und Arme leicht durchdringen
@@ -123,7 +137,7 @@ Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 95 %** (Schätz
 - Schüsse und Pässe werden online erst vom Server bestätigt, Verzögerungsausgleich gibt es nur bei Grätschen
 - Sehr schlechte Leitung (240 ms, 6 % Verlust): andere Figuren stehen in etwa 13 % der Bilder kurz still
 - Nachgerechnete Bewegung nach einem Aussetzer (höchstens 0,6 s) beachtet Zusammenstöße mit anderen Figuren nicht
-- Räume liegen nur im Speicher: Server-Neustart beendet laufende Matches
+- Räume liegen nur im Speicher: Server-Neustart beendet laufende Matches (Turniermatches werden danach neu gespielt)
 
 ## Fahrplan
 1. ~~Fundament~~ 2. ~~Umbau in Module~~ 3. ~~Fairness, Torwart, Ball, Bots (erste Runde)~~ 5. ~~Freistoß-Duell~~
@@ -132,6 +146,8 @@ Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 95 %** (Schätz
 7. Ausbau: Tastenbelegung, Trikots, Klänge, Stadien, Touch und wählbares Aussehen fertig
 
 ## Entscheidungen
+- 27.12.2026: Turniere geben keine Rangpunkte. Teilnehmer suchen sich ihre Gegner selbst aus, Freunde könnten sich Siege schenken.
+- 27.12.2026: Von den Referenzbildern der Turniere übernommen ist der Aufbau (zweiseitiger Baum, Finale in der Mitte, Siegerfeld). Farben, Pokal und Figuren sind eigene. Am Handy gibt es statt eines verkleinerten Baums eine Seite je Runde.
 - 27.12.2026: Gefundene Matches müssen angenommen werden, und der Gegner wird erst danach gezeigt. So startet kein Match gegen jemanden, der gerade nicht am Gerät ist, und niemand kann sich Gegner aussuchen.
 - 27.12.2026: Aus dem Referenzbild übernommen sind Gegenüberstellung, Ranglistenkarte und Suchleiste, umgesetzt mit den eigenen Figuren und dem blau-weißen Stil.
 - 27.12.2026: Rangpunkte nur in der Schnellsuche. In privaten Lobbys könnten sich Freunde Siege schenken. Die Rangliste entsteht beim Start aus den Profilen und liegt im Speicher, eine Datenbank ist dafür nicht nötig.

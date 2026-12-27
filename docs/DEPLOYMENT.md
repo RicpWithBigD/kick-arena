@@ -21,7 +21,7 @@ Nach der Probezeit bitte den Ping prüfen. Ist er im kostenlosen Tarif schlecht 
 ## Aufbau
 Ein einziger Node-Prozess liefert die Spieldateien, hält die WebSocket-Verbindungen und berechnet alle Matches. Railway davor übernimmt HTTPS. Der Browser leitet die Adresse (`wss://`) aus der aufgerufenen Seite ab, es ist nirgends eine Adresse eingetragen.
 
-- Nur **eine** Instanz betreiben: Lobbys liegen im Arbeitsspeicher. Ein Neustart beendet laufende Matches, die Browser verbinden sich danach von selbst neu.
+- Nur **eine** Instanz betreiben: Lobbys liegen im Arbeitsspeicher. Ein Neustart beendet laufende Matches, die Browser verbinden sich danach von selbst neu. Turniere überstehen ihn: Der Baum liegt auf dem Volume, unterbrochene Turniermatches werden mit fünf Minuten Frist neu aufgerufen und von vorn gespielt.
 - Keine Datenbank, keine Zugangsdaten. Spielerprofile sind kleine Dateien (siehe „Profile dauerhaft speichern“).
 - `railway.json` enthält Startbefehl, Zustandsprüfung (`/health`) und Neustart nach Absturz.
 
@@ -35,7 +35,7 @@ Ein einziger Node-Prozess liefert die Spieldateien, hält die WebSocket-Verbindu
 - **Aktualisieren:** Neues auf einem eigenen Branch entwickeln, nach Zustimmung in `develop` übernehmen und `develop` hochladen. Railway baut und startet ihn selbst, die Adresse bleibt gleich. Am besten, wenn niemand spielt.
 - **Neu starten:** im Dienst unter „Deployments“ beim aktiven Eintrag im Menü „Restart“.
 - **Zurück zur alten Fassung:** unter „Deployments“ beim älteren Eintrag „Rollback“ bzw. „Redeploy“.
-- **Fehlersuche:** „Deployments“, „View logs“. Dort stehen Start, Matches und Fehler. `https://ADRESSE/health` muss `ok` zeigen, `/health?json` zeigt die Auslastung ohne persönliche Daten. `suche` nennt dort Suchende je Modus (1 gegen 1, 2 gegen 2), gebildete Matches seit dem Start und die mittlere Wartezeit und den mittleren Punkteabstand der letzten 200.
+- **Fehlersuche:** „Deployments“, „View logs“. Dort stehen Start, Matches und Fehler. `https://ADRESSE/health` muss `ok` zeigen, `/health?json` zeigt die Auslastung ohne persönliche Daten. `suche` nennt dort Suchende je Modus (1 gegen 1, 2 gegen 2), gebildete Matches seit dem Start und die mittlere Wartezeit und den mittleren Punkteabstand der letzten 200. `turniere` nennt offene Anmeldungen und laufende Turniere; vor einer Veröffentlichung sollte `laufend` 0 sein.
 
 ## Einstellungen (alle freiwillig, unter „Variables“)
 | Name | Bedeutung | Standard |
@@ -45,7 +45,7 @@ Ein einziger Node-Prozess liefert die Spieldateien, hält die WebSocket-Verbindu
 | `MAX_PER_IP` | Verbindungen je Internetanschluss | 24 |
 | `TRUST_PROXY` | `1`/`0`: Spieleradresse aus den Kopfzeilen des Anbieters lesen | bei Railway, Render, Fly automatisch an |
 | `ALLOWED_ORIGINS` | weitere erlaubte Webseiten, mit Komma getrennt | nur die eigene |
-| `DATA_DIR` | Ordner für Spielerprofile | Volume des Anbieters, sonst `data/` |
+| `DATA_DIR` | Ordner für Spielerprofile und Turniere (`.turniere/`) | Volume des Anbieters, sonst `data/` |
 | `DRAIN_SECONDS` | Wartezeit für laufende Matches beim Beenden. Unter `drainingSeconds` in `railway.json` (10) bleiben | 0 |
 
 ## Profile dauerhaft speichern
