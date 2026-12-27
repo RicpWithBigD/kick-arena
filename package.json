@@ -9,6 +9,7 @@
     "netcheck": "node tools/netcheck.js",
     "balance": "node tools/balance.js",
     "physics": "node tools/physics.js",
+    "cupsim": "node tools/cupsim.js",
     "matchsim": "node tools/matchsim.js"
   },
   "engines": { "node": ">=22" },

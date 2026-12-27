@@ -7,7 +7,7 @@ import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promise
 import { gunzip, gzip } from 'node:zlib';
 import { promisify } from 'node:util';
 import path from 'node:path';
-import { cleanProgress, applyResult, titleOpen } from '../shared/progress.js';
+import { cleanProgress, applyCup, applyResult, titleOpen } from '../shared/progress.js';
 import { cleanLook } from '../shared/roster.js';
 import { Board } from './board.js';
 
@@ -15,7 +15,7 @@ const KEY = /^[0-9a-f]{48}$/, FILE = /^([0-9a-f]{32})\.json$/, LETTERS = 'ABCDEF
 const wait = ms => new Promise(r => setTimeout(r, ms)), pack = promisify(gzip), unpack = promisify(gunzip), names = d => readdir(d).catch(() => []);
 
 /** Erst vollständig daneben schreiben, dann umbenennen: Ein Absturz hinterlässt nie eine halbe Datei. */
-async function save(f, data) {
+export async function save(f, data) {
   const tmp = f + '.neu'; await mkdir(path.dirname(f), { recursive: true }); await writeFile(tmp, data);
   for (let n = 0; ; n++) try { await rename(tmp, f); return; } catch (e) { if (n > 4) throw e; await wait(60 * (n + 1)); }      // Virenscanner oder Cloud-Abgleich halten die Datei unter Windows kurz fest
 }
@@ -72,7 +72,7 @@ export class Profiles {
   async write(id, p) { if (this.dir) await save(this.file(id), JSON.stringify(p)); }
 
   /** Das eigene Profil, wie es der Browser bekommt. */
-  view(id, p) { return { name: p.name, since: p.since, tag: id.slice(-4).toUpperCase(), xp: p.xp, m: p.m, best: p.best, r: p.r, ach: p.ach, title: p.title, hist: p.hist, keep: this.keep ? 1 : 0 }; }
+  view(id, p) { return { name: p.name, since: p.since, tag: id.slice(-4).toUpperCase(), xp: p.xp, m: p.m, best: p.best, r: p.r, ach: p.ach, title: p.title, cup: p.cup, hist: p.hist, keep: this.keep ? 1 : 0 }; }
   /** Für den Server: Ansicht fürs Senden und die Werte, mit denen gewertet wird. */
   card(id) { return this.queue(id, async () => { const p = await this.read(id); return this.pair(id, p); }); }
   pair(id, p) { return { view: this.view(id, p), info: { xp: p.xp, title: p.title, r: structuredClone(p.r), foes: structuredClone(p.foes) } }; }
@@ -81,10 +81,10 @@ export class Profiles {
   exists(key) { const id = Profiles.id(key); return id ? this.queue(id, async () => (this.cache.get(id) || await this.fetch(id)).since > 0) : Promise.resolve(false); }
 
   // ---------- Buchen ----------
-  /** Ergebnis eines Spielers eintragen (Aufbau: applyResult in shared/progress.js). Ein Profil entsteht erst mit dem ersten Ergebnis. Steht das Match schon drin, ändert sich nichts. */
+  /** Ergebnis eines Spielers eintragen (Aufbau: applyResult in shared/progress.js) oder die Belohnung eines Turniers (applyCup). Ein Profil entsteht erst mit dem ersten Ergebnis. Steht das Match schon drin, ändert sich nichts. */
   record(id, name, result, look = null) {
     return this.queue(id, async () => {
-      const p = await this.read(id), last = applyResult(p, result); let ok = true;
+      const p = await this.read(id), last = (result.cup === 1 && result.wins !== undefined ? applyCup : applyResult)(p, result); let ok = true;
       if (last) { p.name = name; p.since ||= result.t; if (look) p.look = look; this.board.put(id, p); try { await this.write(id, p); } catch (e) { ok = false; this.log('Profil nicht gespeichert', id.slice(0, 6), e.message); } }
       const c = this.pair(id, p); if (last) Object.assign(c.view, { gain: last.xp, last }); return { ...c, ...c.view, ok };
     });
