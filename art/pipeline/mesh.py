@@ -68,5 +68,6 @@ def adder(ar):
 
 
 def export(name, meta):
+    bl.precise()
     bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, name + '.glb'), export_format='GLB', export_yup=True, export_animations=False, export_materials='PLACEHOLDER', export_texcoords=True, export_normals=True, export_tangents=False, export_vertex_color='NONE', export_skins=True, export_influence_nb=4, export_morph=True, export_morph_normal=False, export_morph_tangent=False, export_try_sparse_sk=False, export_def_bones=False, export_meshopt_compression_enable=True)
     json.dump(meta, open(os.path.join(OUT, name + '.json'), 'w'), separators=(',', ':')); bpy.ops.wm.save_as_mainfile(filepath=os.path.join(H.ROOT, 'build', name + '.blend'), compress=True)

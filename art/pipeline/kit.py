@@ -110,9 +110,11 @@ def build(B, log=print, only=('jersey', 'shorts', 'sock')):
 
     # ---- Stutzen: anliegend, Schienbeinschoner zeichnet sich ab. Nur links, rechts ist gespiegelt ----
     if 'sock' in only:
-        c = J['footL']; front = np.clip(n2[:, 2], 0, 1); band = np.exp(-((tc - .165) / .028) ** 2); guard = step(front, .25, .7) * step(tc, .25, .33) * (1 - step(tc, .72, .8)); off = .0065 + guard * .0075 + band * .003 + .0007 * np.sin(tc * 150) * step(tc, .86, .95)
-        s0 = H.smooth(p2 + n2 * off[:, None], t2, 1); t, at = H.cut(t2, np.maximum.reduce([.115 - tc, tc - 1.03, arm - .3, -x]), [s0, w2, p2], drop=True); t, at = H.compact(t, at)
+        c = J['footL']; front = np.clip(n2[:, 2], 0, 1); band = np.exp(-((tc - .165) / .028) ** 2); guard = step(front, .25, .7) * step(tc, .25, .33) * (1 - step(tc, .72, .8)); off = .0065 + guard * .0075 + band * .003 + .0007 * np.sin(tc * 150) * step(tc, .86, .95) * step(tc, 1.02, .97); off = off + (.0022 - off) * step(tc, .955, 1.03)      # im Schuh liegt der Strumpf glatt am Fuß
+        s0 = H.smooth(p2 + n2 * off[:, None], t2, 1); t, at = H.cut(t2, np.maximum.reduce([.115 - tc, tc - 1.11, arm - .3, -x]), [s0, w2, p2], drop=True); t, at = H.compact(t, at)      # reicht bis weit in den Schuh
         cx = lambda q: np.interp(-q[:, 1], [-J['legLL'][1], -c[1]], [J['legLL'][0], c[0]]); t, at, lab = H.cut(t, at[2][:, 0] - cx(at[2]), at, labels=np.zeros(len(t), int)); p, w, q = at; lab = ((q[:, 0] - cx(q))[t].mean(1) < 0).astype(int); seams = seam_edges(p, t, lab, lambda mid, a, b: mid[:, 2] > 0); p, t, w, lab, seams, y_, ring = refine(p, t, w, lab, seams, q[:, 1], 1, 2)
+        import boots; bt3 = np.concatenate([H.QUADS[:, [0, 1, 2]], H.QUADS[:, [0, 2, 3]]]); skin = boots.surface(H.smooth(v, H.QUADS, 1), bt3[(v[bt3][:, :, 1].max(1) < .30) & (v[bt3][:, :, 0].min(1) > 0)])
+        for _ in range(3): k = p[:, 1] < .22; e = np.zeros(len(p)); e[k] = np.nan_to_num(np.maximum(.0024 - skin(p[k])[0], 0)); p = p + H.normals(p, t) * H.smooth(e[:, None], t, 3)      # Ferse und Knöchel zeichnen sich ab, das Glätten hatte sie verkleinert
         parts['sock'] = Part('sock', p, t, w, lab, seams, y=y_, ring=ring); log('Stutzen', len(p), 'Punkte')
     return parts
 

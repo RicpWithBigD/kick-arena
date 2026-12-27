@@ -10,6 +10,16 @@ to_g = lambda p: np.stack([p[:, 0], p[:, 2], -p[:, 1]], 1)
 CACHE = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'build', 'cache'))
 
 
+def precise(rotation=16, place=16, time=20, normal=10):
+    """Genauigkeit beim glTF-Export festlegen. Voreingestellt rundet Blender mit Meshopt Drehungen auf 8 Bit und Lagen auf 12 Bit:
+    Bewegungen zittern dann um Zentimeter, Schuhe und Gesichter bekommen Stufen von einem Millimeter."""
+    from io_scene_gltf2.io.exp import meshopt as m
+    if not hasattr(m, 'plain'): m.plain = m.MeshoptEncoder.encode_attribute
+    assert m.QUAT_FILTER_BITS and m.EXP_FILTER_BITS                      # fehlen die Werte in einer neuen Blender-Fassung, muss diese Stelle angepasst werden
+    def encode(name, data, stride, settings): m.QUAT_FILTER_BITS = rotation; m.EXP_FILTER_BITS = time if name == 'TIME' else normal if 'NORMAL' in str(name) else place; return m.plain(name, data, stride, settings)
+    m.MeshoptEncoder.encode_attribute = staticmethod(encode)
+
+
 def reset():
     bpy.ops.wm.read_factory_settings(use_empty=True); s = bpy.context.scene; s.render.fps = 30; return s
 

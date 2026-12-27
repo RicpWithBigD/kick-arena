@@ -54,6 +54,7 @@ Aktueller Stand, offene Punkte und Fahrplan: `docs/STATUS.md` (nach jeder Phase 
 - Listen in `shared/roster.js`, `FACES`, `BUILDS`, `STYLES` und `MODELS` nur hinten erweitern (Netzwerkformat und gespeicherte Auswahl). `PLAYERS[i]` gehört zu `FACES[i]`.
 - Aussehen ist reine Darstellung und darf nie in die Spiellogik. Fremde Angaben immer durch `cleanLook()`; online besetzt der Server (`dressRoster()`), der Browser nur im Solo-Modus.
 - Aussehen und Trikot wechseln über `Figure.dress()`/`wear()`, nie durch eine neue Figur. Verschobene Netze (`shape()`) sind gemeinsam, also nie freigeben oder verändern.
+- GLB-Export nur über `bl.precise()` (`art/pipeline/bl.py`): Blender rundet sonst Drehungen auf 8 Bit, stehende Figuren zittern (Test „atmet ruhig“ in `test/graphics.test.js`).
 - Statur skaliert nur die Breite (`WIDE`, `client/figure.js`); `mover.size` muss mitgehen, sonst rutschen die Füße.
 - Clips bewegen die Figur nie von der Stelle. Ort und Drehung setzt allein `Figure.update()` aus der Spielphysik.
 - Stadion und Zuschauer nur über `art/pipeline/stadium.py` und `crowd.py` ändern. Tormaße, Plätze und Materialnamen prüft `test/arena.test.js`.

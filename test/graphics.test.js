@@ -47,6 +47,18 @@ test('Keine Sprünge beim Wechsel zwischen allen Zuständen', () => {
   }
 });
 
+test('Stehende Figur atmet ruhig: kein Zittern, Füße bleiben stehen', () => {
+  for (const variant of [0, 1, 2, 3]) {
+    const f = figure(variant), s = still(), names = ['hips', 'head', 'handL', 'handR', 'footL', 'footR'], track = Object.fromEntries(names.map(n => [n, []])); for (let i = 0; i < 90; i++) step(f, s);
+    for (let i = 0; i < 480; i++) { step(f, s); for (const n of names) track[n].push(f.b[n].getWorldPosition(new THREE.Vector3())); }
+    for (const n of names) {
+      const p = track[n], span = Math.max(...p.map(a => a.distanceTo(p[0]))); let jerk = 0; for (let i = 2; i < p.length; i++) jerk += p[i].clone().addScaledVector(p[i - 1], -2).add(p[i - 2]).length(); jerk = jerk / (p.length - 2) * 1000;
+      if (process.env.ZEIG) console.log(variant, n, 'Ruck', jerk.toFixed(3), 'mm, Weg', (span * 1000).toFixed(1), 'mm');
+      assert.ok(jerk < 0.35, `Figur ${variant}, ${n}: zittert mit ${jerk.toFixed(2)} mm je Bild`); if (/foot/.test(n)) assert.ok(span < 0.008, `Figur ${variant}, ${n}: Fuß wandert ${(span * 1000).toFixed(1)} mm`);
+    }
+  }
+});
+
 test('Jeder Spielzustand hat eine Bewegung und jeder Clip bewegt das gemeinsame Skelett', () => {
   for (const o of [...Object.values(PLAYER), ...Object.values(KEEPER)].flat()) for (const k of o.side ? ['L', 'R'] : ['']) assert.ok(D.clips[o.clip + k] && D.info[o.clip + k], o.clip + k);
   for (const a of Object.values(ACT)) if (a) assert.ok(PLAYER[a], `ACT ${a}`);
@@ -68,7 +80,7 @@ test('Modelle: drei Detailstufen, Gewichte ergeben 1, Verschattung und Kleidungs
     if (p === 'head') assert.ok(dark > 10, `${p}_${l}: keine Verschattung`); if (l) assert.ok(g.index.count < D.geo[`${p}_${l - 1}`].index.count * 0.72, `${p}_${l}: kaum leichter`);
   }
   const reg = new Set(), e = D.geo.kit_0.attributes.ex; for (let i = 0; i < e.count; i++) reg.add(Math.round(e.getX(i) * 8)); assert.deepEqual([...reg].sort(), [0, 1, 2, 3]);
-  for (const h of hairs) { const tri = l => ['body', 'kit', 'head', h, 'boot1', 'trim6'].reduce((n, p) => n + (D.geo[`${p}_${l}`]?.index.count ?? 0) / 3, 0); assert.ok(tri(0) < 42000 && tri(1) < 13000 && tri(2) < 4800, h + ' ' + [0, 1, 2].map(tri).join()); }
+  for (const h of hairs) { const tri = l => ['body', 'kit', 'head', h, 'boot1', 'trim6'].reduce((n, p) => n + (D.geo[`${p}_${l}`]?.index.count ?? 0) / 3, 0); assert.ok(tri(0) < 48000 && tri(1) < 13000 && tri(2) < 4800, h + ' ' + [0, 1, 2].map(tri).join()); }      // Stufe 0 gilt nur aus der Nähe und auf „Hoch“: gemessen 0,1 ms je Bild mehr als mit 42000
 });
 
 test('Kader: jeder Baustein aus shared/roster.js ist im Modell vorhanden, alle Gesichter und Körperbauten sind verschieden', () => {

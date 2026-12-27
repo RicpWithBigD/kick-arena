@@ -36,12 +36,12 @@ for i, (c, v) in enumerate(zip(players.FACES, verts)):
         webp(f'face{i}_c', im, 84); neck = inf['mask'] & (inf['pos'][..., 1] < J['neck'][1] + .02) & (inf['beard'] < .02); tone = P.linear(im[neck]).mean(0); face = inf['mask'] & (inf['beard'] < .1); meta['faces'].append({'name': c['name'], 'tone': [round(float(x), 4) for x in tone], 'hair': c['hair']})
         if i == 0: HN = P.bump(inf['pore'] * .00085, np.tile([0, 0, 1.], (1024, 1024, 1)), .00022); e = int(1024 * head.EYE) + 2; HN[:e, :e] = [0, 0, 1]; webp('head_n', HN * .5 + .5, 80)
     mk = lambda g: M(g[0], g[1], g[2], ONES(len(g[0]), 'head'), *g[3:]); full = [mk(hair.lashes(v))]; lite = []
-    if c.get('full'): cards = hair.whiskers(B, v, c['full']); full.append(mk(hair.strip(cards))); lite = [mk(hair.strip(cards[::4], 2.1, 3))]
+    if c.get('full'): cards = hair.whiskers(B, v, c['full']); full.append(mk(hair.strip(cards))); lite = [mk(hair.strip(cards[::7], 3.4, 2))]
     trims.append([join(full)] + ([join(lite)] if lite else [])); log(c['name'], [len(x.t) for x in trims[-1]])
 if QUICK: meta['faces'] = json.load(open(os.path.join(OUT, 'heads.json')))['faces']
 
 # ---------- Frisuren ----------
-atl = hair.atlas(1024); Image.fromarray((atl * 255).astype('u1')).resize((512, 512), Image.LANCZOS).save(os.path.join(OUT, 'hair.webp'), quality=86, method=6)
+atl = hair.atlas(1024); Image.fromarray((atl * 255).astype('u1')).save(os.path.join(OUT, 'hair.webp'), quality=84, method=6)
 sheet = np.zeros((1024, 1024)); ey = head.marks(B.v)['eye'][1]; styles = []
 for i, (n, st) in enumerate(hair.STYLES.items()):
     y, x = i // 4 * 256, i % 4 * 256; sheet[y:y + 256, x:x + 256] = head.scalp(B, st); g = hair.groom(B, n, log)

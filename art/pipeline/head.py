@@ -89,14 +89,14 @@ def scalp(B, style, size=256):
 
 def hairline(X, Y, Z, M, look):
     """Anteil Kopfhaar: Stirnansatz, Schläfen, um die Ohren, Nacken."""
-    ey, ez = M['eye'][1], M['eye'][2]; ax = np.abs(X); front = ey + .064 + look.get('line', 0) - 1.6 * np.clip(ax - .045, 0, 1) * .9 + .012 * np.exp(-((ax - .042) / .014) ** 2)
-    top = step(Y - front, -.004, .006); side = step(Z, ez - .044, ez - .052) * step(Y, ey - .028, ey - .015); ear = np.exp(-(((Z - (ez - .098)) / .024) ** 4 + ((Y - (ey - .012)) / .034) ** 4)); nape = step(Z, ez - .110, ez - .125) * step(Y, ey - .080, ey - .055)
+    ey, ez = M['eye'][1], M['eye'][2]; ax = np.abs(X); front = ey + .064 + look.get('line', 0) - 1.15 * np.clip(ax - .040, 0, 1) + .005 * np.exp(-((ax - .044) / .013) ** 2) - .0025 * np.cos(ax * 70)
+    top = step(Y - front, -.004, .006); side = step(Z, ez - .044 - .10 * np.clip(ey + .012 - Y, 0, .05) + .003 * np.sin(Y * 210), ez - .058 - .10 * np.clip(ey + .012 - Y, 0, .05)) * step(Y, ey - .040, ey - .016); ear = np.exp(-(((Z - (ez - .098)) / .024) ** 4 + ((Y - (ey - .012)) / .034) ** 4)); nape = step(Z, ez - .110, ez - .125) * step(Y, ey - .080, ey - .055)
     return np.clip(np.maximum(np.maximum(top * step(Z, -9, -8), side * step(Z, ez - .125, ez - .115) * 1.), nape) * (1 - ear) * step(ax, .092, .086), 0, 1)
 
 
 def beard(X, Y, Z, M):
     ey, ez = M['eye'][1], M['eye'][2]; ax = np.abs(X); my = ey - .0655; cheek = np.interp(Z, [ez - .075, ez - .05, ez - .02, ez + .02], [ey - .012, ey - .030, ey - .052, ey - .060]); a = step(Y, cheek + .006, cheek - .008) * step(Z, ez - .098, ez - .080)
-    stache = np.exp(-((ax / .030) ** 4)) * step(np.abs(Y - (my + .0135)), .0065, .004) * step(Z, ez, ez + .01); lips = np.exp(-(((ax) / .0275) ** 4 + ((Y - my) / .0085) ** 4)) * step(Z, ez - .01, ez + .005); nose = np.exp(-((ax / .030) ** 4 + ((Y - (ey - .036)) / .0165) ** 4)) * step(Z, ez - .005, ez + .01); neck = step(Y, ey - .150, ey - .115)
+    stache = np.exp(-((ax / .034) ** 4)) * step(np.abs(Y - (my + .0125 - .10 * np.clip(ax - .012, 0, .03))), .0075, .0045) * step(Z, ez - .014, ez - .004); lips = np.exp(-(((ax) / .0275) ** 4 + ((Y - my) / .0085) ** 4)) * step(Z, ez - .01, ez + .005); nose = np.exp(-((ax / .026) ** 4 + ((Y - (ey - .036)) / .0135) ** 4)) * step(Z, ez - .005, ez + .01); neck = step(Y, ey - .150, ey - .115)
     return np.clip(np.maximum(a * (1 - nose), stache) * (1 - lips) * neck, 0, 1)
 
 
@@ -106,6 +106,6 @@ def brows(pos, v, name, mask, M):
     k = mask & (pos > lo).all(-1) & (pos < hi).all(-1); idx = np.argwhere(k); out = np.zeros(mask.shape); us, vs, ok = [], [], []
     for q in pos[k].tolist():
         c, n, i, d = tree.find_nearest(q)
-        a, b, e = pts[t[i]]; c = np.array(c); n0 = np.cross(b - a, e - a); A = n0 @ n0; w1 = np.cross(c - a, e - a) @ n0 / A; w2 = np.cross(b - a, c - a) @ n0 / A; g = vt[u[i]]; r = g[0] * (1 - w1 - w2) + g[1] * w1 + g[2] * w2; us.append(r[0]); vs.append(1 - r[1]); ok.append(np.linalg.norm(c - q) < .0045)
+        a, b, e = pts[t[i]]; c = np.array(c); n0 = np.cross(b - a, e - a); A = n0 @ n0; w1 = np.cross(c - a, e - a) @ n0 / A; w2 = np.cross(b - a, c - a) @ n0 / A; g = vt[u[i]]; r = g[0] * (1 - w1 - w2) + g[1] * w1 + g[2] * w2; us.append(r[0]); vs.append(1 - r[1]); o = np.array(q) - c; side = np.linalg.norm(o - n0 * (o @ n0) / A); ok.append((np.linalg.norm(o) < .0045) * float(step(side, .0011, .0004)))      # neben der Karte ist Schluss, sonst zieht sich ihr Rand als Balken über die Schläfe
     if len(idx): out[tuple(idx.T)] = P.sample(im, np.array(us), np.array(vs)) * np.array(ok)
     return out

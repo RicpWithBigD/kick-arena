@@ -59,6 +59,15 @@ Neues immer hinten anhängen, denn die Nummern gehen über das Netz und stehen i
 
 Warum alles zusammenpasst: Schädeldach und Hals sind bei allen Gesichtern gleich (`morph()` in `head.py`), Gesichter und Körperbauten sind nur Verschiebungen derselben Punkte, und alle Teile hängen am selben Skelett. Frisuren ohne neue Gesichtsbilder ausprobieren: `build_heads.py` mit dem Zusatz `-- kurz`.
 
+### Frisuren (`hair.py`)
+Eine Frisur ist eine Zeile in `STYLES`; `groom()` baut daraus eine Kappe für das Volumen, eine dichte untere und eine feine obere Lage Strähnen, die der Kämmrichtung ab dem Haarwirbel folgen und zu den Spitzen zusammenlaufen, und feine Härchen am Ansatz. Flechtzöpfe (`plaits()`) und Dreadlocks (`ropes()`) sind eigene Körper. Das Strähnenbild `hair.webp` malt `atlas()`: Rot = Helligkeit, Grün = Kennzahl des Haars (eigener Ton), Blau = Tiefe, Alpha = Deckung. Farbe und Glanz rechnet `hair()` in `client/figure.js`.
+
+### Schuhe (`boots.py`)
+Der Leisten entsteht aus dem gemessenen Fuß samt Stutzen (`form()`), nicht aus einem eigenen Modell; deshalb sitzt der Kragen bei jedem Körperbau am Bein. Die drei Detailstufen sind regelmäßige Gitter (`STEPS`), kein nachträgliches Ausdünnen, sonst zerfällt die dünne Sohle.
+
+### Genauigkeit beim Export
+Jeder GLB-Export läuft über `bl.precise()`. Blender rundet mit Meshopt sonst Drehungen auf 8 Bit und Orte auf 12 Bit: Stehende Figuren zittern dann um Millimeter, und Nähte an Schuhen und Haaren werden stufig.
+
 ## Neue Bewegung anlegen
 
 In `library()` (`pipeline/moves.py`) einen Clip ergänzen, `.\art\build.ps1 moves` starten und den Clip in `PLAYER` oder `KEEPER` (`client/moves.js`) einem Spielzustand zuordnen. Clips dürfen die Figur nicht von der Stelle bewegen: Ort und Drehung kommen immer aus der Spielphysik (`test/graphics.test.js`).

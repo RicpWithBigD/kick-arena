@@ -8,7 +8,7 @@ import { PLAYERS, TINT, BOOTS, GEAR, TALL, defaultLook } from '../shared/roster.
 
 export { WALL };
 /** Erhöhen, wenn sich Modelle oder Texturen ändern: Browser behalten sie sonst bis zu einer Stunde und mischen alt mit neu. */
-export const ASSET_V = 8;
+export const ASSET_V = 9;
 
 /** Dummys der Freistoßmauer. Alle übrigen Trikots stehen in shared/kits.js. */
 export const DUMMY = { pat: 1, jersey: 0x59626f, second: 0x434b57, trim: 0xf0b400, shorts: 0x333944, sock: 0x59626f, boot: 0x23272e, accent: 0x8a919c, plain: 1 };
@@ -22,7 +22,7 @@ export async function loadFigures(small = false, first = []) {
     const r = await fetch(url(n)); if (!r.ok) throw new Error('Textur fehlt: ' + n); const w = small ? size / 2 : size, t = new THREE.Texture(await createImageBitmap(await r.blob(), { resizeWidth: w, resizeHeight: w, resizeQuality: 'high', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }));
     t.flipY = false; t.colorSpace = color ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = small ? 4 : 8; t.needsUpdate = true; return t;
   };
-  const [meta, heads, info, model, tops, anim, kitM, kitN, bodyC, bodyN, headN, hairT, scalp] = await Promise.all([json('players.json'), json('heads.json'), json('moves.json'), glb('players.glb'), glb('heads.glb'), glb('moves.glb'), pic('kit_m.webp', 2048), pic('kit_n.webp', 2048), pic('body_c.webp', 1024, 1), pic('body_n.webp', 512), pic('head_n.webp', 1024), pic('hair.webp', 512), pic('scalp.webp', 1024)]);
+  const [meta, heads, info, model, tops, anim, kitM, kitN, bodyC, bodyN, headN, hairT, scalp] = await Promise.all([json('players.json'), json('heads.json'), json('moves.json'), glb('players.glb'), glb('heads.glb'), glb('moves.glb'), pic('kit_m.webp', 2048), pic('kit_n.webp', 2048), pic('body_c.webp', 1024, 1), pic('body_n.webp', 512), pic('head_n.webp', 1024), pic('hair.webp', 1024), pic('scalp.webp', 1024)]);
   data = prepare({ ...meta, ...heads, tris: { ...meta.tris, ...heads.tris } }, info, [model.scene, tops.scene], anim.animations);
   Object.assign(data, { kitM, kitN, headN, hairT, scalp, small, shard: shards(small ? 256 : 512), skins: heads.faces.map(c => skin({ map: bodyC, normalMap: bodyN, color: new THREE.Color(...c.tone).multiplyScalar(2) })) });
   data.faces = heads.faces.map((c, i) => { const map = { value: plain(c.tone) }; let job = null; const f = { map, ready: false, load: () => (job ??= pic(`face${i}_c.webp`, 1024, 1).then(t => { map.value = t; f.ready = true; }, e => { job = null; throw e; })) }; return f; });
@@ -93,13 +93,28 @@ function skin(o, face) {
   }; m.customProgramCacheKey = () => (face ? 'kopf' : 'haut'); return m;
 }
 
-/** Haare: Strähnenbild (Helligkeit, Deckung) mal Haarfarbe, am Ansatz läuft die Kappe aus. Glanz sitzt quer zur Strähne. */
+/** Haare. Bild: Rot = Helligkeit im Strang, Grün = Kennzahl des Haars, Blau = Tiefe, Alpha = Deckung. Jedes Haar bekommt einen leicht eigenen Ton; Glanz läuft wie bei echtem Haar als Band quer zu den Strähnen
+ *  (zwei Glanzlichter nach Kajiya-Kay: eines hell an der Oberfläche, eines in Haarfarbe). Am Ansatz läuft die Kappe aus. */
+const HAIR_LIGHT = `vec3 hairT; float hairId, hairGloss;
+  float strandLobe(vec3 t, vec3 h, float e) { float c = dot(t, h); return pow(sqrt(max(0.0, 1.0 - c * c)), e) * smoothstep(-1.0, 0.0, c); }
+  void RE_Direct_Hair(const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in PhysicalMaterial material, inout ReflectedLight reflectedLight) {
+    vec3 l = directLight.direction, h = normalize(l + geometryViewDir); float nl = dot(geometryNormal, l), tl = dot(hairT, l), shift = (hairId - 0.5) * 0.30;
+    reflectedLight.directDiffuse += directLight.color * clamp((nl + 0.30) / 1.30, 0.0, 1.0) * mix(0.72, 1.0, sqrt(max(0.0, 1.0 - tl * tl))) * BRDF_Lambert(diffuseHair(material));
+    float open = clamp(nl * 1.5 + 0.2, 0.0, 1.0) * hairGloss;
+    reflectedLight.directSpecular += directLight.color * open * (0.016 * strandLobe(normalize(hairT + geometryNormal * (shift - 0.10)), h, 110.0) + (diffuseHair(material) * 0.30 + 0.004) * strandLobe(normalize(hairT + geometryNormal * (shift + 0.16)), h, 26.0));
+  }
+  #undef RE_Direct
+  #define RE_Direct RE_Direct_Hair`;
 function hair(map, u) {
-  const m = new THREE.MeshStandardMaterial({ map, roughness: 0.78, envMapIntensity: 0.35, alphaTest: 0.4, alphaToCoverage: true, side: THREE.DoubleSide });
+  const m = new THREE.MeshStandardMaterial({ map, roughness: 0.62, alphaTest: 0.4, alphaToCoverage: true, side: THREE.DoubleSide });
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, u); shade(s); s.vertexShader = after(after(s.vertexShader, 'common', 'uniform float uHang; uniform vec2 uMove;'), 'begin_vertex', 'float hang = uHang * smoothstep(1.70, 1.56, position.y); transformed += hang * vec3(0.013 * sin(uMove.x + position.y * 9.0) * uMove.y, 0.006 * abs(sin(uMove.x)) * uMove.y, -0.022 * uMove.y);');      // hängendes Haar schwingt im Schritt
-    s.fragmentShader = after(s.fragmentShader, 'normal_fragment_begin', 'normal *= faceDirection;');      // Karten sind von beiden Seiten gleich hell, sonst werden die Spitzen schwarz
-    s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', 'vec4 h = texture2D(map, vMapUv); diffuseColor.rgb *= pow(h.r, 1.3) * 2.1; float mip = max(0.0, log2(length(fwidth(vMapUv)) * 360.0)); diffuseColor.a = h.a * (1.0 + 0.45 * mip) * smoothstep(0.15, 0.85, vEx.y + (h.r - 0.5) * 0.7 * step(vEx.y, 0.98));');
+    s.fragmentShader = after(after(s.fragmentShader, 'normal_fragment_begin', 'normal *= faceDirection;'), 'lights_physical_pars_fragment', HAIR_LIGHT.replaceAll('diffuseHair(material)', 'material.' + (/diffuseContribution/.test(THREE.ShaderChunk.lights_physical_pars_fragment) ? 'diffuseContribution' : 'diffuseColor')));      // Karten sind von beiden Seiten gleich hell, sonst werden die Spitzen schwarz
+    s.fragmentShader = before(s.fragmentShader, 'lights_fragment_begin', `vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition); vec2 ux = dFdx(vMapUv), uy = dFdy(vMapUv); hairT = (py * ux.x - px * uy.x) * sign(ux.x * uy.y - ux.y * uy.x + 1e-20); hairT = normalize(hairT - normal * dot(hairT, normal) + 1e-7);
+      hairId = strand.g; hairGloss = (0.35 + 0.65 * strand.b) * (vMapUv.x > 0.5 && vMapUv.y > 0.5 || vMapUv.x > 0.75 ? 0.35 : 1.0);`)
+      .replace('#include <map_fragment>', `vec4 strand = texture2D(map, vMapUv); diffuseColor.rgb *= pow(strand.r, 1.1) * 1.75 * mix(vec3(0.80, 0.82, 0.86), vec3(1.24, 1.18, 1.08), strand.g); float mip = max(0.0, log2(length(fwidth(vMapUv) * vec2(textureSize(map, 0))) * 0.7));
+      diffuseColor.a = strand.a * (1.0 + 0.45 * mip) * smoothstep(0.15, 0.85, vEx.y + (strand.r - 0.5) * 0.9 * step(vEx.y, 0.98));`)
+      .replace('reflectedLight.indirectSpecular *= occ * occ;', 'reflectedLight.indirectSpecular *= occ * occ * 0.4;');
   }; m.customProgramCacheKey = () => 'haar'; return m;
 }
 
@@ -151,12 +166,14 @@ function kitShader(s) {
     else if (reg < 3.5) {                                        // Stutzen greifen das Muster des Trikots auf
       float s = 0.0, e = max(w, 0.0015); if (uPat > 1.5 && uPat < 2.5) s = smoothstep(0.5 - e * 26.0, 0.5 + e * 26.0, abs(fract(y * 13.0) - 0.5) * 2.0); else if (uPat > 2.5 && uPat < 3.5) s = smoothstep(0.29 + e, 0.29 - e, y); else if (uPat > 3.5 && uPat < 4.5) s = smoothstep(0.024 + e, 0.024 - e, abs(y - 0.33 - abs(z) * 0.5)); else if (uPat > 4.5 && uPat < 5.5) s = smoothstep(0.012 + e, 0.012 - e, min(abs(y - 0.40), abs(y - 0.35))); else if (uPat > 5.5 && uPat < 6.5) s = smoothstep(0.42, 0.14, y); else if (uPat > 6.5) s = smoothstep(e, -e, max(abs(z + (y - 0.31) * 0.4) - 0.045 * clamp((0.40 - y) / 0.16, 0.0, 1.0), abs(y - 0.31) - 0.085));
       col = mix(uSock, distance(uSock, uDark) > 0.22 ? uDark : uJersey, s); col = mix(col, uTrim, mk.g); col *= 1.0 - 0.13 * smoothstep(0.004, 0.0012, w) * (0.5 + 0.5 * sin(x * 1150.0)); }      // Rippstrick
-    else if (reg < 4.5) { col = mix(mix(uBoot, uAccent, mk.g), vec3(0.9), mk.b); }
+    else if (reg < 4.5) {                                        // Schuh: Schaft, Strick und Schnürung (part < 0), Sohle und Stollen (part > 0)
+      col = mix(mix(uBoot, uAccent, mk.g), vec3(0.86), mk.b); float part = vEx.x * 8.0 - 4.0; vec2 k = vNormalMapUv * uSize; float near = smoothstep(0.0016, 0.0005, w);
+      if (part < -0.1) col *= 1.0 - 0.22 * near * (0.5 - 0.5 * sin(k.x * 2600.0) * sin(k.y * 2100.0)); else if (part < 0.1) col *= 1.0 - 0.05 * near * (0.5 + 0.5 * sin(k.x * 1900.0) * sin(k.y * 1900.0)); }
     else if (reg < 6.5) col = mix(uGlove, uDark, mk.g);
     else col = uTrim;
     if (reg < 2.5 || reg > 4.5 && reg < 5.5) { vec2 k = vNormalMapUv * uSize * vec2(1500.0, 1150.0); col *= 1.0 - 0.12 * smoothstep(0.0022, 0.0008, w) * (0.5 - 0.5 * sin(k.x) * sin(k.y + 1.57 * step(0.0, sin(k.x * 0.5)))); }
     diffuseColor.rgb = col * (0.8 + 0.2 * smoothstep(0.1, 0.8, mk.r));`);
-  s.fragmentShader = after(s.fragmentShader, 'roughnessmap_fragment', 'if (reg > 3.5 && reg < 4.5) roughnessFactor = 0.34; else if (reg > 5.5 && reg < 6.5) roughnessFactor = 0.62;');
+  s.fragmentShader = after(s.fragmentShader, 'roughnessmap_fragment', 'if (reg > 3.5 && reg < 4.5) { float part = vEx.x * 8.0 - 4.0; roughnessFactor = part < -0.1 ? 0.86 : part > 0.1 ? 0.30 : 0.42; } else if (reg > 5.5 && reg < 6.5) roughnessFactor = 0.62;');
   s.fragmentShader = before(s.fragmentShader, 'opaque_fragment', 'if (reg < 3.5) outgoingLight += diffuseColor.rgb * occ * 0.16 * pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 3.0);');
 }
 

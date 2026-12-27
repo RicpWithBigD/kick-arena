@@ -6,7 +6,7 @@ import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
 import human as H, motion as M
-from motion import Clip, FPS, pose, keys, capture, sample, mirror, rx, ry, rz, mix
+from motion import Clip, FPS, pose, keys, capture, sample, mirror, rx, ry, rz, mix, mat
 from human import BI, BONES, step
 
 LEGS = [BI[b + s] for s in 'LR' for b in ('legU', 'legL', 'foot', 'toe')]
@@ -43,6 +43,15 @@ def looped(c, blend):
     n = len(c) - blend; w = np.clip((np.arange(n) - (n - blend)) / blend, 0, 1); w = w * w * (3 - 2 * w); L, r = c.L[blend:].copy(), c.root[blend:].copy(); k = np.arange(n - blend, n); L[k] = mix(L[k], c.L[k - (n - blend)], w[k]); r[k] = r[k] * (1 - w[k])[:, None] + c.root[k - (n - blend)] * w[k][:, None]; o = Clip(L, r); o.dur = n / FPS; o.loop = 1; return o
 
 
+def calm(c, sway=.30, harm=5, blend=50):
+    """Ruhiges Stehen aus einer Aufnahme: Haltung der ruhigsten Stelle, Gewichtsverlagerung gedämpft und ohne schnelle Anteile, dazu Atmung."""
+    c = looped(c, blend); n = len(c); q = M.quat(c.L); m = q[:60].mean(0, keepdims=True); m /= np.linalg.norm(m, axis=-1, keepdims=True); L = M.lowpass(mix(np.repeat(mat(m), n, 0), c.L, np.full(n, sway)), harm)
+    r = c.root[:60].mean(0) + (M.lowpass_v(c.root, harm) - c.root.mean(0)) * sway; a = 2 * np.pi * np.arange(n) / n * 2; b = np.sin(a) + .22 * np.sin(2 * a + .6)                            # zwei Atemzüge je Schleife
+    for bone, x in (('spine', -.006), ('chest', -.020), ('neck', .016), ('head', .008)): L[:, BI[bone]] = L[:, BI[bone]] @ rx(x * b)
+    for S, k in (('L', 1), ('R', -1)): L[:, BI['clav' + S]] = L[:, BI['clav' + S]] @ rz(k * .022 * b); L[:, BI['armU' + S]] = L[:, BI['armU' + S]] @ rz(-k * .014 * b); L[:, BI['armL' + S]] = L[:, BI['armL' + S]] @ rx(-.02 * np.sin(a - .8))
+    return Clip(L, r, dur=n / FPS, loop=1)
+
+
 def shuffle(rig, v=2.0, T=.36, low=-.13, name=''):
     """Seitschritt nach links in tiefer Haltung, Füße kreuzen nie."""
     n = 16; t = np.arange(n) / n; s2 = np.sin(4 * np.pi * t); V = np.array([pose(rig, py=low, hx=.12, sx=.22, nx=-.2, aLx=-.45, aRx=-.45, aLz=.42, aRz=-.42, eL=-1.05, eR=-1.05, px=.02 * np.sin(2 * np.pi * k), sz=.03 * np.sin(2 * np.pi * k), lUx=-.4, rUx=-.4, lLx=.8, rLx=.8, lF=-.4, rF=-.4) for k in t]); c = M.build(rig, V); c.dur = T; c.loop = 1; c.speed = 0; c.root[:, 1] += .012 * s2; duty = .56; tr = v * T * duty
@@ -60,9 +69,9 @@ def library(rig, log=print):
     b = K['walk'].copy(); b.L, b.root = b.L[::-1].copy(), b.root[::-1].copy() * [1, 1, 1]; lean(rig, b, spine=.12, neck=-.1); b.speed = -b.speed; K['back'] = M.plant(rig, b)
     b = K['jog'].copy(); b.L, b.root = b.L[::-1].copy(), b.root[::-1].copy(); lean(rig, b, spine=.03, hips=.04, neck=-.05); b.speed = -b.speed; K['backrun'] = M.plant(rig, b)
     K['sideL'] = shuffle(rig); K['sideR'] = mirror(K['sideL']); K['sideR'].side = -K['sideL'].side
-    c = capture(rig, '77_02', 40, 200); c.root[:, [0, 2]] -= c.root[:, [0, 2]].mean(0); f = (c.L[:, 0] @ np.array([0, 0, 1.])).mean(0); M.yaw(c, -np.arctan2(f[0], f[2])); D, P = rig.world(c.L, c.root)
-    for S in 'LR': a = P[:, BI['foot' + S]]; tg = np.tile(a.mean(0), (len(c), 1)); tg[:, 1] = rig.J[BI['foot' + S]][1]; yw = np.arctan2(*(D[:, BI['foot' + S]] @ np.array([0, 0, 1.])).mean(0)[[0, 2]]); c.root[:, 1] = c.root[:, 1] if S == 'R' else c.root[:, 1] - (c.root[:, 1].max() - rig.hip + .015); D, P = rig.world(c.L, c.root); rig.reach(c, S, tg, foot=ry(np.full(len(c), yw)), toe=np.broadcast_to(np.eye(3), (len(c), 3, 3)), D=D, P=P)
-    K['idle'] = looped(c, 30)
+    c = calm(capture(rig, '77_02')); c.root[:, [0, 2]] -= c.root[:, [0, 2]].mean(0); f = (c.L[:, 0] @ np.array([0, 0, 1.])).mean(0); M.yaw(c, -np.arctan2(f[0], f[2])); D, P = rig.world(c.L, c.root)
+    for S in 'LR': a = P[:, BI['foot' + S]]; tg = np.tile(a.mean(0), (len(c), 1)); tg[:, 1] = rig.J[BI['foot' + S]][1]; yw = np.arctan2(*(D[:, BI['foot' + S]] @ np.array([0, 0, 1.])).mean(0)[[0, 2]]); yw = np.clip(yw, -.21, .21); c.root[:, 1] = c.root[:, 1] if S == 'R' else c.root[:, 1] - (c.root[:, 1].max() - rig.hip + .015); D, P = rig.world(c.L, c.root); rig.reach(c, S, tg, foot=ry(np.full(len(c), yw)), toe=np.broadcast_to(np.eye(3), (len(c), 3, 3)), D=D, P=P)
+    K['idle'] = c
     b_ = dict(hx=-.20, sx=.30, nx=-.05, py=-.16, lUx=-.62, lLx=.52, lF=-.02, lUz=.12, rUx=-.42, rLx=1.22, rF=-.35, rUz=-.16, rUy=-.25, sy=.12, aLx=.10, aLz=.72, eL=-.85, aRx=-.55, aRz=-.62, eR=-.95); K['brake'] = keys(rig, .2, (0, p(**b_)), (.2, p(**b_)))
     r0 = dict(py=-.06, hx=.10, sx=.20, nx=-.12, lUx=-.40, rUx=-.34, lLx=.62, rLx=.58, lF=-.32, rF=-.34, lUz=.16, rUz=-.16, lUy=.15, rUy=-.15, aLx=-.32, aRx=-.36, aLz=.34, aRz=-.34, eL=-1.0, eR=-1.05); K['ready'] = keys(rig, 1.1, (0, p(**r0)), (.28, p(**{**r0, 'lUx': -.50, 'rUx': -.44, 'lLx': .80, 'rLx': .76, 'lF': -.40, 'rF': -.42, 'px': .03, 'aLx': -.38, 'eL': -1.12})), (.55, p(**{**r0, 'px': 0.})), (.83, p(**{**r0, 'lUx': -.50, 'rUx': -.44, 'lLx': .80, 'rLx': .76, 'lF': -.40, 'rF': -.42, 'px': -.03, 'aRx': -.42, 'eR': -1.16})), loop=True)
     # ---- Ball ----
@@ -155,4 +164,4 @@ if __name__ == '__main__':
         loc = (r - rg.J[0]) @ C @ Rb[0]
         for k in range(3): curve('pose.bones["hips"].location', k, loc[:, k], 'hips')
         tr = ar.animation_data.nla_tracks.new(); tr.name = n; s = tr.strips.new(n, 0, a); s.action_slot = slot; s.name = n; info[n] = {k: round(float(getattr(c, k)), 4) for k in ('dur', 'speed', 'side', 'contact', 'loop') if getattr(c, k, 0)}
-    f = os.path.join(OUT, 'moves.glb'); bpy.ops.export_scene.gltf(filepath=f, export_format='GLB', export_yup=True, export_animations=True, export_animation_mode='NLA_TRACKS', export_force_sampling=True, export_frame_step=1, export_optimize_animation_size=True, export_optimize_animation_keep_anim_armature=True, export_meshopt_compression_enable=True, export_skins=True, export_anim_slide_to_zero=True); slim(f); json.dump(info, open(os.path.join(OUT, 'moves.json'), 'w'), separators=(',', ':')); os.makedirs(os.path.join(H.ROOT, 'build'), exist_ok=True); bpy.ops.wm.save_as_mainfile(filepath=os.path.join(H.ROOT, 'build', 'moves.blend'), compress=True); print('[fertig]', len(K), 'Bewegungen', os.path.getsize(f) // 1024, 'KB')
+    f = os.path.join(OUT, 'moves.glb'); bl.precise(place=18); bpy.ops.export_scene.gltf(filepath=f, export_format='GLB', export_yup=True, export_animations=True, export_animation_mode='NLA_TRACKS', export_force_sampling=True, export_frame_step=1, export_optimize_animation_size=True, export_optimize_animation_keep_anim_armature=True, export_meshopt_compression_enable=True, export_skins=True, export_anim_slide_to_zero=True); slim(f); json.dump(info, open(os.path.join(OUT, 'moves.json'), 'w'), separators=(',', ':')); os.makedirs(os.path.join(H.ROOT, 'build'), exist_ok=True); bpy.ops.wm.save_as_mainfile(filepath=os.path.join(H.ROOT, 'build', 'moves.blend'), compress=True); print('[fertig]', len(K), 'Bewegungen', os.path.getsize(f) // 1024, 'KB')

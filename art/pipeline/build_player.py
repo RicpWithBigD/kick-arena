@@ -12,13 +12,13 @@ from mesh import M, join, near, lighter, occlusion, adder, export, webp as save,
 from PIL import Image
 
 log = logger('log_players.txt'); SIZE = 2048; SHOES = ['boot%d' % i for i in range(len(boots.MODELS))]
-LOD = {'jersey': (5200, 2000, 760), 'shorts': (2200, 850, 360), 'sock': (560, 220, 90), **{n: (1700, 520, 170) for n in SHOES}, 'long': (900, 360, 140), 'glove': (1700, 620, 200), 'tape': (200, 90, 40), 'arm': (2700, 900, 260), 'knee': (520, 200, 80)}
+LOD = {'jersey': (5200, 2000, 760), 'shorts': (2200, 850, 360), 'sock': (680, 260, 100), 'long': (900, 360, 140), 'glove': (1700, 620, 200), 'tape': (200, 90, 40), 'arm': (2700, 900, 260), 'knee': (520, 200, 80)}
 
 
 # ---------- Körper, Kleidung, Schuhe ----------
 B = H.Body(players.BODY); log('Körper'); parts = kit.build(B, log); J = B.J
 for q in parts.values(): kit.flat(q)
-shoes = {n: boots.build(B, log, model=m) for n, m in zip(SHOES, boots.MODELS.values())}; extra = kit.keeper(B, log); meta = {'atlas': kit.ATLAS, 'panels': {}, 'boots': list(boots.MODELS), 'builds': [n for n, _ in players.BUILDS]}
+extra = kit.keeper(B, log); meta = {'atlas': kit.ATLAS, 'panels': {}, 'boots': list(boots.MODELS), 'builds': [n for n, _ in players.BUILDS]}
 seg = lambda a, b: np.linalg.norm(J[a] - J[b])
 
 
@@ -44,10 +44,10 @@ def follow(p, m):
     """Nächster Punkt auf Netz m: Abstand mit Vorzeichen (außen positiv), Normale, Gewichte, Entfernung."""
     i, b = near(m.p, m.t, p); at = lambda a: (a[m.t[i]] * b[..., None]).sum(1); n = unit(at(m.n)); d = p - at(m.p); return (d * n).sum(1), n, at(m.w), np.linalg.norm(d, axis=1)
 q = hi['long']; e, n_, _, far = follow(q.p, hi['jersey']); k = step(far, .030, .012); q.p = q.p + n_ * ((np.minimum(e, -.0055) - e) * k)[:, None]; q.n = H.normals(q.p, q.t)      # Unterhemd bleibt unter dem kurzen Ärmel
-for sn, bt in shoes.items():
-    if bt['model'].get('collar'): e, n_, w_, _ = follow(bt['p'], hi['sock']); y_ = bt['loc'][:, 3]; k = step(y_, .074, .092)[:, None]; bt['p'] = bt['p'] + n_ * (np.where(e < .0032, .0032 - e, np.minimum(.0044 - e, 0) * k[:, 0]) * step(y_, .036, .050))[:, None]; bt['w'] = bt['w'] * (1 - k) + w_ * k      # Strickschaft liegt am Stutzen an
-    loc, lab = bt['loc'], bt['lab']; e = kit.seam_edges(bt['p'], bt['t'], lab, lambda m, a, b: (b < 2) & (m[:, 2] > J['footL'][2]  + .0))
-    uvb, islb = kit.flatten(bt['p'], bt['t'], e, lambda q: np.stack([-q[:, 0], q[:, 2]], 1)); k = lab == 2; uvb[k] = np.stack([-loc[bt['t'][k]][:, :, 0], loc[bt['t'][k]][:, :, 2]], -1); islb[k] = -5; hi[sn] = M(bt['p'], bt['t'], uvb, bt['w']); hi[sn].lab = islb
+gap = boots.surface(hi['sock'].p, hi['sock'].t)                              # Schuhe entstehen um Fuß und Stutzen herum
+def sock(q): s = q.shape[:-1]; d, n = gap(q); i, b = near(hi['sock'].p, hi['sock'].t, q.reshape(-1, 3)); return d, n, (hi['sock'].w[hi['sock'].t[i]] * b[..., None]).sum(1).reshape(*s, -1)
+DENSE = 1.3; shoes = {n: boots.build(B, log, model=m, sock=sock) for n, m in zip(SHOES, boots.MODELS.values())}      # Schuhe bekommen etwas mehr Bildpunkte als der Stoff
+for sn, bt in shoes.items(): hi[sn] = M(bt['p'], bt['t'], bt['uv'] * DENSE, bt['w'], bt['n']); hi[sn].lab = -1 - bt['lab']
 log('feine Netze', {n: len(m.t) for n, m in hi.items()})
 
 # ---------- Schnittteile im Bild anordnen ----------
@@ -57,7 +57,11 @@ for n, m in hi.items():
         s = m.lab == i; u = m.uv[s].reshape(-1, 2); q = m.p[m.t[s]].reshape(-1, 3); isl.append([n, i, u.min(0), u.max(0), q.mean(0), s])
 log('Teile', [(a[0], (a[3] - a[2]).round(2).tolist()) for a in isl]); A, placed = bl.pack([hi[a[0]].uv[a[5]] for a in isl]); meta['atlas'] = round(A, 4)
 for (n, i, lo, hi_, c, s), r in zip(isl, placed):
-    m = hi[n]; pos = np.stack([r[..., 0], 1 - r[..., 1]], -1); m.uv[s] = pos; side = ('L' if c[0] > .1 else 'R' if c[0] < -.1 else '') if n == 'jersey' else ''; key = {'jersey': 'sleeve' + side if side else ('front' if c[2] > 0 else 'back'), 'shorts': 'shorts' + ('F' if c[2] > .0 else 'B') + ('L' if c[0] > 0 else 'R')}.get(n, n + ('' if n not in SHOES or i != -5 else 'Sole'))
+    m = hi[n]; pos = np.stack([r[..., 0], 1 - r[..., 1]], -1)
+    if n in SHOES:                                                          # gleiche Lage im Bild für alle Detailstufen
+        a = m.uv[s][0, 0].copy(); b = pos[0, 0].copy()
+        for l in shoes[n]['lods']: k = l['lab'] == -1 - i; l.setdefault('at', np.zeros_like(l['uv']))[k] = (l['uv'][k] * DENSE - a) * [1 / A, -1 / A] + b
+    m.uv[s] = pos; side = ('L' if c[0] > .1 else 'R' if c[0] < -.1 else '') if n == 'jersey' else ''; key = {'jersey': 'sleeve' + side if side else ('front' if c[2] > 0 else 'back'), 'shorts': 'shorts' + ('F' if c[2] > .0 else 'B') + ('L' if c[0] > 0 else 'R')}.get(n, n + ('' if n not in SHOES else {-1: '', -3: 'Sole', -4: 'Stud'}.get(int(i), 'Lace')))
     q = m.p[m.t[s]].reshape(-1, 3).mean(0); u = pos.reshape(-1, 2) * A; meta['panels'][key] = [round(float(v), 4) for v in (*u.min(0), *np.ptp(u, 0), *u.mean(0), *q)]      # Rechteck, Mitte im Bild, Mitte am Körper (Meter)
 log('Bild %.2f m breit' % A)
 
@@ -81,10 +85,10 @@ g = c.mean(-1); h = (g - P.blur(g, 4)) * .0042 + (P.noise3(pos, 900.) - .5) * .0
 # ---------- Verschattung, Kleidungsbilder ----------
 BIG = {**{n: hi[n] for n in ('jersey', 'shorts', 'sock', 'boot0')}, 'sockR': hi['sock'].mirror(), 'bootR': hi['boot0'].mirror(), 'body': M(B.v, tri(H.QUADS), np.zeros((len(H.QUADS) * 2, 3, 2)), H.WEI)}; inner = B.v.copy(); nb = H.normals(B.v, tri(H.QUADS)); under = (arm < .5) & (col < 0) | (arm >= .5) & (ta < .7); inner = np.where((under & (tc < .12) & (tl < .75) | (tc > .12) & (arm < .3))[:, None], B.v - nb * .014, B.v); BIG['body'].p = inner
 occlusion(BIG, skip=('sockR', 'bootR')); log('Verschattung'); ab = BIG['body'].ao
-for n in SHOES[1:]: st = {n: hi[n], 'sock': BIG['sock'], 'andere': hi[n].mirror()}; occlusion(st, skip=('sock', 'andere'))
+for n in SHOES[1:]: st = {n: hi[n], 'sock': BIG['sock'], 'andere': hi[n].mirror()}; occlusion(st, skip=('sock', 'andere')); hi[n].ao = np.where(hi[n].p[:, 1] > .045, np.maximum(hi[n].ao, .62), hi[n].ao)      # Kragenfalte: volle Verschattung ergäbe dort eine flimmernde Strichlinie
 for n in SK: i, b = near(BIG['body'].p, BIG['body'].t, SK[n].p); SK[n].ao = (ab[BIG['body'].t[i]] * b).sum(1)
 for n in ('long', 'glove', 'tape'): i, b = near(BIG['body'].p, BIG['body'].t, hi[n].p); hi[n].ao = np.maximum(.55, (ab[BIG['body'].t[i]] * b).sum(1))
-hi['sock'].ao = np.maximum(hi['sock'].ao, .25); LO = {n: [lighter(m, c) for c in LOD[n]] for n, m in {**hi, **SK}.items()}; log('Detailstufen')
+hi['sock'].ao = np.maximum(hi['sock'].ao, np.where(hi['sock'].p[:, 1] < .20, .62, .25)); LO = {n: [lighter(m, c) for c in LOD[n]] for n, m in {**hi, **SK}.items() if n not in SHOES}; LO.update({n: [M(l['p'], l['t'], l['at'], l['w'], l['n']) for l in bt['lods']] for n, bt in shoes.items()}); LO = {n: LO[n] for n in [*hi, *SK]}; log('Detailstufen')
 low = join([LO[n][0] for n in hi]); big = join([hi[n] for n in hi]); tl_, bl_ = P.raster(low.uv, (SIZE, SIZE)); th, bh = P.raster(big.uv, (SIZE, SIZE)); mask = (tl_ >= 0) & (th >= 0); hn = unit(P.at(big.n, th, bh, big.t)); ln = unit(P.at(low.n, tl_, bl_, low.t)); N = P.tangent(ln, low.p[low.t], low.uv, tl_, bl_, hn); N[~mask] = [0, 0, 1]
 own = np.concatenate([np.full(len(hi[n].t), i) for i, n in enumerate(hi)])[np.maximum(th, 0)]; own[th < 0] = -1; ids = {n: i for i, n in enumerate(hi)}; ed = np.concatenate([parts[n].edge if n in parts else extra[n].edge if n in extra else np.ones(len(hi[n].p)) for n in hi]); edge = P.at(ed, th, bh, big.t); pos = P.at(big.p, th, bh, big.t); X, Y, Z = np.moveaxis(pos, -1, 0); aom = .22 + .78 * P.at(big.ao, th, bh, big.t)
 G, Bl = np.zeros((SIZE, SIZE)), np.zeros((SIZE, SIZE)); line = lambda d, a, b, s=.0008: step(d, a - s, a + s) * step(d, b + s, b - s)
@@ -104,9 +108,10 @@ def builds(m, even=0): i, b = near(B.v, BT, m.p); return {n: m.p + (H.smooth((d[
 
 # ---------- Skelett, Export ----------
 bpy.ops.wm.read_factory_settings(use_empty=True); bpy.context.scene.render.fps = 30; ar = rig.armature(B); add, meta['tris'] = adder(ar)
-REG = {'jersey': 0, 'sleeve': 1, 'shorts': 2, 'sock': 3, 'long': 5, 'glove': 6, 'tape': 7, **{n: 4 for n in SHOES}}
+REG = {'jersey': 0, 'sleeve': 1, 'shorts': 2, 'sock': 3, 'long': 5, 'glove': 6, 'tape': 7, }
 def region(n, m):
     """Kennzahl des Kleidungsstücks je Dreieck; der Shader färbt danach ein."""
+    if n in SHOES: return next(l['reg'] for l, x in zip(shoes[n]['lods'], LO[n]) if x is m)      # 4 Schaft, 3,75 Strick und Schnur, 4,25 Sohle und Stollen
     r = np.full(len(m.t), REG[n]); c = m.uv.mean(1) * A
     if n == 'jersey':
         for k in ('sleeveL', 'sleeveR'): x, y, w, h = meta['panels'][k][:4]; r[(c[:, 0] > x) & (c[:, 0] < x + w) & (c[:, 1] > y) & (c[:, 1] < y + h)] = REG['sleeve']
