@@ -3,7 +3,8 @@ import { World, css } from './world.js';
 import { VENUES, cleanVenue, pickVenue } from '../shared/venues.js';
 import { LOOKS } from './venues.js';
 import { KITS, getKit, pickKits, cleanKit, cleanNumber } from '../shared/kits.js';
-import { loadFigures } from './figure.js';
+import { PLAYERS, HAIR, TINT, BOOTS, GEAR, BUILD, cleanLook, defaultLook, castRoster, dressRoster } from '../shared/roster.js';
+import { loadFigures, loadRest } from './figure.js';
 import { loadTextures } from './stadium.js';
 import { Game } from './game.js';
 import { Director, FINAL } from './director.js';
@@ -21,12 +22,13 @@ const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAl
 const store = { get(k, d) { try { return localStorage.getItem('ka_' + k) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('ka_' + k, v); } catch { /* egal */ } } };
 const opt = { volume: +store.get('volume', 0.7), fx: +store.get('fx', 1), crowd: +store.get('crowd', 0.8), quality: store.get(phone ? 'quality_m' : 'quality', phone ? 'auto' : 'high'), perf: phone && store.get('perf', '0') === '1', camera: store.get('camera', 'chase'), level: +store.get('level', 1), kit: cleanKit(+store.get('kit', 0)), nr: cleanNumber(+store.get('nr', 10)) || 10, venue: cleanVenue(+store.get('venue', 0)), rival: +store.get('rival', -1) };
 if (!KITS[opt.rival]) opt.rival = -1;
+const any = n => Math.floor(Math.random() * n), saved = k => { try { return JSON.parse(store.get(k, 'null')); } catch { return null; } };
+opt.look = cleanLook(saved('look')); if (!opt.look) { opt.look = defaultLook(any(PLAYERS.length)); store.set('look', JSON.stringify(opt.look)); }      // wer noch nichts gewählt hat, bekommt einen Spieler zugelost
 if (!['low', 'mid', 'high', ...(phone ? ['auto'] : [])].includes(opt.quality)) opt.quality = phone ? 'auto' : 'high';
 document.body.classList.toggle('phone', phone); if (!phone) $('#quality option[value=auto]').remove();
 
 let world, game = null, demo = null, screen = 'main', lobby = null, lastSolo = null, paused = false, aim = null, resultAt = 0, hudOld = {}, playT = 0;
-const savedKeys = () => { try { return JSON.parse(store.get('keys', 'null')); } catch { return null; } };
-const input = new Input($('#c'), savedKeys()), director = new Director((kind, j) => world.at(kind, j)), touch = input.touch = new Touch($('#touch'));
+const input = new Input($('#c'), saved('keys')), director = new Director((kind, j) => world.at(kind, j)), touch = input.touch = new Touch($('#touch'));
 
 const say = t => { const e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(say.t); say.t = setTimeout(() => e.classList.remove('on'), 3200); };
 const text = (id, v, fx) => { if (hudOld[id] !== v) { if (fx && hudOld[id] !== undefined && v !== '') pop($(id), fx); hudOld[id] = v; $(id).textContent = v; } };
@@ -52,13 +54,13 @@ function begin(o) {
 }
 function solo(mode) {
   lastSolo = mode; if (lobby) { net.send('leave'); lobby = null; }
-  const n = mode === '2' ? 2 : 1, roster = [{ peer: 'me', name: playerName(), team: 0, nr: opt.nr }];
+  const n = mode === '2' ? 2 : 1, roster = [{ peer: 'me', name: playerName(), team: 0, nr: opt.nr, look: opt.look }];
   for (let i = 1; i < n * 2; i++) roster.push({ peer: 'b' + i, name: 'Bot ' + i, team: i < n ? 0 : 1, bot: 1 });
-  begin({ roster, me: 0, mode: mode === 'duel' ? 'duel' : 'match', solo: true, level: opt.level, venue: pickVenue(opt.venue), kits: pickKits(opt.kit, opt.rival < 0 ? null : opt.rival) });
+  begin({ roster: dressRoster(roster, any(PLAYERS.length)), me: 0, mode: mode === 'duel' ? 'duel' : 'match', solo: true, level: opt.level, venue: pickVenue(opt.venue), kits: pickKits(opt.kit, opt.rival < 0 ? null : opt.rival) });
 }
 function startDemo() {
   world.stadium.board(null); director.reset(null);
-  game = null; const roster = [0, 1, 2, 3].map(i => ({ peer: 'd' + i, name: '', team: i < 2 ? 0 : 1, bot: 1 }));
+  game = null; const roster = [0, 1, 2, 3].map(i => ({ peer: 'd' + i, name: '', team: i < 2 ? 0 : 1, bot: 1, nr: i ? 0 : opt.nr })); castRoster([opt.look, null, null, null]).forEach((l, i) => { roster[i].look = l; if (i) roster[i].nr = PLAYERS[l[0]].nr; });      // der eigene Spieler ist im Menü zu sehen
   demo = new Game({ roster, me: -1, mode: 'match', solo: true, level: 2, time: 600 }); ground(opt.venue < 0 ? world.venue : opt.venue); world.setup(roster, -1, false, pickKits(opt.kit, opt.rival < 0 ? null : opt.rival));
 }
 function toMenu() { net.send('leave'); lobby = null; show('main'); startDemo(); }
@@ -140,7 +142,7 @@ function along(pull, pw) {
 }
 
 function cameraFor(v) {
-  const m = me(); if (!game || !m) return { mode: screen === 'kit' ? 'kit' : 'menu', stage: screen === 'kit' && phone ? $('#stage').getBoundingClientRect() : null, dir: 1, fwd: [1, 0] };
+  const m = me(); if (!game || !m) return { mode: screen === 'kit' ? 'kit' : 'menu', stage: screen === 'kit' && phone ? $('#stage').getBoundingClientRect() : null, focus, dir: 1, fwd: [1, 0] };
   if (v?.duel) { const k = v.duel.sh !== game.me; return { mode: k ? 'keeper' : 'shooter', dir: 1, fwd: k ? [-1, 0] : [1, 0] }; }
   const dir = m.team ? -1 : 1; if (v?.ph === 'fk' && v.s.fk[0] === game.me && Math.hypot(dir * L - v.b.x, v.b.z) < SET_RANGE) return { mode: 'kick', dir, fwd: [dir, 0] };
   return { mode: opt.camera, dir, fwd: opt.camera === 'tv' ? [0, -1] : [dir, 0] };
@@ -198,7 +200,7 @@ async function invited() {
   q.delete('code'); history.replaceState(null, '', location.pathname + (q.size ? '?' + q : '')); $('#code').value = c;      // beim Neuladen nicht noch einmal beitreten
   if (await net.ready() && !lobby && !game) join({ kind: 'code', code: c });
 }
-async function join(d) { if (!await net.ready()) { say('Server nicht erreichbar. Solo-Modus funktioniert trotzdem.'); return; } lobby = null; net.send('join', { ...d, name: playerName(), pad: input.pad() ? 1 : 0, kit: opt.kit, nr: opt.nr }); }
+async function join(d) { if (!await net.ready()) { say('Server nicht erreichbar. Solo-Modus funktioniert trotzdem.'); return; } lobby = null; net.send('join', { ...d, name: playerName(), pad: input.pad() ? 1 : 0, kit: opt.kit, nr: opt.nr, look: opt.look }); }
 
 function drawLobby() {
   const d = lobby; if (!d) return;
@@ -211,7 +213,7 @@ function drawLobby() {
   $('#lobbyInfo').textContent = d.soon ? 'Alle da. Es geht gleich los!' : d.players.length < d.size && !d.bots ? `Warte auf Spieler (${d.players.length}/${d.size})` : !d.players.every(p => p.ready) ? 'Warte, bis alle bereit sind' : host ? 'Alles bereit' : 'Der Host startet das Match';
 }
 
-// ---------- Trikots ----------
+// ---------- Umkleide: Spieler, Frisur, Ausrüstung, Trikot ----------
 const SHIRT = 'M30 8 40 14Q50 19 60 14L70 8 94 22 85 42 74 37V92H26V37L15 42 6 22Z';
 let shirtId = 0;
 function shirt(k) {
@@ -219,13 +221,23 @@ function shirt(k) {
   const art = [`<path d="M36 0V99M50 0V99M64 0V99" stroke="${b}" stroke-width="3" opacity=".5"/>`, '', `<path d="M0 30H99M0 52H99M0 74H99" stroke="${b}" stroke-width="11"/>`, `<path d="M50 0H99V99H50Z" fill="${b}"/>`, `<path d="M20 88 80 24" stroke="${b}" stroke-width="13"/>`, `<path d="M34 0V99M50 0V99M66 0V99M18 0V99M82 0V99" stroke="${b}" stroke-width="8"/>`, `<path d="M0 0H99V99H0Z" fill="url(#g${id})"/>`, `<path d="M22 84 34 50 40 62 32 96ZM66 92 78 52 82 66 74 98ZM30 40 44 20 40 38ZM60 34 72 14 70 36Z" fill="${b}"/><path d="M40 92 50 66 52 80 46 98ZM60 74 66 48 70 58Z" fill="${css(k.trim)}"/>`][k.pat];
   return `<svg viewBox="0 0 100 100" aria-hidden="true"><defs><clipPath id="${id}"><path d="${SHIRT}"/></clipPath><linearGradient id="g${id}" x2="0" y2="1"><stop offset=".2" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><g clip-path="url(#${id})"><path d="${SHIRT}" fill="${a}"/>${art}</g><path d="${SHIRT}" fill="none" stroke="${css(k.trim)}" stroke-width="3" stroke-linejoin="round"/></svg>`;
 }
-let away = 0, kitBefore = 'main';
-function drawKits() {
-  $('#kits').innerHTML = KITS.map((k, i) => `<button data-a="kit:${i}" class="${i === opt.kit ? 'on' : ''}" aria-pressed="${i === opt.kit}">${shirt(k[away])}<span>${k[0].name}</span></button>`).join('');
-  $$('#kitSide button').forEach((b, i) => b.classList.toggle('on', i === away)); world.showcase(opt.kit * 2 + away, opt.nr, 0);
-  if (phone) { const l = $('#kits'), b = l.children[opt.kit]; l.scrollTo({ left: b.offsetLeft - l.offsetLeft - (l.clientWidth - b.offsetWidth) / 2 }); }
+let away = 0, kitBefore = 'main', tab = 'who', focus = 0;      // focus: 0 ganze Figur, 1 Kopf, 2 Schuhe
+const glow = c => '#' + c.map(v => Math.round(255 * Math.min(1, 1.055 * (v * 1.5) ** (1 / 2.4) - 0.055)).toString(16).padStart(2, '0')).join('');
+/** Karten der Umkleide. part: Stelle im Aussehen (shared/roster.js), kind: Bildausschnitt. Die Vorschaubilder zeichnet das Spiel selbst. */
+function cards(part, names, kind, notes) {
+  return names.map((n, i) => { const look = part ? opt.look.map((v, k) => (k === part ? i : v)) : defaultLook(i), on = opt.look[part] === i, id = `t${part}_${i}`, put = u => { const e = document.getElementById(id); if (e) e.src = u; }, src = world.thumb(look, kind, put);
+    return `<button data-a="look:${part}.${i}" class="${on ? 'on' : ''}" aria-pressed="${on}"><img id="${id}" alt="" ${src ? `src="${src}"` : ''}><span>${n}</span>${notes ? `<small>${notes[i]}</small>` : ''}</button>`; }).join('');
 }
-const saveKit = () => { store.set('kit', opt.kit); store.set('nr', opt.nr); store.set('rival', opt.rival); net.send('set', { kit: opt.kit, nr: opt.nr }); };
+function drawKits() {
+  world.showcase(opt.kit * 2 + away, opt.nr, opt.look, $('#name').value.trim() || PLAYERS[opt.look[0]].name); world.jobs.length = 0; $('#kit').dataset.tab = tab; $$('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.a === 'tab:' + tab)); const l = $('#kits'), at = l.dataset.tab === tab ? l.scrollLeft : null; l.dataset.tab = tab;
+  l.innerHTML = tab === 'who' ? cards(0, PLAYERS.map(p => p.name), 'head', PLAYERS.map(p => `${p.tall.toFixed(2).replace('.', ',')} m<br>${BUILD[p.build]}`))
+    : tab === 'hair' ? cards(1, HAIR, 'head') : tab === 'gear' ? `<h2>Schuhe</h2>${cards(3, BOOTS.map(b => b[0]), 'feet')}<h2>Zubehör</h2>${cards(4, GEAR.map(g => g[0]), 'body')}`
+    : KITS.map((k, i) => `<button data-a="kit:${i}" class="${i === opt.kit ? 'on' : ''}" aria-pressed="${i === opt.kit}">${shirt(k[away])}<span>${k[0].name}</span></button>`).join('');
+  $('#tints').innerHTML = TINT.map(([n, c], i) => `<button data-a="look:2.${i}" class="${i === opt.look[2] ? 'on' : ''}" aria-label="Haarfarbe ${n}" title="${n}" aria-pressed="${i === opt.look[2]}">${c ? `<i style="background:${glow(c)}"></i>` : n}</button>`).join('');
+  $$('#kitSide button').forEach((b, i) => b.classList.toggle('on', i === away));
+  if (phone) { const b = l.querySelector('.on'); l.scrollTo({ left: at ?? (b ? b.offsetLeft - l.offsetLeft - (l.clientWidth - b.offsetWidth) / 2 : 0) }); }
+}
+const saveKit = () => { store.set('kit', opt.kit); store.set('nr', opt.nr); store.set('rival', opt.rival); store.set('look', JSON.stringify(opt.look)); net.send('set', { kit: opt.kit, nr: opt.nr, look: opt.look }); };
 
 // ---------- Menüs ----------
 let before = 'main';
@@ -244,7 +256,9 @@ function closeOptions() { if (input.capture) input.finish(false); if (before ===
 const drawLevel = () => $$('#level button').forEach(b => b.classList.toggle('on', +b.dataset.a.slice(6) === opt.level));
 const act = {
   quick: m => join({ kind: 'quick', mode: m }), create: () => join({ kind: 'create', mode: '1' }), code: () => { const c = $('#code').value.trim().toUpperCase(); if (c.length === 6) join({ kind: 'code', code: c }); else say('Der Code hat 6 Zeichen'); },
-  kits: () => { kitBefore = screen; away = 0; $('#nr').value = opt.nr; $('#rival').value = opt.rival; world.turn = 0.35; show('kit'); drawKits(); }, kit: i => { opt.kit = cleanKit(+i); saveKit(); drawKits(); }, side: s => { away = +s; drawKits(); }, kitDone: () => { saveKit(); show(kitBefore); if (demo) startDemo(); },
+  kits: () => { kitBefore = screen; away = 0; tab = 'who'; focus = 0; $('#nr').value = opt.nr; $('#rival').value = opt.rival; world.turn = 0.35; show('kit'); drawKits(); }, kit: i => { opt.kit = cleanKit(+i); saveKit(); drawKits(); }, side: s => { away = +s; drawKits(); },
+  tab: t => { tab = t; focus = { hair: 1, gear: 2 }[t] ?? 0; if (t !== 'kit') world.turn = 0.35; $('#kits').scrollTop = 0; drawKits(); },
+  look: v => { const [part, i] = v.split('.').map(Number); opt.look = part ? cleanLook(opt.look.map((o, k) => (k === part ? i : o))) : defaultLook(i); if (part > 2) focus = part === 3 ? 2 : 0; saveKit(); drawKits(); }, kitDone: () => { saveKit(); show(kitBefore); if (demo) startDemo(); },
   nr: d => { opt.nr = (opt.nr - 1 + +d + 99) % 99 + 1; $('#nr').value = opt.nr; saveKit(); world.turn = Math.PI - 0.3; drawKits(); },      // Figur zeigt den Rücken mit der Nummer
   invite,
   tone: async () => { $('#toneText').textContent = 'Probe läuft …'; $('#toneText').textContent = await testSound(); },
@@ -282,6 +296,6 @@ touch.onMenu = input.onMenu;
 addEventListener('gamepadconnected', () => { document.body.classList.add('pad'); say('Controller verbunden'); net.send('set', { pad: 1 }); }); addEventListener('gamepaddisconnected', () => { document.body.classList.remove('pad'); say('Controller getrennt'); });
 
 setTimeout(async () => {
-  try { await Promise.all([loadFigures(phone), loadTextures(phone)]); world = new World($('#c'), opt.quality, +store.get('tier', 1)); world.onTier = i => store.set('tier', i); startDemo(); show('main'); net.connect(); invited(); requestAnimationFrame(frame); $('#load').classList.add('off'); bake(); } catch (e) { console.error(e); $('#loadText').textContent = 'Die 3D-Grafik konnte nicht gestartet werden: ' + e.message; }
+  try { await Promise.all([loadFigures(phone, castRoster([opt.look, null, null, null], 3).map(l => l[0])), loadTextures(phone)]); world = new World($('#c'), opt.quality, +store.get('tier', 1)); world.onTier = i => store.set('tier', i); startDemo(); show('main'); net.connect(); invited(); requestAnimationFrame(frame); $('#load').classList.add('off'); bake(); loadRest(); } catch (e) { console.error(e); $('#loadText').textContent = 'Die 3D-Grafik konnte nicht gestartet werden: ' + e.message; }
 }, 30);
 if (new URLSearchParams(location.search).has('debug')) window.KA = { get world() { return world; }, get game() { return game || demo; }, net, input, solo, opt, sound, debugAudio };

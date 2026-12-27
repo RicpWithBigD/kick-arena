@@ -6,8 +6,9 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { buildStadium, tex } from './stadium.js';
 import { LOOKS } from './venues.js';
-import { Figure, DUMMY, WALL } from './figure.js';
+import { Figure, DUMMY, WALL, faceReady } from './figure.js';
 import { getKit, pickOthers } from '../shared/kits.js';
+import { PLAYERS, castRoster } from '../shared/roster.js';
 import { L, W, GD, BR, ACT, clamp } from '../shared/core.js';
 import { chase, viewFor, setPiece } from './camera.js';
 
@@ -81,7 +82,7 @@ export class World {
     const wm = new THREE.MeshBasicMaterial({ color: 0xffd23e, transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthTest: false, depthWrite: false, toneMapped: false }), wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(21), 3).setUsage(THREE.DynamicDrawUsage)); wg.setIndex([0, 1, 2, 1, 3, 2, 4, 5, 6]);
     this.way = new THREE.Mesh(wg, wm); this.way.frustumCulled = false; this.way.renderOrder = 3; this.way.visible = false; this.scene.add(this.way);
     this.guilty = new THREE.Mesh(new THREE.RingGeometry(0.62, 0.82, 48), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, depthWrite: false, toneMapped: false })); this.guilty.rotation.x = -Math.PI / 2; this.guilty.position.y = 0.025; this.guilty.visible = false; this.scene.add(this.guilty);
-    this.look = new THREE.Vector3(); this.want = new THREE.Vector3(); this.tmp = new THREE.Vector3(); this.ray = new THREE.Raycaster(); this.shake = 0; this.players = []; this.keepers = []; this.wall = []; this.ref = null; this.time = 0; this.turn = 0.35; this.held = false; this.old = []; this.oldAge = 0;
+    this.look = new THREE.Vector3(); this.want = new THREE.Vector3(); this.tmp = new THREE.Vector3(); this.ray = new THREE.Raycaster(); this.shake = 0; this.players = []; this.keepers = []; this.wall = []; this.ref = null; this.time = 0; this.turn = 0.35; this.held = false; this.thumbs = new Map(); this.jobs = []; this.old = []; this.oldAge = 0;
     if (quality !== 'low' && !this.auto) {
       this.composer = new EffectComposer(r, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
       this.composer.addPass(new RenderPass(this.scene, this.camera)); this.composer.addPass(new UnrealBloomPass(new THREE.Vector2(256, 256), 0.16, 0.55, 1.6)); this.composer.addPass(new OutputPass());
@@ -149,28 +150,47 @@ export class World {
     this.shade.count = this.spots; this.shade.instanceMatrix.needsUpdate = this.shade.instanceColor.needsUpdate = true;
   }
 
-  /** kits: Trikotnummern beider Teams aus shared/kits.js */
+  /** kits: Trikotnummern beider Teams aus shared/kits.js · roster[].look: Aussehen aus shared/roster.js */
   setup(roster, me, duel, kits) {
     this.clear(); this.me = me; this.kits = kits.map(getKit); const others = pickOthers(...kits); this.stadium.fans(...this.kits);
     const add = f => { this.scene.add(f.root); return f; }, used = [new Set(), new Set()];
-    const number = r => { const n = [r.nr, 10, 7, 9].find(k => k && !used[r.team].has(k)); used[r.team].add(n); return String(n); };
+    const looks = castRoster(roster.map(r => r.look ?? null), duel ? 6 : 3), rest = looks.slice(roster.length).map(l => [l[0], l[1], l[2], 0, 0]), first = l => PLAYERS[l[0]].name;      // Torwarte und Schiedsrichter: übrige Spieler in einheitlicher Ausrüstung
+    const number = r => { const n = [r.nr, 10, 7, 9, 8].find(k => k && !used[r.team].has(k)); used[r.team].add(n); return String(n); };
     this.players = roster.map((r, j) => {
-      const f = add(new Figure(this.kits[r.team], number(r), roster[0].name.length + j)); f.name = r.name; f.tag = nameTag(r.name, css(this.kits[r.team].jersey), j === me); f.tag.material.opacity = me >= 0 && r.team !== roster[me].team ? 0.82 : 1; f.root.add(f.tag); return f;
+      const f = add(new Figure(this.kits[r.team], number(r), looks[j], { name: r.name || first(looks[j]), variant: j })); f.name = r.name; f.tag = nameTag(r.name, css(this.kits[r.team].jersey), j === me); f.tag.position.y = 2.0 * f.size + ([7, 8, 9, 12].includes(looks[j][1]) ? 0.05 : 0); f.tag.material.opacity = me >= 0 && r.team !== roster[me].team ? 0.82 : 1; f.root.add(f.tag); return f;
     });
-    this.keepers = [0, 1].map(t => add(new Figure(others.goalies[t], '1', 3 + t)));
-    this.ref = add(new Figure(others.referee, '', 1));
+    this.keepers = [0, 1].map(t => add(new Figure(others.goalies[t], '1', rest[t], { name: first(rest[t]), variant: 3 + t })));
+    this.ref = add(new Figure(others.referee, '', rest[2], { variant: 1 }));
     this.card = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.125, 0.006), new THREE.MeshBasicMaterial({ color: 0xffd400 })); this.card.position.set(0, 0.17, 0.02); this.card.visible = false; this.ref.b.handR.add(this.card);
-    if (duel) this.wall = [0, 1, 2].map(i => add(new Figure(DUMMY, '', i)));
+    if (duel) this.wall = [0, 1, 2].map(i => add(new Figure(DUMMY, '', rest[3 + i], { variant: i })));
     this.snapCam = true;
   }
 
-  /** Umkleide: eine einzelne Figur im gewählten Trikot. kit = null beendet die Ansicht. */
-  showcase(kit, number, look = 0) {
-    if (this.model) { this.retire(this.model); this.model = null; } else if (kit !== null) this.snapCam = true;
-    const on = kit !== null; this.ball.visible = !on;
-    if (!on) { this.snapCam = true; return; }
+  /** Umkleide: eine einzelne Figur mit dem gewählten Aussehen, Änderungen gelten sofort an derselben Figur. kit = null beendet die Ansicht. */
+  showcase(kit, number, look, name) {
+    this.ball.visible = kit === null;
+    if (kit === null) { for (const f of [this.model, this.mini]) if (f) this.retire(f); this.model = this.mini = null; this.jobs.length = 0; this.snapCam = true; return; }
+    if (this.model) { this.model.wear(getKit(kit), String(number), name); this.model.dress(look); this.modelKit = kit; return; }
+    this.snapCam = true; this.modelKit = kit;
     for (const f of [...this.players, ...this.keepers, ...this.wall, this.ref]) if (f) f.root.visible = false;
-    this.marker.visible = this.guilty.visible = this.way.visible = false; this.model = new Figure(getKit(kit), String(number), look); this.model.full = null; this.scene.add(this.model.root);
+    this.marker.visible = this.guilty.visible = this.way.visible = false; this.model = new Figure(getKit(kit), String(number), look, { name }); this.model.full = null; this.scene.add(this.model.root);
+  }
+
+  /** Vorschaubild für die Umkleide: sofort, wenn es schon fertig ist, sonst später über done. kind: 'head', 'feet' oder 'body' */
+  thumb(look, kind, done) {
+    const who = PLAYERS[look[0]], id = [kind, ...(kind === 'feet' ? [look[3], this.modelKit] : kind === 'head' ? [...look.slice(0, 3), look[4], this.modelKit] : [...look, this.modelKit]), who.build].join(); if (this.thumbs.has(id)) return this.thumbs.get(id);
+    this.jobs.push({ id, look, kind, kit: this.modelKit, done }); return '';
+  }
+  /** Zeichnet ein Vorschaubild in die Ecke der Leinwand und liest es aus, bevor das eigentliche Bild darüberkommt. */
+  snap() {
+    const i = this.jobs.findIndex(j => faceReady(j.look[0])); if (i < 0 || !this.warm) return; const { id, look, kind, kit, done } = this.jobs.splice(i, 1)[0], r = this.renderer, el = r.domElement, px = Math.min(300, el.width, el.height), k = px / r.getPixelRatio();
+    const m = this.mini ??= new Figure(getKit(kit), '', look), cam = this.miniCam ??= new THREE.PerspectiveCamera(18, 1, 0.1, 12); m.wear(getKit(kit)); m.dress(look); m.detail(0); m.mover.cut(); const [d, up, fov, turn] = { head: [1.75, 0.02, 15.5, 0.5], feet: [1.4, 0.5, 13, 0.95], body: [2.7, 0.05, 23, 0.4] }[kind];
+    m.update({ x: 0, y: 0, z: 14, ry: turn, vx: 0, vz: 0, act: 0 }, 0.3, { x: 1, y: 1.7, z: 17 }); m.root.updateMatrixWorld(true); const p = m.b[kind === 'feet' ? 'footR' : 'head'].getWorldPosition(this.tmp), x0 = p.x + (kind === 'feet' ? 0.05 : 0), y = kind === 'feet' ? 0.09 : p.y + (kind === 'head' ? 0.055 : -0.27); cam.fov = fov; cam.position.set(x0, y + up, 14 + d); cam.lookAt(x0, y, 14); cam.updateProjectionMatrix();
+    const keep = this.scene.children.map(o => o.visible), old = r.getClearColor(new THREE.Color()), a = r.getClearAlpha(); for (const o of this.scene.children) if (!o.isLight) o.visible = false; if (!m.root.parent) this.scene.add(m.root); m.root.visible = true;
+    r.shadowMap.autoUpdate = false; r.setClearColor(0x22325c, 1); r.setViewport(0, 0, k, k); r.setScissor(0, 0, k, k); r.setScissorTest(true); r.render(this.scene, cam);
+    const c = document.createElement('canvas'); c.width = c.height = 132; const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(el, 0, el.height - px, px, px, 0, 0, 132, 132);
+    r.shadowMap.autoUpdate = true; r.setScissorTest(false); r.setViewport(0, 0, innerWidth, innerHeight); r.setClearColor(old, a); keep.forEach((v, j) => { this.scene.children[j].visible = v; }); m.root.visible = false;
+    const url = c.toDataURL('image/webp', 0.88); if (this.thumbs.size > 160) this.thumbs.clear(); this.thumbs.set(id, url); done(url);
   }
 
   /** Karten am Namensschild folgen dem Spielstand, nicht dem Ereignis: So stimmen sie auch nach einem Wiedereinstieg. */
@@ -205,6 +225,7 @@ export class World {
     else if (v) this.pose(dt, v);
     this.moveCamera(this.closeup ? real ?? dt : dt, v, cam); this.labels(); this.effects(dt, v); this.stadium.update(dt, this.camera); this.ground_();
     for (const f of this.bodies()) f.detail(f.full ?? this.quality !== 'low');
+    if (this.jobs.length) this.snap();
     if (this.composer) this.composer.render(dt); else this.renderer.render(this.scene, this.camera);
     this.sweep();
     if (!this.warm) { this.warm = true; this.confMesh.visible = this.conf.t > 0; }      // Konfetti einmal unsichtbar klein mitzeichnen, damit beim ersten Tor kein Shader mehr übersetzt werden muss
@@ -306,10 +327,10 @@ export class World {
   moveCamera(dt, v, cam) {
     const w = this.want, l = this.tmp; let fov = 50, ease = 4.5;
     if (cam.stage) {                                                    // Handy-Umkleide: Figur füllt genau die freie Fläche neben der Auswahl
-      const s = cam.stage, W1 = innerWidth, H1 = innerHeight, h = Math.max(2.12 * H1 / Math.max(80, s.height), 1.25 * H1 / Math.max(80, s.width)); fov = 26;
-      const d = h / 2 / Math.tan(fov * Math.PI / 360), x = -((s.left + s.width / 2) / W1 - 0.5) * h * W1 / H1, y = 0.95 + ((s.top + s.height / 2) / H1 - 0.5) * h; w.set(x, y + 0.12, d); l.set(x, y, 0); ease = 12;
+      const s = cam.stage, W1 = innerWidth, H1 = innerHeight, [zoom, mid] = [[1, 0.95], [0.4, 1.6 * (this.model?.size ?? 1)], [0.36, 0.24]][cam.focus || 0], h = zoom * Math.max(2.12 * H1 / Math.max(80, s.height), 1.25 * H1 / Math.max(80, s.width)); fov = 26;
+      const d = h / 2 / Math.tan(fov * Math.PI / 360), x = -((s.left + s.width / 2) / W1 - 0.5) * h * W1 / H1, y = mid + ((s.top + s.height / 2) / H1 - 0.5) * h; w.set(x, y + (cam.focus === 2 ? 0.42 : 0.12 * zoom), d); l.set(x, y, 0); ease = 12;
     }
-    else if (cam.mode === 'kit') { const x = this.camera.aspect > 1 ? -0.42 * this.camera.aspect : 0; w.set(x, 1.35, 4.3); l.set(x, 0.98, 0); fov = 34; }
+    else if (cam.mode === 'kit') { const [d, y, up] = [[4.3, 0.98, 0.37], [1.75, 1.6 * (this.model?.size ?? 1), 0.04], [1.6, 0.2, 0.5]][cam.focus || 0], x = this.camera.aspect > 1 ? -0.42 * this.camera.aspect * d / 4.3 : 0; w.set(x, y + up, d); l.set(x, y, 0); fov = 34; }
     else if (!v || cam.mode === 'menu') { const a = this.time * 0.05; w.set(Math.cos(a) * 25, 7.5 + Math.sin(this.time * 0.11) * 2.5, Math.sin(a) * 15.5); l.set(v ? v.b.x * 0.35 : 0, 1, v ? v.b.z * 0.35 : 0); ease = 1.5; fov = 46; }
     else if (cam.mode === 'scene') { w.set(cam.x, cam.y, cam.z); l.set(cam.lx, cam.ly, cam.lz); fov = cam.fov; ease = cam.ease; }
     else if (cam.mode === 'kick') { const k = setPiece(v.b, cam.dir, this.camera.aspect); w.set(k.x, k.y, k.z); l.set(k.lx, k.ly, k.lz); fov = k.fov; ease = 3.5; }

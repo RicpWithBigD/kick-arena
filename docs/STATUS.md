@@ -1,6 +1,6 @@
 # Projektstand (27.12.2026, Version 3.0.0)
 
-Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 91 %** (Schätzung, kein Messwert).
+Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 93 %** (Schätzung, kein Messwert).
 
 ## Fertig und getestet
 - Gemeinsame Spiellogik für Server und Browser, reproduzierbar über Startwert
@@ -56,11 +56,17 @@ Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 91 %** (Schätz
 - Geprüft: `test/director.test.js` (10 Tests), zwei Browserfenster (PC und Handygröße) in echten Online-Matches über einen lokalen Server: 1439 und 671 verglichene Spielstände ohne Abweichung, Tor, Gelb, Rot, Abpfiff, Überspringen allein und gemeinsam
 - Leistung (RTX 2060, 1920×1080, „Hoch“): Szenen 6,2 bis 6,4 ms, normales Spiel 6,5 ms je Bild. Handy-Nachbildung 740×360: 3,1 bis 3,6 gegen 3,8 ms. Fairness unverändert (2 gegen 2, 400 Spiele: 204 zu 196). Zusätzliche Ladegröße rund 0,1 MB
 - Nach 1.0 behoben (Zweig `feature/presentation-1.0.1`): Im Solo-Spiel sprang die Anzeige nach dem Abpfiff zeitweise auf den vorletzten Spielstand zurück, dadurch startete die Siegerkamera immer wieder neu (`client/game.js`, Test in `test/director.test.js`). Anzeige „Endstand“ statt „Sudden Death“ nach dem Duell
+- Player Roster & Customization 1.0 (Zweig `feature/roster-1.0`, noch nicht veröffentlicht): zwölf Spieler mit eigenem Gesicht, eigener Frisur, Größe (1,74 bis 1,91 m), Körperbau, Schuhen, Zubehör und Nummer (`shared/roster.js`). Bausteine aus Blender: 12 Gesichter, 14 Frisuren (zwei davon nur gemalt), 3 Körperbauten, 3 Schuhmodelle in 8 Ausführungen, lange Ärmel, Stirnband, Handgelenkband. Alle teilen sich Skelett und die 51 Bewegungen. Erweitern: `art/README.md`, „Kader erweitern“
+- Umkleide mit vier Bereichen (Spieler, Frisur, Ausrüstung, Trikot), Vorschaubilder entstehen im Spiel selbst. Wechsel ohne Neuladen: Aussehen unter 0,1 ms, Trikot mit Name und Nummer 0,1 bis 0,3 ms. Nach 504 Wechseln unverändert viele Netze und Texturen
+- Bots, Torwarte, Schiedsrichter und Mauer werden aus dem Kader besetzt, kein Gesicht doppelt; Bots heißen wie ihr Spieler. Online legt der Server das Aussehen fest
+- Geprüft: 140 Tests in 17 Dateien. Echtes Online-Match (2 gegen 2, zwei Browserfenster in PC- und Handygröße, lokaler Server): 3839 verglichene Spielstände und alle vier Figuren gleich, mit Tor, Gelb, Rot, Abpfiff; danach Frisur-, Spieler- und Teamwechsel in der Lobby und zweites Match
+- Leistung abwechselnd gegen die Online-Version `64eff9a` (RTX 2060, „Hoch“, 1920×1080): 7,1 statt 6,9 ms je Bild, 355 statt 328 Zeichenaufrufe, Dreiecke gleich (0,7 Mio.). Handy-Nachbildung 740×360: 3,9 bis 4,0 statt 3,5 bis 3,8 ms. Ladegröße der Seite 7,8 statt 6,2 MB (übertragen); übrige Gesichter laden nach dem Start
 
 ## Nicht am echten Gerät bzw. im echten Einsatz geprüft
 - Controller, Klang, Spielgefühl durch Menschen, Partien zwischen echten Menschen über das Internet (nur mit simulierten Spielern geprüft), schwächere PCs
 
 ## Bekannte Lücken
+- Spielerkader nur am PC und in der Handy-Nachbildung geprüft, nicht auf einem echten Smartphone. Vollbärte und Afro-Haaransatz wirken aus nächster Nähe noch etwas grob, in Spielentfernung nicht. Alle Spieler sind Männer, Körperbau ändert nur das Aussehen, nie die Spielwerte
 - Match Presentation nur am PC und in der Handy-Nachbildung gesehen, nicht auf einem echten Smartphone und nicht mit echten Mitspielern. Auf dem öffentlichen Server mit zwei Fenstern geprüft. Gesichter bleiben beim Jubel starr, bei der Umarmung können sich Stoff und Arme leicht durchdringen
 - Bots sind auf jeder Stufe deutlich stärker als vorher; ob „Normal“ für Menschen passt, muss sich beim Spielen zeigen
 - Neue Physik, Torwart und Bots nur in Simulationen und kurzen Browser-Matches geprüft, Spielgefühl durch Menschen offen
@@ -87,11 +93,12 @@ Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 91 %** (Schätz
 
 ## Fahrplan
 1. ~~Fundament~~ 2. ~~Umbau in Module~~ 3. ~~Fairness, Torwart, Ball, Bots (erste Runde)~~ 5. ~~Freistoß-Duell~~
-4. Grafik: Grundlage steht. Halbrealistische Figuren, Torjubel und Zeitlupe fertig. Grafik 1.0 (Licht, Rasen, Stadion, Stoff, Gang) fertig. Visual Polish 1.1 (Kamera, Anzeigen, Schussbewegung) fertig. Character Development 1.0 (neue Figuren und Bewegungen) fertig. Stadium & Atmosphere 1.0 (Stadion, Publikum, Licht) fertig. Match Presentation 1.0 (Regie, Jubel, Wiederholung) fertig. Offen: Mimik, Torwartbewegungen
+4. Grafik: Grundlage steht. Halbrealistische Figuren, Torjubel und Zeitlupe fertig. Grafik 1.0 (Licht, Rasen, Stadion, Stoff, Gang) fertig. Visual Polish 1.1 (Kamera, Anzeigen, Schussbewegung) fertig. Character Development 1.0 (neue Figuren und Bewegungen) fertig. Stadium & Atmosphere 1.0 (Stadion, Publikum, Licht) fertig. Match Presentation 1.0 (Regie, Jubel, Wiederholung) fertig. Player Roster 1.0 (zwölf Spieler, Umkleide) fertig. Offen: Mimik, Torwartbewegungen
 6. Multiplayer: Paketverlust und Verzögerungsausgleich fertig. Offen: Partien mit echten Spielern über das Internet
-7. Ausbau: Tastenbelegung, Trikots, Klänge, Stadien und Touch fertig. Offen: Aussehen des Spielers wählbar
+7. Ausbau: Tastenbelegung, Trikots, Klänge, Stadien, Touch und wählbares Aussehen fertig
 
 ## Entscheidungen
+- 27.12.2026: Aussehen und Körperbau sind reine Darstellung. So bleibt jeder Spieler gleich stark, und niemand muss aus taktischen Gründen eine Figur wählen, die ihm nicht gefällt.
 - 27.12.2026: Jubelwege rechnet der Server, Kameras jeder Browser selbst: Alle sehen dieselben Figuren, und eine Szene kann nie den Spielstand verändern.
 - 27.12.2026: Wiederholungen nur bei besonderen Toren, sonst nur die kurze Torpause. Bei rund sechs bis acht Toren in fünf Minuten würde eine Zeitlupe nach jedem Tor den Spielfluss stören.
 - 26.12.2026: Auch für Visual Polish 1.1 kein Blender: Was in Spielentfernung störte, waren Kameraabstand, Kontrast und Bewegungsablauf, nicht die Modelle. Nötig wird Blender für neue Frisuren, Schuhe und handgemachte Animationen (systemweite Installation, vorher fragen).

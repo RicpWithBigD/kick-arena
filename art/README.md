@@ -13,9 +13,10 @@ Aus frei nutzbaren Grundformen und Bewegungsaufnahmen entstehen hier per Skript 
 
 | Befehl | Wirkung | Dauer |
 |---|---|---|
-| `.\art\build.ps1` | alles bauen | ca. 5 min |
+| `.\art\build.ps1` | alles bauen | ca. 7 min |
 | `.\art\build.ps1 moves` | nur Bewegungen | ca. 20 s |
-| `.\art\build.ps1 players` | nur Modelle und Texturen der Spieler | ca. 3,5 min |
+| `.\art\build.ps1 players` | nur Körper, Kleidung und Schuhe der Spieler | ca. 2,5 min |
+| `.\art\build.ps1 heads` | nur Gesichter, Frisuren und Stirnband (braucht einmal `players`) | ca. 2,5 min |
 | `.\art\build.ps1 stadium` | nur Tribünen, Tore, Bänke und Geräte | ca. 25 s |
 | `.\art\build.ps1 crowd` | nur Zuschauer und Personal | ca. 50 s |
 
@@ -27,24 +28,36 @@ Danach `ASSET_V` in `client/figure.js` erhöhen und `npm test` ausführen.
 - `source/crowd/`: Kleidung, Schuhe, Frisuren und Hautbilder der Zuschauer (MakeHuman, CC0)
 - `source/mocap/`: sieben Bewegungsaufnahmen (CMU)
 - `pipeline/`: Blender-Python-Skripte
-- `build/`: Blender-Projekte `players.blend` und `moves.blend` zum Ansehen, dazu Zwischenspeicher. Wird erzeugt und nicht eingecheckt
-- Ergebnis in `client/assets/`: `players.glb`, `players.json`, `moves.glb`, `moves.json`, `head*_c`, `head_n`, `body_*`, `hair`, `kit_*`, `stadium.*`, `crowd.*`, `crowd_*`
+- `build/`: Blender-Projekte `players.blend`, `heads.blend` und `moves.blend` zum Ansehen, dazu Zwischenspeicher. Wird erzeugt und nicht eingecheckt
+- Ergebnis in `client/assets/`: `players.glb`, `players.json`, `heads.glb`, `heads.json`, `moves.glb`, `moves.json`, `face*_c`, `head_n`, `scalp`, `body_*`, `hair`, `kit_*`, `stadium.*`, `crowd.*`, `crowd_*`
 
 | Skript | Aufgabe |
 |---|---|
 | `human.py` | Grundkörper laden und formen, Gelenke, Knochengewichte |
-| `players.py` | **Liste der Spieler** (Gesicht, Haut, Haare, Bart, Augen) |
-| `head.py`, `hair.py` | Gesicht mit Augen und Brauen, Frisuren aus Haarkarten |
-| `kit.py`, `boots.py`, `paint.py` | Trikot, Hose, Stutzen, Handschuhe, Schuhe und ihre Texturen |
+| `players.py` | **Gesichter und Körperbauten** (`FACES`, `BUILDS`) |
+| `head.py`, `hair.py` | Gesicht mit Augen, Brauen und Kopfhaut, **Frisuren** (`STYLES`) und Vollbärte aus Haarkarten |
+| `kit.py`, `boots.py`, `paint.py` | Trikot, Hose, Stutzen, Unterhemd, Handschuhe, Handgelenkband, **Schuhmodelle** (`MODELS`) und ihre Texturen |
 | `rig.py`, `bl.py` | gemeinsames Skelett, Blender-Hilfen, GLB-Export |
 | `motion.py`, `moves.py` | Aufnahmen übertragen, Füße feststellen, 51 Bewegungen |
-| `build_player.py` | setzt alles zusammen, drei Detailstufen |
+| `build_player.py`, `build_heads.py`, `mesh.py` | setzen alles zusammen, drei Detailstufen, Export |
 | `stadium.py` | drei Bauformen (`arena`, `offen`, `park`) mit Sitzplan, Lampen und Verschattung, dazu Tor, Bank, Tunnel, Kamera, Fahne, Mast |
 | `crowd.py` | zwölf Personen in drei Detailstufen (rund 700, 260 und 84 Dreiecke), zwölf Haltungen, gemeinsame Textur mit Farbmaske |
 
-## Neuen Spieler anlegen
+## Kader erweitern
 
-Eintrag in `CHARS` (`pipeline/players.py`) ergänzen und `.\art\build.ps1 players` starten. Körper, Skelett, Kleidung und Bewegungen gelten sofort für ihn, das Spiel findet ihn über `players.json` von selbst. Jeder weitere Kopf kostet rund 0,3 MB Ladegröße.
+Ein Spieler ist eine Zeile in `PLAYERS` (`shared/roster.js`): Name, Körperbau, Größe, Frisur, Haarfarbe, Schuhe, Zubehör, Nummer. Er setzt sich aus Bausteinen zusammen, die alle zueinander passen:
+
+| Baustein | Wo | Danach | Kosten |
+|---|---|---|---|
+| Haarfarbe, Schuhfarbe, Kombination von Zubehör | `TINT`, `BOOTS`, `GEAR` in `shared/roster.js` | nichts, kein Blender | keine |
+| Gesicht | `FACES` in `pipeline/players.py`, gleiche Stelle in `PLAYERS` | `build.ps1 heads` | ca. 0,1 MB |
+| Frisur | `STYLES` in `pipeline/hair.py`, Name in `HAIR` | `build.ps1 heads` | ca. 0,1 MB |
+| Schuhmodell | `MODELS` in `pipeline/boots.py`, Eintrag in `BOOTS` | `build.ps1 players` | ca. 0,05 MB |
+| Körperbau | `BUILDS` in `pipeline/players.py`, `BUILD`, `SHOULDER` und `WIDE` | `build.ps1 players` | ca. 0,05 MB |
+
+Neues immer hinten anhängen, denn die Nummern gehen über das Netz und stehen in gespeicherten Einstellungen. Im Kopfhautbild (`scalp`) ist Platz für 16 Frisuren.
+
+Warum alles zusammenpasst: Schädeldach und Hals sind bei allen Gesichtern gleich (`morph()` in `head.py`), Gesichter und Körperbauten sind nur Verschiebungen derselben Punkte, und alle Teile hängen am selben Skelett. Frisuren ohne neue Gesichtsbilder ausprobieren: `build_heads.py` mit dem Zusatz `-- kurz`.
 
 ## Neue Bewegung anlegen
 

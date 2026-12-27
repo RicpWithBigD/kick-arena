@@ -24,7 +24,7 @@ Aktueller Stand, offene Punkte und Fahrplan: `docs/STATUS.md` (nach jeder Phase 
 
 ## Aufbau
 - `shared/`: Spiellogik, identisch auf Server, im Browser und in Tests. Kein DOM, kein Three.js, kein `Math.random` (nur `m.rng`).
-  - `match.js` Ablauf und Snapshots · `player.js` Bewegung · `kick.js` Schuss, Pass, Ballkontrolle, Tackling · `ball.js` Physik · `keeper.js` Torwart · `bot.js` KI · `referee.js` Fouls/Karten/Standards · `duel.js` Freistoß-Duell · `party.js` Jubel und Enttäuschung nach Toren und Abpfiff · `kits.js` Trikots und Kontrast · `venues.js` Stadionliste
+  - `match.js` Ablauf und Snapshots · `player.js` Bewegung · `kick.js` Schuss, Pass, Ballkontrolle, Tackling · `ball.js` Physik · `keeper.js` Torwart · `bot.js` KI · `referee.js` Fouls/Karten/Standards · `duel.js` Freistoß-Duell · `party.js` Jubel und Enttäuschung nach Toren und Abpfiff · `kits.js` Trikots und Kontrast · `roster.js` Spielerkader: Aussehen, Frisuren, Schuhe, Zubehör · `venues.js` Stadionliste
 - `server/`: `app.js` HTTP/WebSocket/Takt · `rooms.js` Lobby, Matches, Wiedereinstieg · `static.js` Dateien (nur freigegebene Ordner)
 - `client/`: `main.js` Ablauf und Menüs · `game.js` Vorausberechnung und Glättung · `world.js` Renderer, Licht · `camera.js` Spielkamera (reine Rechnung) · `stadium.js` Rasen, Tore, Banden, Himmel · `arena.js` Tribünen, Licht, Personal, Fahnen · `crowd.js` Zuschauer · `venues.js` Licht, Himmel und Klang je Stadion · `figure.js` Spielermodell, Materialien, Detailstufen · `moves.js` wählt und mischt die Bewegungen · `director.js` Regie: Szenenkameras und Reaktionen · `replay.js` Aufzeichnung und Zeitlupe · `assets/` fertige Modelle, erzeugt mit `art/build.ps1` (Herkunft: `assets/LIZENZEN.md`) · `input.js` Tastatur, Maus, Controller · `touch.js` Stick und Knöpfe fürs Handy · `audio.js` · `net.js`
 - `art/`: Blender-Pipeline für Spieler, Bewegungen, Stadion und Zuschauer (Quellen, Skripte, Anleitung in `art/README.md`). Wird nicht ausgeliefert.
@@ -50,7 +50,11 @@ Aktueller Stand, offene Punkte und Fahrplan: `docs/STATUS.md` (nach jeder Phase 
 - Neue Torarten hinten an `GOALS` anhängen (Netzwerkformat, höchstens 10).
 - Neue Ereignisse: `m.emit(...)` in `shared/`, Anzeige in `onEvent()` und Klang in `audio.js`.
 - Stil: halbrealistisch, nah an TV-Fußball (Entscheidung des Besitzers). Keine echten Vereins- oder Markenzeichen.
-- Figuren und Bewegungen nur über `art/pipeline/` ändern, nie die GLB-Dateien selbst. Alle Spieler teilen sich Körper, Skelett, Kleidung und Clips; neue Spieler sind Einträge in `art/pipeline/players.py`.
+- Figuren und Bewegungen nur über `art/pipeline/` ändern, nie die GLB-Dateien selbst. Alle Spieler teilen sich Skelett, Kleidung und Clips und bestehen aus Bausteinen (`shared/roster.js`, Anleitung „Kader erweitern“ in `art/README.md`).
+- Listen in `shared/roster.js`, `FACES`, `BUILDS`, `STYLES` und `MODELS` nur hinten erweitern (Netzwerkformat und gespeicherte Auswahl). `PLAYERS[i]` gehört zu `FACES[i]`.
+- Aussehen ist reine Darstellung und darf nie in die Spiellogik. Fremde Angaben immer durch `cleanLook()`; online besetzt der Server (`dressRoster()`), der Browser nur im Solo-Modus.
+- Aussehen und Trikot wechseln über `Figure.dress()`/`wear()`, nie durch eine neue Figur. Verschobene Netze (`shape()`) sind gemeinsam, also nie freigeben oder verändern.
+- Statur skaliert nur die Breite (`WIDE`, `client/figure.js`); `mover.size` muss mitgehen, sonst rutschen die Füße.
 - Clips bewegen die Figur nie von der Stelle. Ort und Drehung setzt allein `Figure.update()` aus der Spielphysik.
 - Stadion und Zuschauer nur über `art/pipeline/stadium.py` und `crowd.py` ändern. Tormaße, Plätze und Materialnamen prüft `test/arena.test.js`.
 - Zuschauer nie als einzelne Objekte: alle laufen über `buildCrowd()` (`client/crowd.js`), Haltungen stecken in einer Datentextur. `update(cam)` muss die Kamera bekommen, die gezeichnet wird, sonst fehlen Reihen. Sie dürfen nicht in `fuse()` geraten.

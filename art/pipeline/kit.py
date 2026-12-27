@@ -131,7 +131,7 @@ def keeper(B, log=print):
     a, t, b = tube('glove', lambda tu, tf: (.84 - tf) * .3, lambda tu, tf: tu * 0 - 1, lambda tu, tf: .0045 + .0030 * step(tf, 1.0, .92), 1, 1); hj, fj = J['handL'], J['fingL']; d = H.unit(fj - hj); ac = H.unit(np.cross(d, np.array([0, 1., 0]))); n = H.normals(a, t); back = np.cross(d, ac); lab = ((n[t].mean(1) @ back) > 0).astype(int)
     for _ in range(12):                                                  # Handrücken und Handfläche: Grenze glätten
         s = np.zeros(len(a)); c_ = np.zeros(len(a)); np.add.at(s, t.ravel(), np.repeat(lab, 3)); np.add.at(c_, t.ravel(), 1); lab = ((s / c_)[t].mean(1) > .5).astype(int)
-    out['glove'] = Part('glove', a, t, b, lab, seam_edges(a, t, lab), y=a[:, 1], ring=H.border(t)); log('Torwartteile', len(out['long'].t), len(out['glove'].t))
+    out['glove'] = Part('glove', a, t, b, lab, seam_edges(a, t, lab), y=a[:, 1], ring=H.border(t)); a, t, b = tube('tape', lambda tu, tf: (.80 - tf) * .3, lambda tu, tf: (tf - .93) * .3, lambda tu, tf: .0034 + tu * 0, 2, 1); side = (a - c(a)) @ oth; t, (a, b, side), lab = H.cut(t, side, [a, b, side], labels=np.zeros(len(t), int)); lab = (side[t].mean(1) < 0).astype(int); out['tape'] = Part('tape', a, t, b, lab, seam_edges(a, t, lab, lambda mid, x, y: ((mid - c(mid)) @ ref) > 0), y=a[:, 1], ring=H.border(t)); log('Torwartteile', len(out['long'].t), len(out['glove'].t))
     for k_ in out.values(): flat(k_)
     big = [i for i in np.unique(out['glove'].isl) if (out['glove'].isl == i).sum() < 40]; g = out['glove']; keep = ~np.isin(g.isl, big); g.t, g.uv, g.isl, g.lab = g.t[keep], g.uv[keep], g.isl[keep], g.lab[keep]; return out
 
@@ -145,7 +145,7 @@ def flat(part):
     """Abwicklung eines Kleidungsstücks, Blick von außen, oben ist oben."""
     def refs(P):
         c = P.mean(0)
-        if part.name in ('long', 'glove'): return np.stack([-P[:, 2], P[:, 1]], 1)
+        if part.name in ('long', 'glove', 'tape'): return np.stack([-P[:, 2], P[:, 1]], 1)
         if part.name == 'sock': return np.stack([-P[:, 0], P[:, 1]], 1) * [1e-3, 1]
         if part.name == 'jersey' and abs(c[0]) > .12: return np.stack([-np.sign(c[0]) * P[:, 2], P[:, 1]], 1)
         return np.stack([P[:, 0] * (1 if c[2] > 0 else -1), P[:, 1]], 1)

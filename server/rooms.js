@@ -4,6 +4,7 @@ import { createMatch, stepMatch, snapshot, selfState, queueInput, setBot } from 
 import { TICK } from '../shared/core.js';
 import { cleanVenue, pickVenue } from '../shared/venues.js';
 import { pickKits, cleanKit, cleanNumber } from '../shared/kits.js';
+import { cleanLook, dressRoster, PLAYERS } from '../shared/roster.js';
 
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const MODES = ['1', '2', 'duel'];
@@ -34,7 +35,7 @@ export class Rooms {
       this.push(r);
       return old;
     }
-    const c = { id: 'p' + this.nextId++, token: randomBytes(16).toString('hex'), send, name: 'Spieler', team: 0, ready: 0, pad: 0, kit: 0, nr: 0, room: null, j: -1, gone: 0 };
+    const c = { id: 'p' + this.nextId++, token: randomBytes(16).toString('hex'), send, name: 'Spieler', team: 0, ready: 0, pad: 0, kit: 0, nr: 0, look: null, room: null, j: -1, gone: 0 };
     this.tokens.set(c.token, c);
     send('hi', { id: c.id, token: c.token, resumed: 0 });
     return c;
@@ -90,7 +91,7 @@ export class Rooms {
       if (r.members.length >= this.size(r)) return c.send('err', 'Lobby ist voll');
     }
     if (!r) return c.send('err', 'Der Server ist gerade voll. Bitte später erneut versuchen.');
-    Object.assign(c, { name: cleanName(d.name), pad: d.pad ? 1 : 0, kit: cleanKit(d.kit), nr: cleanNumber(d.nr), ready: r.quick ? 1 : 0, team: this.count(r, 0) <= this.count(r, 1) ? 0 : 1, room: r, j: -1 });
+    Object.assign(c, { name: cleanName(d.name), pad: d.pad ? 1 : 0, kit: cleanKit(d.kit), nr: cleanNumber(d.nr), look: cleanLook(d.look), ready: r.quick ? 1 : 0, team: this.count(r, 0) <= this.count(r, 1) ? 0 : 1, room: r, j: -1 });
     r.members.push(c);
     this.push(r);
   }
@@ -109,6 +110,7 @@ export class Rooms {
     if ('pad' in d) c.pad = d.pad ? 1 : 0;
     if ('kit' in d) c.kit = cleanKit(d.kit);
     if ('nr' in d) c.nr = cleanNumber(d.nr);
+    if ('look' in d) c.look = cleanLook(d.look);
     if (!r) return;
     if (!r.match) {
       if ('ready' in d) c.ready = d.ready ? 1 : 0;
@@ -147,10 +149,11 @@ export class Rooms {
 
   start(r) {
     r.startAt = 0;
-    const roster = r.members.map((p, j) => { p.j = j; return { peer: p.id, name: p.name, team: p.team, nr: p.nr, bot: 0 }; });
+    const roster = r.members.map((p, j) => { p.j = j; return { peer: p.id, name: p.name, team: p.team, nr: p.nr, look: p.look, bot: 0 }; });
     let n = 0;
     for (const t of [0, 1]) while (roster.filter(x => x.team === t).length < this.size(r) / 2) roster.push({ peer: 'bot' + n, name: 'Bot ' + ++n, team: t, bot: 1 });
-    r.roster = roster; r.ground = pickVenue(r.venue);
+    r.roster = dressRoster(roster, randomInt(PLAYERS.length));      // Aussehen legt der Server fest, damit alle dieselben Spieler sehen
+    r.ground = pickVenue(r.venue);
     r.kits = pickKits(...[0, 1].map(t => r.members.find(p => p.team === t)?.kit ?? null));     // der erste Spieler eines Teams bestimmt das Trikot
     r.match = createMatch({ roster, time: this.matchTime, mode: r.mode === 'duel' ? 'duel' : 'match', level: r.level });
     r.acc = 0; r.since = 0; this.log(`Match ${r.code} startet (${r.mode}, ${r.members.length} Spieler), laufend: ${this.active}`);

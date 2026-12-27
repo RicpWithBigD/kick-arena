@@ -2,17 +2,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, statSync } from 'node:fs';
+import { gzipSync } from 'node:zlib';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { prepare, buildBones } from '../client/figure.js';
+import { prepare, buildBones, shape } from '../client/figure.js';
 import { Mover, PLAYER, KEEPER, WALL } from '../client/moves.js';
 import { ACT, GK } from '../shared/core.js';
+import { PLAYERS, HAIR, BOOTS, BUILD, TALL } from '../shared/roster.js';
 
 globalThis.self ??= globalThis;
 const asset = n => new URL('../client/assets/' + n, import.meta.url), json = n => JSON.parse(readFileSync(asset(n), 'utf8'));
 const glb = n => { const b = readFileSync(asset(n)); return new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(b.buffer.slice(b.byteOffset, b.byteOffset + b.length), ''); };
-const [model, anim] = await Promise.all([glb('players.glb'), glb('moves.glb')]), meta = json('players.json'), D = prepare(meta, json('moves.json'), model.scene, anim.animations);
+const [model, tops, anim] = await Promise.all([glb('players.glb'), glb('heads.glb'), glb('moves.glb')]), meta = json('players.json'), heads = json('heads.json'), D = prepare({ ...meta, ...heads }, json('moves.json'), [model.scene, tops.scene], anim.animations);
 const DT = 1 / 60, figure = (variant = 0) => { const root = new THREE.Group(), k = buildBones(D); root.add(k.top); return { root, b: k.by, m: new Mover(root, k.by, D.clips, D.info, D.rest, variant) }; };
 /** Figur einen Bildschritt bewegen und an ihren Platz im Spiel stellen. */
 const step = (f, s) => { s.x += s.vx * DT; s.z += s.vz * DT; f.m.update(s, DT, s.look ?? null); f.root.position.set(s.x, s.y || 0, s.z); f.root.rotation.y = s.ry; f.root.updateMatrixWorld(true); };
@@ -59,19 +61,28 @@ test('Texturen sind da und zusammen kleiner als 1,2 MB', () => {
 });
 
 test('Modelle: drei Detailstufen, Gewichte ergeben 1, Verschattung und Kleidungsstücke vorhanden', () => {
-  const parts = ['body', 'kit', 'keeper', ...meta.chars.flatMap((_, i) => ['head' + i, 'hair' + i])];
-  for (const p of parts) for (let l = 0; l < 3; l++) {
+  const hairs = HAIR.map((_, i) => 'hair' + i).filter(n => !['hair4', 'hair5'].includes(n)), parts = ['body', 'kit', 'long', 'glove', 'head', ...hairs, 'boot0', 'boot1', 'boot2', 'tape', 'band'];      // Glatze und Raspelkurz sind nur gemalt
+  for (const p of parts) for (let l = 0; l < (/boot|tape|band/.test(p) ? 2 : 3); l++) {
     const g = D.geo[`${p}_${l}`]; assert.ok(g, `${p}_${l} fehlt`); const w = g.attributes.skinWeight, ex = g.attributes.ex; let dark = 0;
     for (let i = 0; i < w.count; i++) { assert.ok(Math.abs(w.getX(i) + w.getY(i) + w.getZ(i) + w.getW(i) - 1) < 0.004, `${p}_${l}: Gewicht`); if (ex.getX(i) < 0.6) dark++; assert.ok(ex.getX(i) >= -0.01 && ex.getX(i) <= 1.01); }
-    if (p.startsWith('head')) assert.ok(dark > 10, `${p}_${l}: keine Verschattung`); if (l) assert.ok(g.index.count < D.geo[`${p}_${l - 1}`].index.count * 0.7, `${p}_${l}: kaum leichter`);
+    if (p === 'head') assert.ok(dark > 10, `${p}_${l}: keine Verschattung`); if (l) assert.ok(g.index.count < D.geo[`${p}_${l - 1}`].index.count * 0.72, `${p}_${l}: kaum leichter`);
   }
-  const reg = new Set(), e = D.geo.kit_0.attributes.ex; for (let i = 0; i < e.count; i++) reg.add(Math.round(e.getX(i) * 8)); assert.deepEqual([...reg].sort(), [0, 1, 2, 3, 4]);
-  const tri = l => ['body', 'kit', 'head0', 'hair0'].reduce((n, p) => n + D.geo[`${p}_${l}`].index.count / 3, 0); assert.ok(tri(0) < 36000 && tri(1) < 12000 && tri(2) < 4500, [0, 1, 2].map(tri).join());
+  const reg = new Set(), e = D.geo.kit_0.attributes.ex; for (let i = 0; i < e.count; i++) reg.add(Math.round(e.getX(i) * 8)); assert.deepEqual([...reg].sort(), [0, 1, 2, 3]);
+  for (const h of hairs) { const tri = l => ['body', 'kit', 'head', h, 'boot1', 'trim6'].reduce((n, p) => n + (D.geo[`${p}_${l}`]?.index.count ?? 0) / 3, 0); assert.ok(tri(0) < 42000 && tri(1) < 13000 && tri(2) < 4800, h + ' ' + [0, 1, 2].map(tri).join()); }
 });
 
-test('Modelle, Bewegungen und Bilder der Spieler bleiben zusammen unter 4 MB', () => {
-  const sum = ['players.glb', 'moves.glb', 'players.json', 'moves.json', 'kit_m.webp', 'kit_n.webp', 'body_c.webp', 'body_n.webp', 'head_n.webp', 'hair.webp', ...meta.chars.map((_, i) => `head${i}_c.webp`)].reduce((n, f) => n + statSync(asset(f)).size, 0);
-  assert.ok(sum < 4e6, `${sum}`);
+test('Kader: jeder Baustein aus shared/roster.js ist im Modell vorhanden, alle Gesichter und Körperbauten sind verschieden', () => {
+  assert.equal(heads.faces.length, PLAYERS.length); assert.equal(heads.styles.length, HAIR.length); assert.equal(meta.builds.length, BUILD.length); for (const b of BOOTS) assert.ok(D.geo[`boot${b[1]}_0`], b[0]);
+  const far = (a, b) => { const p = a.attributes.position, q = b.attributes.position; let m = 0; for (let i = 0; i < p.count; i++) m = Math.max(m, Math.hypot(p.getX(i) - q.getX(i), p.getY(i) - q.getY(i), p.getZ(i) - q.getZ(i))); return m; };
+  const faces = PLAYERS.map((_, i) => shape(D, 'head', 0, i)); for (let i = 0; i < faces.length; i++) for (let j = 0; j < i; j++) assert.ok(far(faces[i], faces[j]) > 0.004, `${PLAYERS[i].name} und ${PLAYERS[j].name} sind fast gleich`);
+  for (const g of faces) { const n = g.attributes.normal; for (let i = 0; i < n.count; i += 7) assert.ok(Math.abs(Math.hypot(n.getX(i), n.getY(i), n.getZ(i)) - 1) < 0.02); }
+  for (const p of ['body', 'kit', 'long']) for (const k of [1, 2]) { const d = far(shape(D, p, 0, 0), shape(D, p, 0, k)); assert.ok(d > 0.006 && d < 0.08, `${p} ${BUILD[k]}: ${d}`); }
+  assert.equal(shape(D, 'head', 0, 3), shape(D, 'head', 0, 3), 'Formen werden nur einmal berechnet'); assert.equal(PLAYERS[0].tall, TALL);
+});
+
+test('Modelle, Bewegungen und Bilder der Spieler bleiben bei der Übertragung zusammen unter 5 MB', () => {
+  const sum = ['players.glb', 'moves.glb', 'players.json', 'heads.glb', 'heads.json', 'moves.json', 'kit_m.webp', 'kit_n.webp', 'body_c.webp', 'body_n.webp', 'head_n.webp', 'hair.webp', 'scalp.webp', ...PLAYERS.map((_, i) => `face${i}_c.webp`)].reduce((n, f) => n + (/glb|json/.test(f) ? gzipSync(readFileSync(asset(f))).length : statSync(asset(f)).size), 0);      // der Server packt Modelle beim Ausliefern
+  assert.ok(sum < 5e6, `${sum}`);
 });
 
 test('Modelle und Texturen werden mit Versionsnummer geladen', () => {

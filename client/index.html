@@ -7,7 +7,7 @@
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚽</text></svg>">
 <link rel="stylesheet" href="/client/style.css">
 <script type="importmap">{ "imports": { "three": "/vendor/three/build/three.module.js", "three/addons/": "/vendor/three/addons/" } }</script>
-<link rel="modulepreload" href="/vendor/three/build/three.module.js"><link rel="modulepreload" href="/vendor/three/build/three.core.js"><link rel="modulepreload" href="/vendor/three/addons/loaders/GLTFLoader.js"><link rel="modulepreload" href="/vendor/three/addons/libs/meshopt_decoder.module.js"><link rel="modulepreload" href="/client/arena.js"><link rel="modulepreload" href="/client/audio.js"><link rel="modulepreload" href="/client/camera.js"><link rel="modulepreload" href="/client/crowd.js"><link rel="modulepreload" href="/client/director.js"><link rel="modulepreload" href="/client/figure.js"><link rel="modulepreload" href="/client/game.js"><link rel="modulepreload" href="/client/input.js"><link rel="modulepreload" href="/client/moves.js"><link rel="modulepreload" href="/client/net.js"><link rel="modulepreload" href="/client/replay.js"><link rel="modulepreload" href="/client/stadium.js"><link rel="modulepreload" href="/client/touch.js"><link rel="modulepreload" href="/client/venues.js"><link rel="modulepreload" href="/client/world.js"><link rel="modulepreload" href="/shared/ball.js"><link rel="modulepreload" href="/shared/bot.js"><link rel="modulepreload" href="/shared/core.js"><link rel="modulepreload" href="/shared/duel.js"><link rel="modulepreload" href="/shared/keeper.js"><link rel="modulepreload" href="/shared/kick.js"><link rel="modulepreload" href="/shared/kits.js"><link rel="modulepreload" href="/shared/match.js"><link rel="modulepreload" href="/shared/party.js"><link rel="modulepreload" href="/shared/player.js"><link rel="modulepreload" href="/shared/referee.js"><link rel="modulepreload" href="/shared/venues.js">
+<link rel="modulepreload" href="/vendor/three/build/three.module.js"><link rel="modulepreload" href="/vendor/three/build/three.core.js"><link rel="modulepreload" href="/vendor/three/addons/loaders/GLTFLoader.js"><link rel="modulepreload" href="/vendor/three/addons/libs/meshopt_decoder.module.js"><link rel="modulepreload" href="/client/arena.js"><link rel="modulepreload" href="/client/audio.js"><link rel="modulepreload" href="/client/camera.js"><link rel="modulepreload" href="/client/crowd.js"><link rel="modulepreload" href="/client/director.js"><link rel="modulepreload" href="/client/figure.js"><link rel="modulepreload" href="/client/game.js"><link rel="modulepreload" href="/client/input.js"><link rel="modulepreload" href="/client/moves.js"><link rel="modulepreload" href="/client/net.js"><link rel="modulepreload" href="/client/replay.js"><link rel="modulepreload" href="/client/stadium.js"><link rel="modulepreload" href="/client/touch.js"><link rel="modulepreload" href="/client/venues.js"><link rel="modulepreload" href="/client/world.js"><link rel="modulepreload" href="/shared/ball.js"><link rel="modulepreload" href="/shared/bot.js"><link rel="modulepreload" href="/shared/core.js"><link rel="modulepreload" href="/shared/duel.js"><link rel="modulepreload" href="/shared/keeper.js"><link rel="modulepreload" href="/shared/kick.js"><link rel="modulepreload" href="/shared/kits.js"><link rel="modulepreload" href="/shared/match.js"><link rel="modulepreload" href="/shared/party.js"><link rel="modulepreload" href="/shared/player.js"><link rel="modulepreload" href="/shared/referee.js"><link rel="modulepreload" href="/shared/roster.js"><link rel="modulepreload" href="/shared/venues.js">
 <script type="module" src="/client/main.js"></script>
 </head>
 <body>
@@ -28,7 +28,7 @@
     <div class="row seg" id="level"><button data-a="level:0">Leicht</button><button data-a="level:1">Normal</button><button data-a="level:2">Schwer</button></div>
     <label class="field">Stadion <select id="venue"></select></label>
   </section>
-  <div class="row"><button data-a="kits">Trikot</button><button data-a="options">Einstellungen</button><span id="net">Verbinde …</span></div>
+  <div class="row"><button data-a="kits">Umkleide</button><button data-a="options">Einstellungen</button><span id="net">Verbinde …</span></div>
 </main>
 
 <main id="lobby" class="screen">
@@ -40,14 +40,16 @@
   <label class="field">Stadion <select id="lobbyVenue"></select></label>
   <label class="check"><input type="checkbox" id="bots"> Freie Plätze mit Bots füllen</label></div>
   <p id="lobbyInfo"></p>
-  <div class="row"><button data-a="team" id="teamBtn">Team wechseln</button><button data-a="kits">Trikot</button><button data-a="ready" id="readyBtn">Bereit</button><button data-a="start" id="startBtn" class="primary">Match starten</button></div>
+  <div class="row"><button data-a="team" id="teamBtn">Team wechseln</button><button data-a="kits">Umkleide</button><button data-a="ready" id="readyBtn">Bereit</button><button data-a="start" id="startBtn" class="primary">Match starten</button></div>
   <button data-a="menu" class="quiet">Verlassen</button>
 </main>
 
 <main id="kit" class="screen">
-  <h1>Trikot</h1>
+  <h1>Umkleide</h1>
   <div id="stage" aria-label="Vorschau, zum Drehen wischen"></div>
+  <div class="row seg" id="tabs"><button data-a="tab:who">Spieler</button><button data-a="tab:hair">Frisur</button><button data-a="tab:gear">Ausrüstung</button><button data-a="tab:kit">Trikot</button></div>
   <div id="kits"></div>
+  <div id="tints"></div>
   <div class="row seg" id="kitSide"><button data-a="side:0">Heim</button><button data-a="side:1">Auswärts</button></div>
   <label class="field">Rückennummer <input type="number" id="nr" min="1" max="99" inputmode="numeric"></label>
   <div id="nrStep"><button data-a="nr:-1" aria-label="Nummer kleiner">−</button><button data-a="nr:1" aria-label="Nummer größer">+</button></div>

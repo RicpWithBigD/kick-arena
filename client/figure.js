@@ -1,39 +1,66 @@
 // Spielerfigur: Modelle aus Blender (art/README.md, assets/LIZENZEN.md) laden, einfärben und bewegen (moves.js).
-// Alle Figuren teilen sich Netze, Bilder und Clips; jede hat nur ein eigenes Skelett und eigene Trikotfarben.
+// Figuren sind aus Bausteinen zusammengesetzt (Körper, Gesicht, Frisur, Trikot, Schuhe, Zubehör). Netze, Bilder und Clips gibt es nur einmal; jede Figur hat ein eigenes Skelett und eigene Farben.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { Mover, WALL } from './moves.js';
+import { PLAYERS, TINT, BOOTS, GEAR, TALL, defaultLook } from '../shared/roster.js';
 
 export { WALL };
 /** Erhöhen, wenn sich Modelle oder Texturen ändern: Browser behalten sie sonst bis zu einer Stunde und mischen alt mit neu. */
-export const ASSET_V = 5;
+export const ASSET_V = 8;
 
 /** Dummys der Freistoßmauer. Alle übrigen Trikots stehen in shared/kits.js. */
 export const DUMMY = { pat: 1, jersey: 0x59626f, second: 0x434b57, trim: 0xf0b400, shorts: 0x333944, sock: 0x59626f, boot: 0x23272e, accent: 0x8a919c, plain: 1 };
 
 let data = null;
-/** Lädt Modelle, Texturen und Bewegungen einmalig. Muss vor der ersten Figur abgeschlossen sein. small: halbe Texturgröße fürs Handy. */
-export async function loadFigures(small = false) {
+/** Lädt Modelle, Texturen und Bewegungen einmalig. Muss vor der ersten Figur abgeschlossen sein. small: halbe Texturgröße fürs Handy, first: Gesichter, die sofort gebraucht werden. Die übrigen folgen im Hintergrund. */
+export async function loadFigures(small = false, first = []) {
   if (data) return;
   const url = n => new URL(`./assets/${n}?v=${ASSET_V}`, import.meta.url).href, json = async n => { const r = await fetch(url(n)); if (!r.ok) throw new Error('Spielermodell fehlt: ' + n); return r.json(); };
-  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), pic = async (n, size, color) => {
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), glb = n => loader.loadAsync(url(n)), pic = async (n, size, color) => {
     const r = await fetch(url(n)); if (!r.ok) throw new Error('Textur fehlt: ' + n); const w = small ? size / 2 : size, t = new THREE.Texture(await createImageBitmap(await r.blob(), { resizeWidth: w, resizeHeight: w, resizeQuality: 'high', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }));
     t.flipY = false; t.colorSpace = color ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = small ? 4 : 8; t.needsUpdate = true; return t;
   };
-  const [meta, info, model, anim, kitM, kitN, bodyC, bodyN, headN, hairT] = await Promise.all([json('players.json'), json('moves.json'), loader.loadAsync(url('players.glb')), loader.loadAsync(url('moves.glb')), pic('kit_m.webp', 2048), pic('kit_n.webp', 2048), pic('body_c.webp', 1024, 1), pic('body_n.webp', 512), pic('head_n.webp', 1024), pic('hair.webp', 512)]);
-  const heads = await Promise.all(meta.chars.map((c, i) => pic(`head${i}_c.webp`, 1024, 1)));
-  data = prepare(meta, info, model.scene, anim.animations);
-  Object.assign(data, { kitM, kitN, shard: shards(small ? 256 : 512) });
-  data.chars = meta.chars.map((c, i) => ({ ...c, skin: skin({ map: bodyC, normalMap: bodyN, color: new THREE.Color(...c.tone).multiplyScalar(2) }), head: skin({ map: heads[i], normalMap: headN }, true), hair: hair(hairT, c) }));
+  const [meta, heads, info, model, tops, anim, kitM, kitN, bodyC, bodyN, headN, hairT, scalp] = await Promise.all([json('players.json'), json('heads.json'), json('moves.json'), glb('players.glb'), glb('heads.glb'), glb('moves.glb'), pic('kit_m.webp', 2048), pic('kit_n.webp', 2048), pic('body_c.webp', 1024, 1), pic('body_n.webp', 512), pic('head_n.webp', 1024), pic('hair.webp', 512), pic('scalp.webp', 1024)]);
+  data = prepare({ ...meta, ...heads, tris: { ...meta.tris, ...heads.tris } }, info, [model.scene, tops.scene], anim.animations);
+  Object.assign(data, { kitM, kitN, headN, hairT, scalp, small, shard: shards(small ? 256 : 512), skins: heads.faces.map(c => skin({ map: bodyC, normalMap: bodyN, color: new THREE.Color(...c.tone).multiplyScalar(2) })) });
+  data.faces = heads.faces.map((c, i) => { const map = { value: plain(c.tone) }; let job = null; const f = { map, ready: false, load: () => (job ??= pic(`face${i}_c.webp`, 1024, 1).then(t => { map.value = t; f.ready = true; }, e => { job = null; throw e; })) }; return f; });
+  await Promise.all([...new Set(first)].map(i => data.faces[i]?.load()));
+}
+/** Restliche Gesichter nacheinander holen, ohne den Start aufzuhalten. */
+export async function loadRest() { for (const f of data.faces) try { await f.load(); } catch (e) { console.warn(e); } }
+export const faceReady = i => data.faces[i].ready;
+/** Platzhalter in Hautfarbe, bis das Gesicht geladen ist. */
+function plain(tone) { const c = new THREE.Color(...tone).convertLinearToSRGB(), t = new THREE.DataTexture(new Uint8Array([c.r * 255, c.g * 255, c.b * 255, 255]), 1, 1); t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t; }
+
+/** Netze und Skelett aus den geladenen Szenen lesen. Auch von den Tests benutzt. */
+export function prepare(meta, info, scenes, animations) {
+  const geo = {}, morph = {}, bones = []; let first = null;
+  for (const scene of scenes) { scene.updateMatrixWorld(true); scene.traverse(o => { if (o.isSkinnedMesh) {
+    first ??= o; const g = o.geometry; if (g.attributes.uv1) { g.setAttribute('ex', g.attributes.uv1); g.deleteAttribute('uv1'); } g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.95, 0), 1.6);
+    if (g.morphAttributes.position) { morph[o.name] = Object.keys(o.morphTargetDictionary).map(k => ({ name: k, by: g.morphAttributes.position[o.morphTargetDictionary[k]] })); g.morphAttributes = {}; } geo[o.name] = g;
+  } }); }
+  const sk = first.skeleton; for (const b of sk.bones) bones.push({ name: b.name, parent: sk.bones.indexOf(b.parent), pos: b.position.clone(), rot: b.quaternion.clone() });
+  return { meta, info, geo, morph, bones, inv: sk.boneInverses, rest: Object.fromEntries(sk.bones.map((b, i) => [b.name, sk.boneInverses[i]])), clips: Object.fromEntries(animations.map(a => [a.name, a])) };
 }
 
-/** Netze und Skelett aus der geladenen Szene lesen. Auch von den Tests benutzt. */
-export function prepare(meta, info, scene, animations) {
-  const geo = {}, bones = []; let first = null; scene.updateMatrixWorld(true);
-  scene.traverse(o => { if (o.isSkinnedMesh) { first ??= o; const g = o.geometry; if (g.attributes.uv1) { g.setAttribute('ex', g.attributes.uv1); g.deleteAttribute('uv1'); } g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.95, 0), 1.6); geo[o.name] = g; } });
-  const sk = first.skeleton; for (const b of sk.bones) bones.push({ name: b.name, parent: sk.bones.indexOf(b.parent), pos: b.position.clone(), rot: b.quaternion.clone() });
-  return { meta, info, geo, bones, inv: sk.boneInverses, rest: Object.fromEntries(sk.bones.map((b, i) => [b.name, sk.boneInverses[i]])), clips: Object.fromEntries(animations.map(a => [a.name, a])) };
+/** Netz eines Bausteins in Detailstufe l. k: Form (Gesicht oder Körperbau, 0 = Grundform). Formen teilen sich alles außer den Punkten und entstehen erst, wenn sie jemand trägt. */
+export function shape(d, name, l, k = 0) {
+  const key = `${name}_${l}`, base = d.geo[key], by = k && d.morph[key]?.[k - 1].by; if (!by) return base; const id = `${key}:${k}`; if (d.geo[id]) return d.geo[id];
+  const g = d.geo[id] = new THREE.BufferGeometry(), p = base.attributes.position, n = p.count, pos = new Float32Array(n * 3), old = new Float32Array(n * 3); g.setIndex(base.index); for (const a in base.attributes) g.setAttribute(a, base.attributes[a]); g.boundingSphere = base.boundingSphere;
+  for (let i = 0; i < n; i++) for (let a = 0; a < 3; a++) pos[i * 3 + a] = (old[i * 3 + a] = p.getComponent(i, a)) + by.getComponent(i, a);
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); if (name !== 'head') return g;
+  const weld = d.geo[key].userData.weld ??= welded(old), N = base.attributes.normal, was = normals(old, base.index, weld), now = normals(pos, base.index, weld), out = new Float32Array(n * 3), v = new THREE.Vector3();      // Lichtkanten folgen dem neuen Gesicht
+  for (let i = 0; i < n; i++) v.set(N.getX(i) + now[i * 3] - was[i * 3], N.getY(i) + now[i * 3 + 1] - was[i * 3 + 1], N.getZ(i) + now[i * 3 + 2] - was[i * 3 + 2]).normalize().toArray(out, i * 3);
+  g.setAttribute('normal', new THREE.BufferAttribute(out, 3)); return g;
+}
+/** Punkte an Bildnähten liegen doppelt im Netz: gemeinsame Nummer je Ort. */
+function welded(p) { const seen = new Map(), out = new Uint32Array(p.length / 3); for (let i = 0; i < out.length; i++) { const k = `${Math.round(p[i * 3] * 2e4)},${Math.round(p[i * 3 + 1] * 2e4)},${Math.round(p[i * 3 + 2] * 2e4)}`; if (!seen.has(k)) seen.set(k, i); out[i] = seen.get(k); } return out; }
+function normals(p, index, weld) {
+  const s = new Float32Array(p.length), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  for (let i = 0; i < index.count; i += 3) { const [x, y, z] = [0, 1, 2].map(k => index.getX(i + k)); a.fromArray(p, x * 3); b.fromArray(p, y * 3).sub(a); c.fromArray(p, z * 3).sub(a); b.cross(c); for (const j of [x, y, z]) { const w = weld[j] * 3; s[w] += b.x; s[w + 1] += b.y; s[w + 2] += b.z; } }
+  const out = new Float32Array(p.length); for (let i = 0; i < weld.length; i++) a.fromArray(s, weld[i] * 3).normalize().toArray(out, i * 3); return out;
 }
 
 /** Eigenes Skelett für eine Figur. */
@@ -54,21 +81,25 @@ function shade(s, occ = 'vEx.x') {
       #include <opaque_fragment>`);
 }
 
-/** Haut: Licht streut an der Schattengrenze rötlich weiter, sonst wirkt sie wie Plastik. Beim Kopf ist vEx.y = 1 das Auge: glatt und nass. */
+/** Haut: Licht streut an der Schattengrenze rötlich weiter, sonst wirkt sie wie Plastik. Beim Kopf (face: Kopfhaut der Frisur und Haarfarbe) ist vEx.y = 1 das Auge: glatt und nass. */
 function skin(o, face) {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.5, ...o }); m.normalScale.setScalar(0.8);
   m.onBeforeCompile = s => {
-    shade(s); if (face) s.fragmentShader = after(after(s.fragmentShader, 'roughnessmap_fragment', 'roughnessFactor = mix(roughnessFactor, 0.07, vEx.y);'), 'normal_fragment_maps', 'normal = normalize(mix(normal, nonPerturbedNormal, vEx.y));');
+    shade(s); if (face) { Object.assign(s.uniforms, face); s.fragmentShader = after(s.fragmentShader, 'common', 'uniform sampler2D uScalp; uniform vec2 uTile; uniform vec3 uTint;').replace('#include <map_fragment>', `#include <map_fragment>
+      float stub = texture2D(uScalp, (uTile + clamp(vMapUv, 0.01, 0.99)) * 0.25).r * (1.0 - vEx.y); diffuseColor.rgb = diffuseColor.rgb * (1.0 - 0.78 * stub) + uTint * 0.5 * stub;`); }
+    if (face) s.fragmentShader = after(after(s.fragmentShader, 'roughnessmap_fragment', 'roughnessFactor = mix(roughnessFactor, 0.07, vEx.y);'), 'normal_fragment_maps', 'normal = normalize(mix(normal, nonPerturbedNormal, vEx.y));');
     s.fragmentShader = before(s.fragmentShader, 'opaque_fragment', `float edge = pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 2.5); vec3 lit = reflectedLight.directDiffuse; float mid = dot(lit, vec3(0.33)) / max(dot(diffuseColor.rgb, vec3(0.33)), 0.01);
       outgoingLight += diffuseColor.rgb * vec3(0.15, 0.035, 0.018) * (0.3 + edge + 0.9 * smoothstep(0.0, 0.12, mid) * smoothstep(0.42, 0.12, mid)) * occ${face ? ' * (1.0 - vEx.y)' : ''};`);
   }; m.customProgramCacheKey = () => (face ? 'kopf' : 'haut'); return m;
 }
 
 /** Haare: Strähnenbild (Helligkeit, Deckung) mal Haarfarbe, am Ansatz läuft die Kappe aus. Glanz sitzt quer zur Strähne. */
-function hair(map, c) {
-  const m = new THREE.MeshStandardMaterial({ map, color: new THREE.Color(...c.hair), roughness: 0.78, envMapIntensity: 0.35, alphaTest: 0.4, alphaToCoverage: true, side: THREE.DoubleSide });
+function hair(map, u) {
+  const m = new THREE.MeshStandardMaterial({ map, roughness: 0.78, envMapIntensity: 0.35, alphaTest: 0.4, alphaToCoverage: true, side: THREE.DoubleSide });
   m.onBeforeCompile = s => {
-    shade(s); s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', 'vec4 h = texture2D(map, vMapUv); diffuseColor.rgb *= pow(h.r, 1.3) * 2.1; float mip = max(0.0, log2(length(fwidth(vMapUv)) * 360.0)); diffuseColor.a = h.a * (1.0 + 0.45 * mip) * smoothstep(0.15, 0.85, vEx.y + (h.r - 0.5) * 0.7 * step(vEx.y, 0.98));');
+    Object.assign(s.uniforms, u); shade(s); s.vertexShader = after(after(s.vertexShader, 'common', 'uniform float uHang; uniform vec2 uMove;'), 'begin_vertex', 'float hang = uHang * smoothstep(1.70, 1.56, position.y); transformed += hang * vec3(0.013 * sin(uMove.x + position.y * 9.0) * uMove.y, 0.006 * abs(sin(uMove.x)) * uMove.y, -0.022 * uMove.y);');      // hängendes Haar schwingt im Schritt
+    s.fragmentShader = after(s.fragmentShader, 'normal_fragment_begin', 'normal *= faceDirection;');      // Karten sind von beiden Seiten gleich hell, sonst werden die Spitzen schwarz
+    s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', 'vec4 h = texture2D(map, vMapUv); diffuseColor.rgb *= pow(h.r, 1.3) * 2.1; float mip = max(0.0, log2(length(fwidth(vMapUv)) * 360.0)); diffuseColor.a = h.a * (1.0 + 0.45 * mip) * smoothstep(0.15, 0.85, vEx.y + (h.r - 0.5) * 0.7 * step(vEx.y, 0.98));');
   }; m.customProgramCacheKey = () => 'haar'; return m;
 }
 
@@ -88,7 +119,8 @@ function kitShader(s) {
   Object.assign(s.uniforms, this.userData.u); shade(s, '0.12 + 0.88 * mk.r');
   s.vertexShader = after(s.vertexShader, 'common', 'uniform vec2 uMove;'); s.vertexShader = after(s.vertexShader, 'begin_vertex', 'float loose = ex.y * uMove.y; transformed += normal * loose * (0.008 + 0.010 * sin(uMove.x * 2.0 + position.y * 14.0 + position.x * 9.0)); transformed.z -= loose * 0.010;');      // Saum flattert beim Laufen
   s.fragmentShader = after(s.fragmentShader, 'common', `uniform vec3 uJersey, uDark, uTrim, uShorts, uSock, uGlove, uBoot, uAccent; uniform sampler2D uNum, uMask, uShard; uniform float uHasNum, uPat, uSize; vec3 mk; float reg;
-    float printed(vec2 p) { return all(greaterThan(p, vec2(0.0))) && all(lessThan(p, vec2(1.0))) ? texture2D(uNum, p).a * uHasNum : 0.0; }`)
+    float inked(vec2 p, vec2 v) { return all(greaterThan(p, vec2(0.0))) && all(lessThan(p, vec2(1.0))) ? texture2D(uNum, vec2(p.x, v.x + p.y * v.y)).a * uHasNum : 0.0; }
+    float printed(vec2 p) { return inked(p, vec2(0.0, 0.8)); }`)
     .replace('occ = ', 'mk = texture2D(uMask, vNormalMapUv).rgb; reg = floor(vEx.x * 8.0 + 0.5); occ = ')
     .replace('#include <color_fragment>', `#include <color_fragment>
     float x = vRest.x, y = vRest.y, z = vRest.z, front = step(0.004, z); vec3 col; float w = length(fwidth(vNormalMapUv)) * uSize;
@@ -107,7 +139,7 @@ function kitShader(s) {
       float tone = abs(fract((x * 0.9 + y) * 9.0) - 0.5) * abs(fract((y - x * 0.9) * 9.0) - 0.5) * 4.0; col *= 0.965 + 0.07 * smoothstep(0.25, 0.75, tone);      // dezentes eingewebtes Rautenmuster
       col = mix(col, uTrim, mk.g);
       if (body > 0.5) {
-        float ink = front < 0.5 ? printed(vec2(0.5 - x / 0.25, (y - 1.3) / 0.27 + 0.5)) : printed(vec2(0.5 + (x + 0.075) / 0.088, (y - 1.372) / 0.092 + 0.5));
+        float ink = front < 0.5 ? max(printed(vec2(0.5 - x / 0.25, (y - 1.29) / 0.27 + 0.5)), inked(vec2(0.5 - x / 0.29, (y - 1.42) / 0.058 + 0.5), vec2(0.8, 0.2))) : printed(vec2(0.5 + (x + 0.075) / 0.088, (y - 1.372) / 0.092 + 0.5));
         if (uPat > 3.5 && uPat < 4.5 && front > 0.5) ink = 0.0;                          // die Schärpe ersetzt die Brustnummer
         col = mix(col, uTrim, ink);
         if (front > 0.5) {                                       // Wappen: Schild mit Rand und Balken
@@ -116,38 +148,62 @@ function kitShader(s) {
         }
       }
     } else if (reg < 2.5) { if (y > 0.905) discard; col = mix(uShorts, uJersey, mk.b); col = mix(col, uTrim, mk.g); col = mix(col, distance(uTrim, uShorts) > 0.35 ? uTrim : uJersey, front * printed(vec2(0.5 + (x - 0.135) / 0.078, (y - 0.745) / 0.082 + 0.5))); }
-    else if (reg < 3.5) { col = mix(uSock, uTrim, mk.g); col *= 1.0 - 0.13 * smoothstep(0.004, 0.0012, w) * (0.5 + 0.5 * sin(x * 1150.0)); }      // Rippstrick
+    else if (reg < 3.5) {                                        // Stutzen greifen das Muster des Trikots auf
+      float s = 0.0, e = max(w, 0.0015); if (uPat > 1.5 && uPat < 2.5) s = smoothstep(0.5 - e * 26.0, 0.5 + e * 26.0, abs(fract(y * 13.0) - 0.5) * 2.0); else if (uPat > 2.5 && uPat < 3.5) s = smoothstep(0.29 + e, 0.29 - e, y); else if (uPat > 3.5 && uPat < 4.5) s = smoothstep(0.024 + e, 0.024 - e, abs(y - 0.33 - abs(z) * 0.5)); else if (uPat > 4.5 && uPat < 5.5) s = smoothstep(0.012 + e, 0.012 - e, min(abs(y - 0.40), abs(y - 0.35))); else if (uPat > 5.5 && uPat < 6.5) s = smoothstep(0.42, 0.14, y); else if (uPat > 6.5) s = smoothstep(e, -e, max(abs(z + (y - 0.31) * 0.4) - 0.045 * clamp((0.40 - y) / 0.16, 0.0, 1.0), abs(y - 0.31) - 0.085));
+      col = mix(uSock, distance(uSock, uDark) > 0.22 ? uDark : uJersey, s); col = mix(col, uTrim, mk.g); col *= 1.0 - 0.13 * smoothstep(0.004, 0.0012, w) * (0.5 + 0.5 * sin(x * 1150.0)); }      // Rippstrick
     else if (reg < 4.5) { col = mix(mix(uBoot, uAccent, mk.g), vec3(0.9), mk.b); }
-    else col = mix(uGlove, uDark, mk.g);
+    else if (reg < 6.5) col = mix(uGlove, uDark, mk.g);
+    else col = uTrim;
     if (reg < 2.5 || reg > 4.5 && reg < 5.5) { vec2 k = vNormalMapUv * uSize * vec2(1500.0, 1150.0); col *= 1.0 - 0.12 * smoothstep(0.0022, 0.0008, w) * (0.5 - 0.5 * sin(k.x) * sin(k.y + 1.57 * step(0.0, sin(k.x * 0.5)))); }
     diffuseColor.rgb = col * (0.8 + 0.2 * smoothstep(0.1, 0.8, mk.r));`);
-  s.fragmentShader = after(s.fragmentShader, 'roughnessmap_fragment', 'if (reg > 3.5 && reg < 4.5) roughnessFactor = 0.34; else if (reg > 5.5) roughnessFactor = 0.62;');
+  s.fragmentShader = after(s.fragmentShader, 'roughnessmap_fragment', 'if (reg > 3.5 && reg < 4.5) roughnessFactor = 0.34; else if (reg > 5.5 && reg < 6.5) roughnessFactor = 0.62;');
   s.fragmentShader = before(s.fragmentShader, 'opaque_fragment', 'if (reg < 3.5) outgoingLight += diffuseColor.rgb * occ * 0.16 * pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 3.0);');
 }
 
-function numberTexture(text, color) {
-  const c = document.createElement('canvas'); c.width = c.height = 256;
-  const x = c.getContext('2d'); x.font = "700 236px 'Bahnschrift Condensed','Bahnschrift','Arial Narrow',sans-serif"; x.textAlign = 'center'; x.textBaseline = 'alphabetic'; x.fillStyle = color; x.fillText(text, 128, 212, 240);
+/** Rückennummer (untere vier Fünftel) und Name darüber in einem Bild. */
+function print(number, name) {
+  const w = data.small ? 256 : 512, k = w / 256, c = document.createElement('canvas'); c.width = w; c.height = w * 1.25; const x = c.getContext('2d'); x.scale(k, k); x.textAlign = 'center'; x.textBaseline = 'alphabetic'; x.fillStyle = '#fff';
+  x.font = "700 236px 'Bahnschrift Condensed','Bahnschrift','Arial Narrow',sans-serif"; x.fillText(number, 128, 276, 240); x.font = "700 50px 'Bahnschrift SemiCondensed','Bahnschrift','Arial Narrow',sans-serif"; x.fillText(name.toUpperCase(), 128, 46, 248);
   const t = new THREE.CanvasTexture(c); t.anisotropy = 8; return t;
 }
 
+const SHOULDER = [0, -0.007, 0.012], WIDE = [1, 0.95, 1.055], HANG = [10, 13], NUDE = new THREE.MeshBasicMaterial();      // Schulterbreite und Statur je Körperbau, Frisuren mit hängendem Haar
+
 export class Figure {
-  constructor(kit, number = '', look = 0) {
-    const n = data.chars.length, c = this.char = data.chars[look % n], col = h => ({ value: new THREE.Color(h) }), k = look % n;
-    this.num = numberTexture(kit.plain ? '' : number, '#fff'); this.move = new THREE.Vector2(); this.variant = look;
-    const u = { uJersey: col(kit.jersey), uDark: col(kit.second), uTrim: col(kit.trim), uShorts: col(kit.shorts), uSock: col(kit.sock), uGlove: col(kit.glove ?? 0xffffff), uBoot: col(kit.boot), uAccent: col(kit.accent), uNum: { value: this.num }, uMask: { value: data.kitM }, uShard: { value: data.shard }, uHasNum: { value: kit.plain ? 0 : 1 }, uPat: { value: kit.pat }, uSize: { value: data.meta.atlas }, uMove: { value: this.move } };
-    const cloth = this.cloth = new THREE.MeshStandardMaterial({ roughness: 0.82, side: THREE.DoubleSide, normalMap: data.kitN, normalScale: new THREE.Vector2(1.7, 1.7) }); cloth.userData.u = u; cloth.onBeforeCompile = kitShader; cloth.customProgramCacheKey = () => 'trikot';
-    const { list, top, by } = buildBones(data); this.b = by; this.root = new THREE.Group(); this.skeleton = new THREE.Skeleton(list, data.inv); this.body = new THREE.Group(); this.body.add(top); this.root.add(this.body); this.meshes = [];
-    for (const [name, mat] of [['body', c.skin], ['kit', cloth], ...(kit.glove ? [['keeper', cloth]] : []), ['head' + k, c.head], ['hair' + k, c.hair]]) {
-      const m = new THREE.SkinnedMesh(data.geo[name + '_0'], mat); m.userData.part = name; m.bind(this.skeleton, new THREE.Matrix4()); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; this.body.add(m); this.meshes.push(m);
-    }
-    this.size = [1, 0.985, 0.975, 1.015][k]; this.body.scale.setScalar(this.size); this.mover = new Mover(this.body, by, data.clips, data.info, data.rest, look); this.mover.size = this.size; this.level = 0;
+  /** kit: Trikot · look: Aussehen aus shared/roster.js · variant: sorgt dafür, dass nicht alle gleich jubeln und atmen */
+  constructor(kit, number = '', look = defaultLook(0), { name = '', variant = 0 } = {}) {
+    const col = () => ({ value: new THREE.Color() }), num = v => ({ value: v }); this.move = new THREE.Vector2(); this.tint = col(); this.tile = num(new THREE.Vector2()); this.hang = num(0); this.face = num(null);
+    this.u = { uJersey: col(), uDark: col(), uTrim: col(), uShorts: col(), uSock: col(), uGlove: col(), uBoot: col(), uAccent: col(), uNum: num(null), uMask: num(data.kitM), uShard: num(data.shard), uHasNum: num(0), uPat: num(0), uSize: num(data.meta.atlas), uMove: num(this.move) };
+    this.cloth = new THREE.MeshStandardMaterial({ roughness: 0.82, side: THREE.DoubleSide, normalMap: data.kitN, normalScale: new THREE.Vector2(1.7, 1.7) }); this.cloth.userData.u = this.u; this.cloth.onBeforeCompile = kitShader; this.cloth.customProgramCacheKey = () => 'trikot';
+    this.headMat = skin({ map: data.faces[0].map.value, normalMap: data.headN }, { uScalp: num(data.scalp), uTile: this.tile, uTint: this.tint }); this.hairMat = hair(data.hairT, { uHang: this.hang, uMove: num(this.move) }); this.trimMat = hair(data.hairT, { uHang: num(0), uMove: num(this.move) });
+    const { list, top, by } = buildBones(data); this.b = by; this.root = new THREE.Group(); this.skeleton = new THREE.Skeleton(list, data.inv); this.body = new THREE.Group(); this.body.add(top); this.root.add(this.body); this.level = 0;
+    this.meshes = Object.fromEntries([['body', NUDE], ['kit', this.cloth], ['boot', this.cloth], ['long', this.cloth], ['glove', this.cloth], ['band', this.cloth], ['tape', this.cloth], ['head', this.headMat], ['hair', this.hairMat], ['trim', this.trimMat]].map(([part, mat]) => {
+      const m = new THREE.SkinnedMesh(data.geo.body_0, mat); m.bind(this.skeleton, new THREE.Matrix4()); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; this.body.add(m); return [part, m];
+    }));
+    this.mover = new Mover(this.body, by, data.clips, data.info, data.rest, variant); this.arms = ['L', 'R'].map(S => [by['armU' + S], by['armU' + S].position.clone(), new THREE.Vector3(S === 'L' ? 1 : -1, 0, 0).transformDirection(data.rest['clav' + S])]);
+    this.wear(kit, number, name); this.dress(look);
   }
 
-  /** Detailstufe: true = voll, false = leicht, 2 = nur Umriss (Schatten, weit weg). */
-  detail(v) { const l = v === true ? 0 : v === false ? 1 : v; if (l === this.level) return; this.level = l; for (const m of this.meshes) m.geometry = data.geo[`${m.userData.part}_${l}`]; }
+  /** Trikot, Nummer und Name wechseln, ohne die Figur neu zu bauen. */
+  wear(kit, number = '', name = '') {
+    const u = this.u; this.kit = kit; for (const [k, v] of [['uJersey', kit.jersey], ['uDark', kit.second], ['uTrim', kit.trim], ['uShorts', kit.shorts], ['uSock', kit.sock], ['uGlove', kit.glove ?? 0xffffff]]) u[k].value.set(v);
+    u.uPat.value = kit.pat; u.uHasNum.value = kit.plain ? 0 : 1; const text = kit.plain ? '' : `${number}|${name}`; if (text !== this.text) { this.text = text; u.uNum.value?.dispose(); u.uNum.value = print(kit.plain ? '' : String(number), kit.plain ? '' : name); } if (this.look) this.dress(this.look);
+  }
 
-  dispose() { this.root.removeFromParent(); this.skeleton.dispose(); this.mover.dispose(); this.cloth.dispose(); this.num.dispose(); }
+  /** Gesicht, Körperbau, Frisur, Haarfarbe, Schuhe und Zubehör wechseln: nur andere Netze und Farben, Skelett und Bewegung laufen weiter. */
+  dress(look) {
+    const [who, style, tint, boots, gear] = this.look = look, p = PLAYERS[who], g = GEAR[gear][1], shoe = BOOTS[boots], kit = this.kit, f = data.faces[who], natural = data.meta.faces[who].hair; f.load().then(() => { if (this.look?.[0] === who && !this.gone) this.headMat.map = f.map.value; }, e => console.warn(e)); this.headMat.map = f.map.value;
+    this.meshes.body.material = data.skins[who]; this.tint.value.setRGB(...(TINT[tint][1] ?? natural)); this.hairMat.color.copy(this.tint.value); this.trimMat.color.setRGB(...natural); this.tile.value.set(style % 4, Math.floor(style / 4)); this.hang.value = HANG.includes(style) ? 1 : 0;
+    this.u.uBoot.value.set(shoe[2] ?? kit.boot); this.u.uAccent.value.set(shoe[3] ?? kit.accent);
+    this.parts = { body: ['body', p.build], kit: ['kit', p.build], boot: ['boot' + shoe[1]], head: ['head', who], hair: ['hair' + style], trim: ['trim' + who], long: (g.sleeve || kit.glove !== undefined) && ['long', p.build], glove: kit.glove !== undefined && ['glove'], band: g.band && ['band'], tape: g.tape && kit.glove === undefined && !g.sleeve && ['tape'] };
+    this.size = p.tall / TALL; const w = this.size * WIDE[p.build]; this.body.scale.set(w, this.size, w); this.mover.size = w; this.b.head.scale.setScalar(this.size ** -0.6); for (const [bone, at, way] of this.arms) bone.position.copy(at).addScaledVector(way, SHOULDER[p.build]);      // kleine Spieler haben im Verhältnis größere Köpfe
+    this.level = -1; this.detail(0);
+  }
+
+  /** Detailstufe: true = voll, false = leicht, 2 = nur Umriss (Schatten). Bausteine ohne diese Stufe fallen weg. */
+  detail(v) { const l = v === true ? 0 : v === false ? 1 : v; if (l === this.level) return; this.level = l; for (const part in this.meshes) { const p = this.parts[part], g = p && shape(data, p[0], l, p[1]); this.meshes[part].visible = !!g; if (g) this.meshes[part].geometry = g; } }
+
+  dispose() { this.gone = true; this.root.removeFromParent(); this.skeleton.dispose(); this.mover.dispose(); for (const m of [this.cloth, this.headMat, this.hairMat, this.trimMat]) m.dispose(); this.u.uNum.value.dispose(); }
 
   /** s: { x, z, y, ry, vx, vz, act, dz, goalie, own, alert, wind } · look: Punkt, zu dem der Kopf schaut */
   update(s, dt, look) {

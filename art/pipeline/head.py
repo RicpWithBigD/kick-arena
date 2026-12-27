@@ -10,10 +10,16 @@ EYE = .135
 QUV = np.array([[H.VT[c[1]] for c in q] for q in H.BODY]) * [1, -1] + [0, 1]
 
 
+def skull(B):
+    """Anteil Schädeldach je Punkt. Dort sind alle Köpfe gleich, deshalb passt jede Frisur auf jedes Gesicht."""
+    if not hasattr(B, 'skull'): B.skull = np.clip(H.smooth(hairline(*B.v.T, marks(B.v), {})[:, None], H.QUADS, 9) * 1.9, 0, 1)
+    return B.skull
+
+
 def morph(B, shape):
-    """Punkte des Grundkörpers mit eigenem Kopf. Unterhalb des Halses bleibt alles gleich, damit der Kragen passt."""
-    if shape is None: return B.v.copy()
-    C = H.Body(shape); d = B.J['neck'] - C.J['neck']; y = B.v[:, 1]; m = step(y, B.J['neck'][1] - .035, B.J['neck'][1] + .045)[:, None]; m = np.where((np.abs(B.v[:, [0]]) > .2), 0, m); return B.v * (1 - m) + (C.v + d) * m
+    """Punkte des Grundkörpers mit eigenem Gesicht. Unterhalb des Halses und am Schädeldach bleibt alles gleich, damit Kragen und Haare passen."""
+    C = H.Body(shape).v; s = skull(B); k = s[:, 0] > .9; a, b = C[k], B.v[k]; q = np.clip(np.linalg.norm(b - b.mean(0), axis=1).mean() / np.linalg.norm(a - a.mean(0), axis=1).mean(), .95, 1.05); C = (C - a.mean(0)) * q + b.mean(0)
+    y = B.v[:, 1]; m = step(y, B.J['neck'][1] - .035, B.J['neck'][1] + .045)[:, None]; m = np.where((np.abs(B.v[:, [0]]) > .2), 0, m) * (1 - s); return B.v * (1 - m) + C * m
 
 
 def faces(B):
@@ -21,7 +27,7 @@ def faces(B):
 
 
 def throat(B):
-    """Der Hals vorn gehört in der Vorlage zum Rumpf und bekommt einen eigenen Platz unten links."""
+    """Der Hals vorn gehört in der Vorlage zum Rumpf und bekommt einen eigenen Platz im Streifen oben, neben dem Auge. Nichts darf sich dort überlappen."""
     c = B.v[H.QUADS].mean(1); u = QUV.mean(1); return np.nonzero((u[:, 0] < .6) & (u[:, 1] < .2) & (c[:, 1] > B.J['neck'][1] - .07) & (np.abs(c[:, 0]) < .13))[0]
 
 
@@ -30,7 +36,7 @@ def crop_uv(uv): return (uv - [CROP[0], CROP[2]]) / [CROP[1] - CROP[0], CROP[3] 
 
 def mesh(B, v):
     """Kopf mit Augen als ein Netz. Rückgabe: Punkte, Dreiecke, uv je Ecke, Gewichte, Kennung (0 Haut, 1 Auge)."""
-    f, g = faces(B), throat(B); lo, hi = QUV[g].reshape(-1, 2).min(0), QUV[g].reshape(-1, 2).max(0); q = np.concatenate([H.QUADS[f], H.QUADS[g]]); uv = np.concatenate([crop_uv(QUV[f]), (QUV[g] - lo) / (hi - lo) * [.205, .135] + [.006, .858]]); src = np.concatenate([QUV[f], QUV[g]]); t = np.concatenate([q[:, [0, 1, 2]], q[:, [0, 2, 3]]]); uv = np.concatenate([uv[:, [0, 1, 2]], uv[:, [0, 2, 3]]]); t, (p, w) = H.compact(t, [v, H.WEI]); w = H.smooth(w, t, 2)
+    f, g = faces(B), throat(B); lo, hi = QUV[g].reshape(-1, 2).min(0), QUV[g].reshape(-1, 2).max(0); q = np.concatenate([H.QUADS[f], H.QUADS[g]]); uv = np.concatenate([crop_uv(QUV[f]) * [1, .860] + [0, .140], (QUV[g] - lo) / (hi - lo) * [.205, .122] + [.150, .004]]); src = np.concatenate([QUV[f], QUV[g]]); t = np.concatenate([q[:, [0, 1, 2]], q[:, [0, 2, 3]]]); uv = np.concatenate([uv[:, [0, 1, 2]], uv[:, [0, 2, 3]]]); t, (p, w) = H.compact(t, [v, H.WEI]); w = H.smooth(w, t, 2)
     lab = np.zeros(len(t), int); E, _, _ = H.fit('low-poly', v); parts = [(p, t, uv, w, lab)]
     for s in (1, -1):
         e = E[E[:, 0] * s > 0]; c = (e.max(0) + e.min(0)) / 2; r = (e[:, 0].max() - e[:, 0].min()) / 2; c[2] = e[:, 2].max() - r; n, m = 9, 18; pts, uu = [[0, 0, 1.]], [[0, 0]]
@@ -54,22 +60,31 @@ def marks(v):
 
 
 def texture(B, v, look, size=1024, brow_png=None, log=print):
-    """Malt die Kopfhaut. look: skin, tone, hair (Farbe), beard 0..1, brow, iris, fade."""
+    """Malt die Kopfhaut. look: skin, tone, hair (Farbe), beard 0..1, brow, iris, freck. Die Kopfhaut unter den Haaren kommt im Spiel dazu (scalp)."""
     p, t, uv, w, lab = mesh(B, v); sk = lab == 0; tri, bar = P.raster(uv[sk], (size, size)); mask = tri >= 0; pos = P.at(p, tri, bar, t[sk]); nor = P.at(H.normals(p, t[sk]), tri, bar, t[sk]); src = np.asarray(Image.open(H.src(look['skin'])).convert('RGB'), float) / 255
     su, sv = np.moveaxis(P.at(B.src_uv, tri, bar), -1, 0); col = P.sample(src, su, sv); lin = P.linear(col); M = marks(v); X, Y, Z = np.moveaxis(pos, -1, 0); ax = np.abs(X); ey, ez = M['eye'][1], M['eye'][2]
     tone = np.array(look.get('tone', (1, 1, 1))); lin = lin * tone; hair = np.array(look['hair'])
     fine = P.noise3(pos, 2100., 8); n1 = P.noise3(pos, 900.); n2 = P.noise3(pos, 420., 3); n3 = P.noise3(pos, 60., 5)
     # Durchblutung: Wangen, Nase, Ohren etwas röter, um die Augen kühler
     red = np.exp(-(((ax - .048) / .022) ** 2 + ((Y - (ey - .040)) / .022) ** 2)) * step(Z, ez - .04, ez) + .8 * np.exp(-((ax / .016) ** 2 + ((Y - (ey - .035)) / .014) ** 2)) * step(Z, ez, ez + .02) + .7 * step(ax, .070, .082) * step(np.abs(Y - ey + .01), .045, .03); lin = lin * (1 + red[..., None] * np.array([.10, -.07, -.06]) * look.get('blush', 1)); lin = lin * (.96 + .08 * n3[..., None])
-    # Kopfhaut unter den Haaren
-    s = hairline(X, Y, Z, M, look); lin = lin * (1 - .72 * s[..., None]) + (hair * .55 + lin * .12) * .72 * s[..., None] * (.75 + .5 * n1[..., None])
+    if look.get('freck'):                                              # Sommersprossen auf Nase und Wangen
+        f = np.exp(-((ax / .062) ** 4 + ((Y - (ey - .030)) / .030) ** 4)) * step(Z, ez - .035, ez); f = f * step(P.noise3(pos, 330., 6) * .75 + n3 * .25, .60, .74) * look['freck']; lin = lin * (1 - f[..., None] * np.array([.22, .42, .52]))
     # Bartschatten: einzelne Stoppeln plus dunklere Haut darunter
     b = beard(X, Y, Z, M) * look.get('beard', .5); dots = step(fine * .7 + n1 * .3, .46, .70) * (.7 + .5 * n2); lin = lin * (1 - b[..., None] * np.array([.40, .34, .28])) * (1 - (b * dots)[..., None] * .42) + hair * (b * dots)[..., None] * .10
+    if look.get('full'): k = (np.clip(b * 1.25, 0, 1) * (.80 + .2 * dots))[..., None]; lin = lin * (1 - .88 * k) + hair * (.45 + .5 * fine[..., None]) * k      # unter dem Vollbart ist die Haut dunkel, sonst wirkt er löchrig
     # Brauen aus der Vorlage aufprojizieren
     if look.get('brow'): a = np.clip(brows(pos, v, look['brow'], mask, M) * look.get('browa', 1.7), 0, .94); lin = lin * (1 - a[..., None]) + hair * np.array(look.get('browk', .55)) * (.7 + .6 * fine[..., None]) * a[..., None]
     out = P.srgb(np.clip(lin, 0, 1)); h = np.asarray(Image.open(H.src(look['skin'])).convert('L'), float) / 255; h = P.sample(h, su, sv); out = P.spread(out, mask, 16)
     e = P.eye(int(size * EYE), look.get('iris', ((.30, .17, .08), (.50, .33, .16)))); out[:len(e), :len(e)] = e
-    pore = (h - P.blur(h, 5)) * .5 + (n1 - .5) * .035 + (n2 - .5) * .03; return out, dict(mask=mask, pos=pos, nor=nor, pore=pore * mask, beard=b, scalp=s, tri=tri, bar=bar, M=M)
+    pore = (h - P.blur(h, 5)) * .5 + (n1 - .5) * .035 + (n2 - .5) * .03; return out, dict(mask=mask, pos=pos, nor=nor, pore=pore * mask, beard=b, tri=tri, bar=bar, M=M)
+
+
+def scalp(B, style, size=256):
+    """Kopfhaut mit Haarstoppeln einer Frisur im Bild des Kopfes, 0..1. Gilt für alle Gesichter, weil sie sich Netz und Abwicklung teilen."""
+    v = B.v; p, t, uv, w, lab = mesh(B, v); k = lab == 0; S = size * 2; tri, bar = P.raster(uv[k], (S, S)); mask = tri >= 0; pos = P.at(p, tri, bar, t[k]); X, Y, Z = np.moveaxis(pos, -1, 0); M = marks(v); ey, ez = M['eye'][1], M['eye'][2]; ax = np.abs(X)
+    s = hairline(X, Y, Z, M, style); hi = step(Y, ey + style.get('from', .0), ey + style.get('to', .055)); lo = style.get('fade', 1); s = s * (lo + (1 - lo) * hi) * style.get('dark', .8)
+    if style.get('rows'): q = np.abs((np.arcsin(np.clip(X / .078, -1, 1)) / np.pi * style['rows'] + .5) % 1 - .5) * 2; s = s * (.25 + .75 * step(q, .86, .62))      # Scheitel zwischen den Zöpfen
+    s = s * (.72 + .56 * P.noise3(pos, 900.)); s = P.spread(s, mask, 10) * 1.; s[~mask & (s > 1)] = 0; return np.clip(s.reshape(size, 2, size, 2).mean((1, 3)), 0, 1)
 
 
 def hairline(X, Y, Z, M, look):
