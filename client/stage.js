@@ -19,6 +19,21 @@ export const SHOTS = {
 };
 export const isShot = name => name in SHOTS;
 
+const SEG = 32, ROWS = 4, CUFFS = new Map();
+/** Kapitänsbinde für den Körperbau dieser Figur: liegt rundum auf dem Ärmel, der locker und nicht mittig um den Arm hängt. Gerechnet in der Ruhehaltung, im Raum des Oberarmknochens. */
+export function cuff(f) {
+  const build = f.parts.kit[1]; if (CUFFS.has(build)) return CUFFS.get(build); f.detail(0); const mesh = f.meshes.kit, sk = mesh.skeleton, bi = sk.bones.indexOf(f.b.armUL), g = mesh.geometry, P = g.attributes.position, I = g.index, si = g.attributes.skinIndex, sw = g.attributes.skinWeight;
+  const l = f.b.armLL.position, up = l.clone().normalize().negate(), side = new THREE.Vector3(0, 0, 1).cross(up).normalize(), out = side.clone().cross(up), mid = l.clone().multiplyScalar(0.4), tri = [], heavy = i => { let w = 0; for (let k = 0; k < 4; k++) if (si.getComponent(i, k) === bi) w += sw.getComponent(i, k); return w > 0.6; };
+  for (let i = 0; i < I.count; i += 3) { const v = [0, 1, 2].map(k => I.getX(i + k)); if (v.every(heavy)) tri.push(v.map(j => new THREE.Vector3().fromBufferAttribute(P, j).applyMatrix4(sk.boneInverses[bi]))); }
+  const ray = new THREE.Ray(), hit = new THREE.Vector3(), pos = [], uv = [], index = [], dir = a => side.clone().multiplyScalar(Math.cos(a)).addScaledVector(out, Math.sin(a));
+  for (let r = 0; r <= ROWS; r++) {
+    const c = mid.clone().addScaledVector(up, 0.036 - 0.072 * r / ROWS), far = Array.from({ length: SEG }, (_, s) => { ray.set(c, dir(s / SEG * Math.PI * 2)); let d = 0; for (const [x, y, z] of tri) if (ray.intersectTriangle(x, y, z, false, hit)) { const q = hit.distanceTo(c); if (q < 0.12) d = Math.max(d, q); } return d; });
+    const top = far.map((_, s) => Math.max(0.056, ...[-1, 0, 1].map(k => far[(s + k + SEG) % SEG]))), soft = top.map((_, s) => (top[(s + SEG - 1) % SEG] + 2 * top[s] + top[(s + 1) % SEG]) / 4 + 0.003);
+    for (let s = 0; s <= SEG; s++) { const q = c.clone().addScaledVector(dir(s / SEG * Math.PI * 2), soft[s % SEG]); pos.push(q.x, q.y, q.z); uv.push(1 - s / SEG, 1 - r / ROWS); if (r < ROWS && s < SEG) { const a = r * (SEG + 1) + s, b = a + SEG + 1; index.push(a, a + 1, b, b, a + 1, b + 1); } }
+  }
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(index); geo.computeVertexNormals(); CUFFS.set(build, geo); return geo;
+}
+
 export class Stage {
   constructor(world) { this.w = world; this.cast = []; this.list = []; this.name = ''; this.p = null; this.turn = 0; this.t = 0; this.gap = 1; this.px = 150; }
 
@@ -26,7 +41,7 @@ export class Stage {
   props() {
     if (this.ball) return; const w = this.w; this.ball = new THREE.Mesh(w.ball.geometry, w.ball.material); this.ball.scale.setScalar(BALL / BR); this.ball.castShadow = this.ball.receiveShadow = true; this.ball.visible = false; w.scene.add(this.ball);
     const c = document.createElement('canvas'); c.width = 512; c.height = 128; const g = c.getContext('2d'); g.fillStyle = '#b4ea22'; g.fillRect(0, 0, 512, 128); g.fillStyle = '#7fae0c'; g.fillRect(0, 0, 512, 9); g.fillRect(0, 119, 512, 9); g.fillStyle = '#0a1226'; g.font = `700 112px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; for (const x of [64, 192, 320, 448]) g.fillText('C', x, 70);
-    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; this.band = new THREE.Mesh(new THREE.CylinderGeometry(0.0655, 0.0585, 0.072, 28, 1, true), new THREE.MeshStandardMaterial({ map: t, roughness: 0.75, side: THREE.DoubleSide })); this.band.castShadow = true;
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; this.band = new THREE.Mesh(undefined, new THREE.MeshStandardMaterial({ map: t, roughness: 0.75, side: THREE.DoubleSide })); this.band.castShadow = true;
   }
 
   /** Neue Besetzung. list: { kit, nr, name, look, act, ball, band, dummy, turn }. Bleibt die Anzahl gleich, wechseln die Figuren nur ihr Aussehen. */
@@ -36,7 +51,7 @@ export class Stage {
     list.forEach((o, i) => {
       const kit = o.dummy ? DUMMY : getKit(o.kit), nr = String(o.nr ?? ''), key = JSON.stringify([o.dummy ? -1 : o.kit, nr, o.name, o.look]); let f = this.cast[i];
       if (!f) { f = this.cast[i] = new Figure(kit, nr, o.look, { name: o.name || '', variant: i }); w.scene.add(f.root); f.mover.cut(); } else if (f.key !== key) { f.wear(kit, nr, o.name || ''); f.dress(o.look); }
-      f.key = key; const holds = o.band && f.b.armUL; if (holds) { const l = f.b.armLL.position; this.band.position.copy(l).multiplyScalar(0.40); this.band.quaternion.setFromUnitVectors(UP, V.copy(l).normalize().negate()); holds.add(this.band); }
+      f.key = key; const holds = o.band && f.b.armUL; if (holds) { this.band.geometry = cuff(f); holds.add(this.band); }
     });
     if (name !== 'result' && w.conf.t > 0) { w.conf.t = 0; w.confMesh.visible = false; }
     if (!list.some(o => o.band)) this.band.removeFromParent(); this.ball.visible = false; w.ball.visible = w.marker.visible = w.guilty.visible = w.way.visible = w.aim.visible = false; w.trail.material.opacity = 0;
@@ -72,6 +87,6 @@ export class Stage {
     this.w.confMesh.instanceColor.needsUpdate = true; this.w.conf.t = 9; this.w.confMesh.visible = true;
   }
 }
-const UP = new THREE.Vector3(0, 1, 0), V = new THREE.Vector3();
+const V = new THREE.Vector3();
 /** Haltung im Ergebnis und in der Lobby. */
 export const POSE = { win: ACT.CHEER, lose: ACT.SAD, hands: AKIMBO };

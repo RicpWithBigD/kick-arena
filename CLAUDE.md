@@ -81,7 +81,7 @@ Aktueller Stand, offene Punkte und Fahrplan: `docs/STATUS.md` (nach jeder Phase 
 - Statistik zählt nur `shared/match.js`/`kick.js` in `m.tally`, gewertet wird allein in `settle()` (`server/rooms.js`). Der Browser meldet nie Ergebnisse. Solo-Werte bleiben getrennt auf dem Gerät.
 - `TALLY` und `GROUPS` (`shared/stats.js`) nur hinten erweitern (Netzwerk- und Dateiformat). Gespeicherte Profile immer durch `cleanStats()`. Der Profilschlüssel ist geheim: nie an andere senden oder protokollieren.
 - Menü-HTML mit fremden Namen nur in `client/views.js` bauen und jeden Wert durch `esc()` schicken (`test/menu.test.js`). Knöpfe heißen `data-a="name:wert"` und brauchen einen Eintrag in `act` (`client/main.js`).
-- Neue Menüseite: `<main>` mit `.hole` (freie Fläche für die Figur) und Eintrag in `SHOTS` (`client/stage.js`). Menükameras nur dort, nie in der Regie.
+- Neue Menüseite: `<main>` mit `.hole` (freie Fläche für die Figur) und Eintrag in `SHOTS` (`client/stage.js`). Menükameras nur dort, nie in der Regie. Die Kapitänsbinde formt `cuff()` nach dem Ärmel, weil er locker und nicht mittig um den Arm hängt.
 - Teamfarben auf dunklem Grund nur über `tint()` (`client/main.js`), sonst sind dunkle Trikots unsichtbar.
 - Neue Dateien in `client/` und `shared/` als `modulepreload` in `client/index.html` eintragen (Test vorhanden).
 - Neue ausgelieferte Ordner in `server/static.js` freigeben.
