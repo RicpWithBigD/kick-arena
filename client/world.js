@@ -133,7 +133,7 @@ export class World {
 
   /** Umgebungslicht und Spiegelungen kommen aus dem Stadion selbst (Flutlicht, Himmel, Rasen, Ränge), einmal je Stadion aufgenommen. */
   reflect() {
-    const s = this.scene, keep = [...this.bodies().map(f => f.root), ...(this.stage.ball ? [this.stage.ball] : []), this.ball, this.shade, this.marker, this.aim, this.way, this.guilty, this.trail, this.confMesh], was = keep.map(o => o.visible), old = this.envMap, i = s.environmentIntensity, gen = new THREE.PMREMGenerator(this.renderer);
+    const s = this.scene, keep = [...this.bodies().map(f => f.root), ...(this.stage.ball ? [this.stage.ball, this.stage.trophy] : []), this.ball, this.shade, this.marker, this.aim, this.way, this.guilty, this.trail, this.confMesh], was = keep.map(o => o.visible), old = this.envMap, i = s.environmentIntensity, gen = new THREE.PMREMGenerator(this.renderer);
     keep.forEach(o => { o.visible = false; }); this.stadium.mirror(true); s.environment = null; this.envMap = gen.fromScene(s, 0, 0.5, 400, { position: new THREE.Vector3(0, 2.2, 0) }); s.environment = this.envMap.texture; s.environmentIntensity = i; keep.forEach((o, j) => { o.visible = was[j]; }); this.stadium.mirror(false); gen.dispose(); old?.dispose();
   }
 

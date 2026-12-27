@@ -1,5 +1,6 @@
 // Fortschritt und Wettbewerb als HTML: Rangkarten, Weltrangliste, Rangübersicht, Erfolge, Belohnungen, Gewinn nach dem Match.
 // Reine Funktionen ohne Browser (test/menu.test.js). Alle Werte kommen vom Server; hier wird nur angezeigt.
+import { CUP_WHY } from '../shared/cup.js';
 import { icon, badge } from './icons.js';
 import { esc, levelBar } from './views.js';
 import { ACHIEVEMENTS, PLACE, RANKED, START, STEP, TIERS, TITLES, WHY, count, placed, share, rankByCode, rankOf, titleName, titleOpen } from '../shared/progress.js';
@@ -57,7 +58,7 @@ export function gainView(l, p) {
   if (l.rk) {
     const e = { ...p.r[l.rk.mode], p: l.rk.to, n: l.rk.n }, r = rankInfo(e), was = l.rk.n > PLACE ? rankOf(l.rk.from).code : -1, move = r.code < 0 || was < 0 ? 0 : Math.sign(r.code - was);
     rank = `<section class="grk tier${r.tier}">${badge(r.code, e.n)}<div><b>${r.code >= 0 && was < 0 ? `Eingestuft: ${r.name}` : move > 0 ? `Aufstieg: ${r.name}` : move < 0 ? `Abstieg: ${r.name}` : r.name}</b><strong class="${l.rk.d < 0 ? 'down' : 'up'}">${signed(l.rk.d)}<small>${num(l.rk.to)} Punkte</small></strong>${bar(r.part)}<span>${r.line}</span></div></section>`;
-  } else rank = l.why ? `<section class="grk none"><p>${WHY[l.why] || ''}</p></section>` : '';
+  } else rank = l.why ? `<section class="grk none"><p>${(l.cup ? CUP_WHY : WHY)[l.why] || ''}</p></section>` : '';
   return `<div class="gains"><section class="gxp"><b class="gain">${l.xp ? `+${l.xp} XP` : 'Keine XP'}</b><p>${l.parts.map(([n, v]) => `<span>${esc(n)} <em>${signed(v)}</em></span>`).join('')}</p>${levelBar(p.xp)}${up ? `<strong class="lvup">Stufe ${l.lv[1]} erreicht</strong>` : ''}</section>${rank}
     ${l.ach.length || gifts.length ? `<section class="gach">${l.ach.map(id => ACHIEVEMENTS.find(a => a.id === id)).filter(Boolean).map(a => `<span title="${esc(a.text)}">${icon(a.icon)}${a.name}</span>`).join('')}${gifts.length ? `<small>Freigespielt: ${gifts.join(', ')}</small>` : ''}</section>` : ''}</div>`;
 }

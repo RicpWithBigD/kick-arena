@@ -56,7 +56,7 @@ export class Rooms {
 
   /** Verbindung verloren: im laufenden Match übernimmt vorübergehend ein Bot. */
   detach(c) {
-    c.send = null;
+    c.send = null; this.cups.seen(c);
     const r = c.room;
     if (r && r.match && r.match.ph !== 'end' && c.j >= 0) {
       c.gone = Date.now(); setBot(r.match, c.j, true);
@@ -121,6 +121,7 @@ export class Rooms {
     else if (d.kind === 'create') r = this.create(mode, false);
     else {
       r = this.rooms.get(String(d.code ?? '').toUpperCase().replace(/[^A-Z0-9]/g, ''));
+      if (!r && this.cups.find(d.code)) return this.cups.handle(c, { a: 'see', code: d.code });      // Turnier- und Team-Codes gelten überall, wo ein Code gefragt ist
       if (!r || r.quick) return c.send('err', 'Keine Lobby mit diesem Code gefunden');      // in die Gegnersuche kommt man nicht gezielt, sonst könnten sich Freunde Rangpunkte zuspielen
       if (r.match?.ph === 'end') this.finish(r);
       if (r.match) return c.send('err', 'Dort läuft gerade ein Match'); if (r.seek) return c.send('err', 'Dieses Team sucht gerade ein Ranglistenspiel');

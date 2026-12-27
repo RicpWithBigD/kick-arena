@@ -17,6 +17,10 @@ export const SHOTS = {
   options: { at: HOME, yaw: NORTH - 1.5, eye: 1.45, y: 1.22, h: 1.55, w: 0.95, fov: 30 },
   lobby: { at: [-6, 2], yaw: NORTH, eye: 1.3, y: 0.98, h: 2.12, w: 0, fov: 26, row: 1.5 },
   versus: { at: [-6, 6], yaw: NORTH, eye: 1.2, y: 0.95, h: 2.04, w: 0, fov: 26, row: 1.6, mid: 0.9 },      // mid: freie Mitte in Figurenbreiten für Trikots und Countdown
+  cups: { at: HOME, yaw: NORTH + 0.42, eye: 1.4, y: 1.22, h: 1.5, w: 0.86, fov: 30 },
+  cupnew: { at: HOME, yaw: NORTH - 0.5, eye: 1.4, y: 1.22, h: 1.5, w: 0.86, fov: 30 },
+  trophy: { at: [-8, 4], yaw: NORTH, eye: 1.35, y: 1.12, h: 1.06, w: 0.8, fov: 26 },      // nur der Pokal, solange der Sieger offen ist
+  cup: { at: [-8, 4], yaw: NORTH, eye: 1.05, y: 1.32, h: 2.86, w: 1.9, fov: 28, row: 1.05, mid: 0.7 },      // Sieger mit Pokal
   result: { at: [-6, -2], yaw: NORTH, eye: 0.95, y: 1.2, h: 2.5, w: 1.1, fov: 30, row: 1.05 },
 };
 export const isShot = name => name in SHOTS;
@@ -42,6 +46,7 @@ export class Stage {
   /** Kapitänsbinde und Ball gibt es einmal; sie wandern zur Figur, die sie trägt. */
   props() {
     if (this.ball) return; const w = this.w; this.ball = new THREE.Mesh(w.ball.geometry, w.ball.material); this.ball.scale.setScalar(BALL / BR); this.ball.castShadow = this.ball.receiveShadow = true; this.ball.visible = false; w.scene.add(this.ball);
+    this.trophy = trophy(); this.trophy.visible = false; w.scene.add(this.trophy);
     const c = document.createElement('canvas'); c.width = 512; c.height = 128; const g = c.getContext('2d'); g.fillStyle = '#b4ea22'; g.fillRect(0, 0, 512, 128); g.fillStyle = '#7fae0c'; g.fillRect(0, 0, 512, 9); g.fillRect(0, 119, 512, 9); g.fillStyle = '#0a1226'; g.font = `700 112px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; for (const x of [64, 192, 320, 448]) g.fillText('C', x, 70);
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; this.band = new THREE.Mesh(undefined, new THREE.MeshStandardMaterial({ map: t, roughness: 0.75, side: THREE.DoubleSide })); this.band.castShadow = true;
   }
@@ -55,14 +60,16 @@ export class Stage {
       if (!f) { f = this.cast[i] = new Figure(kit, nr, o.look, { name: o.name || '', variant: i }); w.scene.add(f.root); f.mover.cut(); } else if (f.key !== key) { f.wear(kit, nr, o.name || ''); f.dress(o.look); }
       f.key = key; const holds = o.band && f.b.armUL; if (holds) { this.band.geometry = cuff(f); holds.add(this.band); }
     });
-    if (name !== 'result' && w.conf.t > 0) { w.conf.t = 0; w.confMesh.visible = false; }
+    this.trophy.visible = name === 'trophy' || name === 'cup';
+    if (name !== 'result' && name !== 'cup' && w.conf.t > 0) { w.conf.t = 0; w.confMesh.visible = false; }
     if (!list.some(o => o.band)) this.band.removeFromParent(); this.ball.visible = false; w.ball.visible = w.marker.visible = w.guilty.visible = w.way.visible = w.aim.visible = false; w.trail.material.opacity = 0;
   }
-  clear() { for (const f of this.cast) this.w.retire(f); this.cast = []; if (this.ball) { this.ball.visible = false; this.band.removeFromParent(); } }
+  clear() { for (const f of this.cast) this.w.retire(f); this.cast = []; if (this.ball) { this.ball.visible = this.trophy.visible = false; this.band.removeFromParent(); } }
 
   /** Figuren bewegen. Muss nach camera() laufen, weil sich die Abstände in der Lobby nach der freien Fläche richten. */
   update(dt) {
     const s = SHOTS[this.name], n = this.cast.length, side = [-Math.cos(s.yaw), Math.sin(s.yaw)], cam = this.w.camera.position; this.t += dt; const heavy = this.w.auto && (n > 2 || this.w.tier > 2);
+    if (this.trophy.visible) { const off = n === 1 ? -0.62 * this.gap : 0; this.trophy.position.set(s.at[0] + side[0] * off, 0, s.at[1] + side[1] * off); this.trophy.children[0].rotation.y = this.t * 0.35; }
     this.cast.forEach((f, i) => {
       const o = this.list[i], off = s.row ? (i + 0.5 - n / 2 + (i < n / 2 ? -1 : 1) * (s.mid || 0) / 2) * this.gap : 0, x = s.at[0] + side[0] * off, z = s.at[1] + side[1] * off, front = s.row ? wrap(s.yaw + Math.PI - (off * 0.1)) : NORTH + 0.16, to = front + (o.turn || 0), ry = f.ang = f.ang === undefined ? to : f.ang + wrap(to - f.ang) * (1 - Math.exp(-dt * 5));      // dreht sich weich um, wenn der Bildschirm wechselt
       const look = s.row || this.name === 'profile' ? cam : { x: x + 9, y: 1.9, z: z - 7.5 + Math.sin(this.t * 0.23) * 3 };      // im Hauptmenü blickt er ins Stadion, sonst in die Kamera
@@ -90,5 +97,12 @@ export class Stage {
   }
 }
 const V = new THREE.Vector3();
+/** Turnierpokal auf einem Sockel, selbst entworfen: goldener Kelch mit blauem Band und limettengrünem Streifen. */
+function trophy() {
+  const lathe = (p, m) => new THREE.Mesh(new THREE.LatheGeometry(p.map(q => new THREE.Vector2(...q)), 56), m), gold = new THREE.MeshStandardMaterial({ color: 0xf2b632, metalness: 1, roughness: 0.24, side: THREE.DoubleSide }), blue = new THREE.MeshStandardMaterial({ color: 0x1556f0, metalness: 0.55, roughness: 0.32 }), lime = new THREE.MeshStandardMaterial({ color: 0xc8ff3d, roughness: 0.4, emissive: 0x4a6a08 }), dark = new THREE.MeshStandardMaterial({ color: 0x101d44, metalness: 0.3, roughness: 0.42 });
+  const cup = new THREE.Group(); cup.add(lathe([[0, 0], [0.125, 0], [0.13, 0.02], [0.12, 0.05], [0.07, 0.075], [0.036, 0.105], [0.03, 0.15], [0.046, 0.165], [0.046, 0.18], [0.032, 0.195], [0.05, 0.225], [0.105, 0.27], [0.142, 0.335], [0.156, 0.41], [0.158, 0.47], [0.166, 0.5], [0.158, 0.503], [0.15, 0.47], [0.146, 0.41], [0.13, 0.34], [0.09, 0.29], [0, 0.26]], gold), lathe([[0.1545, 0.375], [0.1585, 0.385], [0.1605, 0.44], [0.1595, 0.45]], blue), lathe([[0.1605, 0.45], [0.1615, 0.4525], [0.1615, 0.459], [0.16, 0.4615]], lime));
+  for (const s of [1, -1]) { const h = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[0.152, 0.45], [0.215, 0.462], [0.246, 0.42], [0.228, 0.35], [0.17, 0.3], [0.118, 0.288]].map(([x, y]) => new THREE.Vector3(x * s, y, 0))), 40, 0.0115, 10), gold); cup.add(h); }
+  const foot = lathe([[0, 0], [0.24, 0], [0.24, 0.05], [0.2, 0.08], [0.185, 0.12], [0.185, 0.78], [0.21, 0.81], [0.21, 0.85], [0, 0.85]], dark), ring = lathe([[0.186, 0.68], [0.189, 0.682], [0.189, 0.698], [0.186, 0.7]], lime), g = new THREE.Group(); cup.position.y = 0.85; g.add(cup, foot, ring); g.traverse(o => { if (o.isMesh) o.castShadow = o.receiveShadow = true; }); return g;
+}
 /** Haltung im Ergebnis und in der Lobby. */
 export const POSE = { win: ACT.CHEER, lose: ACT.SAD, hands: AKIMBO };

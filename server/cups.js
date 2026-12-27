@@ -52,6 +52,8 @@ export class Cups {
   /** Was nur im Arbeitsspeicher lebt: bereite Spieler und Räume je Match, Start-Countdown, seit wann jemand weg ist */
   state(t) { let h = this.hot.get(t); if (!h) this.hot.set(t, h = { ready: new Map(), rooms: new Map(), soon: 0, away: new Map(), paying: new Set(), score: '', want: 0, busy: null, dead: 0 }); return h; }
   touch(t) { this.dirty.add(t); }
+  /** Jemand kommt oder geht: Der Stand zeigt, wer gerade da ist. */
+  seen(c) { const t = c.pid && this.loaded && this.engaged(c.pid); if (t) this.touch(t); return t; }
 
   // ---------- Nachschlagen ----------
   find(code) { const c = short(code), t = this.all.get(c); if (t) return { t, team: '' }; for (const q of this.active) if (q.st === 'join' && q.teams.some(x => x.code && x.code === c)) return { t: q, team: c }; return null; }
@@ -121,7 +123,7 @@ export class Cups {
   remove(t, pid) {
     const s = this.seat(t, pid); if (!s) return; s.x.m = s.x.m.filter(p => p.pid !== pid); if (!s.x.m.length) t.teams.splice(s.i, 1); const rest = t.teams.flatMap(x => x.m); if (!rest.length) return this.cancel(t, 'Das Turnier wurde aufgelöst, weil niemand mehr angemeldet ist'); if (t.by === pid) t.by = rest[0].pid; this.store(t);
   }
-  cancel(t, why) { this.hush(t.teams.flatMap(x => x.m), why); this.erase(t); }
+  cancel(t, why) { this.hush(t.teams.flatMap(x => x.m), why); this.erase(t); this.touch(t); }
   /** Profil gelöscht: aus offenen Turnieren abmelden, sonst aufgeben und den Namen entfernen. */
   wipe(c) { for (const t of [...this.all.values()]) { const s = this.seat(t, c.pid); if (!s) continue; if (t.st === 'join') this.remove(t, c.pid); else { if (t.st === 'play') this.quit(c, t, Date.now()); Object.assign(s.p, { name: 'Gelöscht', look: null, pid: 'x' + randomBytes(8).toString('hex'), gone: 1, paid: 1 }); this.store(t); } } }
 
@@ -129,6 +131,7 @@ export class Cups {
   /** Anmeldung schließen, auslosen, erste Runde aufrufen. */
   begin(t, now) {
     const here = this.here(), out = t.teams.filter(x => x.m.length < perTeam(t.mode)), teams = this.whole(t); this.hush(out.flatMap(x => x.m), 'Das Turnier hat ohne dich begonnen: Dein Team war nicht vollständig');
+    for (const p of teams.flatMap(x => x.m)) for (const c of here.get(p.pid) || []) if (c.ticket && !c.ticket.hit) this.rooms.queue.cancel(c.ticket);      // das Turnier geht vor, eine laufende Suche endet
     const nets = new Set(); for (const p of teams.flatMap(x => x.m)) for (const c of here.get(p.pid) || []) { nets.add(c.net || p.pid); if (c.rate) { p.pts = c.rate[t.mode].p; p.rk = rankCode(c.rate[t.mode]); p.lv = levelOf(c.xp).lv; } break; }
     t.fair = nets.size >= NETS ? 1 : 0; t.teams = teams; t.rounds = plant(draw(teams.map(x => mean(x.m.map(p => p.pts))), t.how, n => randomInt(n))); t.st = 'play'; t.at = now; this.state(t).soon = 0; this.log(`Turnier ${t.code} startet mit ${teams.length} ${t.mode === '2' ? 'Teams' : 'Spielern'}`); this.after(t, now);
   }
@@ -220,21 +223,21 @@ export class Cups {
     const h = this.state(t), host = this.host(t, here, now), lead = this.seat(t, host);
     return { code: t.code, name: t.name, mode: t.mode, size: t.rounds.length ? t.rounds[0].length * 2 : t.size, open: t.open, how: t.how, st: t.st, fair: t.fair, soon: h.soon ? Math.max(0, h.soon - now) : 0, until: t.until, done: t.done, host: lead ? lead.p.name : '',
       teams: t.teams.map(x => ({ solo: x.solo, m: x.m.map(p => ({ name: p.name, look: p.look, kit: p.kit, nr: p.nr, rk: p.rk, lv: p.lv, on: here.has(p.pid) ? 1 : 0, gone: p.gone, host: p.pid === host ? 1 : 0 })) })),
-      rounds: t.rounds.map((l, r) => l.map((m, i) => { const o = { a: m.a, b: m.b, w: m.w, sc: m.sc, st: m.st, why: m.why }, x = h.rooms.get(key(r, i)), ready = h.ready.get(key(r, i)); if (m.st === 'call') Object.assign(o, { left: Math.max(0, m.due - now), ok: [m.a, m.b].map(n => t.teams[n].m.filter(p => ready?.has(p.pid)).length) }); if (m.st === 'live' && x?.match) o.live = { sc: x.match.sc, min: Math.floor(x.match.time / 60) + 1, ot: x.match.ot ? 1 : 0 }; return o; })) };
+      rounds: t.rounds.map((l, r) => l.map((m, i) => { const o = { a: m.a, b: m.b, w: m.w, sc: m.sc, st: m.st, why: m.why }, x = h.rooms.get(key(r, i)), ready = h.ready.get(key(r, i)); if (m.st === 'call') Object.assign(o, { left: Math.max(0, m.due - now), ok: [m.a, m.b].map(n => t.teams[n].m.filter(p => p.gone || (ready?.has(p.pid) && here.has(p.pid))).length) }); if (m.st === 'live' && x?.match) o.live = { sc: x.match.sc, min: Math.floor(x.match.time / 60) + 1, ot: x.match.ot ? 1 : 0 }; return o; })) };
   }
   /** Persönlicher Teil: eigenes Team, Einladungscode fürs Team, ob das eigene Match ruft. */
   mine(t, c, host) {
     const s = this.seat(t, c.pid); if (!s) return null; const o = { team: s.i, host: host === c.pid ? 1 : 0, gone: s.p.gone, code: t.st === 'join' && s.x.m.length < perTeam(t.mode) && !s.x.solo ? s.x.code : '' }; if (t.st === 'join') return o;
     const at = spot(t.rounds, s.i), h = this.state(t), k = at && key(at.r, at.i), room = at && h.rooms.get(k); return { ...o, r: at?.r ?? 0, i: at?.i ?? 0, out: at?.out ? 1 : 0, won: at?.won ? 1 : 0, ready: h.ready.get(k)?.has(c.pid) ? 1 : 0, can: at?.m.st === 'live' && !s.p.gone && (!room?.log.some(e => e.pid === c.pid && e.left)) ? 1 : 0, place: t.st === 'end' || at?.out ? placeName(t.rounds, s.i) : '' };
   }
-  show(c, t, team = '', here = this.here()) { if (t.st === 'off') return c.send?.('cup', null); const v = this.view(t, here); c.send?.('cup', { ...v, me: this.mine(t, c, this.host(t, here)), team }); }
+  show(c, t, team = '', here = this.here()) { if (t.st === 'off') return c.send?.('cup', { code: t.code, st: 'off' }); const v = this.view(t, here); c.send?.('cup', { ...v, me: this.mine(t, c, this.host(t, here)), team }); }
   /** Neuer Stand an alle Teilnehmer und Zuschauer. Wer gerade spielt, bekommt nichts, damit das Match die Leitung für sich hat. */
   push(now = Date.now()) {
     this.sent = now; const here = this.here(), all = [...this.dirty]; this.dirty.clear();
-    for (const t of all) { const v = t.st === 'off' ? null : this.view(t, here, now), host = v && this.host(t, here, now), in_ = new Set(t.teams.flatMap(x => x.m.map(p => p.pid))); for (const c of this.rooms.tokens.values()) if (c.send && (c.watch === t.code || in_.has(c.pid)) && !(c.room?.match && c.room.match.ph !== 'end')) c.send('cup', v && { ...v, me: this.mine(t, c, host), team: '' }); }
+    for (const t of all) { const v = t.st === 'off' ? null : this.view(t, here, now), host = v && this.host(t, here, now), in_ = new Set(t.teams.flatMap(x => x.m.map(p => p.pid))); for (const c of this.rooms.tokens.values()) if (c.send && (c.watch === t.code || in_.has(c.pid)) && !(c.room?.match && c.room.match.ph !== 'end')) c.send('cup', v ? { ...v, me: this.mine(t, c, host), team: '' } : { code: t.code, st: 'off' }); }
   }
   /** Nach der Anmeldung im Browser: läuft für dieses Profil noch ein Turnier? */
-  greet(c) { this.ready.then(() => { const t = c.send && this.engaged(c.pid); if (t) this.show(c, t); if (t && this.state(t).away.has(c.pid)) this.due = 0; }); }
+  greet(c) { this.ready.then(() => { const t = c.send && this.seen(c); if (t) this.show(c, t); if (t && this.state(t).away.has(c.pid)) this.due = 0; }); }
   list(c) {
     const now = Date.now(); if (now - (c.listed || 0) < 250) return; c.listed = now; const here = this.here(), brief = t => ({ code: t.code, name: t.name, mode: t.mode, size: t.rounds.length ? t.rounds[0].length * 2 : t.size, n: this.whole(t).length, st: t.st, open: t.open, how: t.how, at: t.st === 'end' ? t.done : t.at, host: this.seat(t, this.host(t, here, now))?.p.name || '', round: t.st === 'play' ? roundName(t.rounds.findIndex(l => l.some(m => m.st !== 'done')), t.rounds.length) : '', won: t.st === 'end' && champion(t.rounds) >= 0 ? teamName(t.teams[champion(t.rounds)]) : '' });
     const mine = [...this.all.values()].filter(t => this.seat(t, c.pid)).sort((a, b) => (a.st === 'end') - (b.st === 'end') || b.at - a.at).slice(0, 8), open = [...this.active].filter(t => t.open).sort((a, b) => (a.st === 'play') - (b.st === 'play') || b.teams.length / b.size - a.teams.length / a.size || a.at - b.at).slice(0, 40);

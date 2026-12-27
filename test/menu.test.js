@@ -6,10 +6,12 @@ import { esc, seats, slots, lobbyLine, statsView, report, resultView, rematchLin
 import { ICONS, icon, logo, LOGO, badge } from '../client/icons.js';
 import { boardView, tiersView, rankCard, achieveView, overview, titleOptions, gainView, nextReward } from '../client/ladder.js';
 import { clock, seekTitle, seekLine, offText, foundLine, pips, versusTeam, stakeLine, rankedTag } from '../client/search.js';
-import { ACHIEVEMENTS, START, applyResult, emptyProgress } from '../shared/progress.js';
+import { cupsView, cupMeta, cupState, entrants, joinBar, treeView, roundsView, roundTabs, roundNow, gamesView, matchView, honours, callLine, cupStake, cupAfter, prizeView, inCup } from '../client/cup.js';
+import { ACHIEVEMENTS, START, applyCup, applyResult, emptyProgress } from '../shared/progress.js';
+import { advance, champion, decide, draw, plant } from '../shared/cup.js';
 import { emptyStats, addResult, createTally, TALLY, MODES, GROUPS } from '../shared/stats.js';
 
-const html = readFileSync('client/index.html', 'utf8'), main = readFileSync('client/main.js', 'utf8'), css = readFileSync('client/menu.css', 'utf8');
+const html = readFileSync('client/index.html', 'utf8'), main = readFileSync('client/main.js', 'utf8'), css = readFileSync('client/menu.css', 'utf8') + readFileSync('client/cup.css', 'utf8');
 const P = (id, o = {}) => ({ id, name: id, team: 0, ready: 1, on: 1, lv: 3, kit: 0, again: 0, stay: 0, swap: 0, ...o }), room = o => ({ code: 'ABC234', mode: '1', quick: 0, size: 2, host: 'A', ok: 0, soon: 0, level: 1, fill: [0, 0], players: [P('A')], ...o });
 const pack = o => TALLY.map(k => o[k] || 0);
 
@@ -51,10 +53,37 @@ test('Gewinn nach dem Match, Übersicht und Erfolge zeigen genau die Buchung des
 });
 test('Jeder Knopf hat eine Funktion, jedes Symbol und Bild ist vorhanden', () => {
   const act = main.slice(main.indexOf('const act = {'), main.indexOf('\n};\nfor (const t of')); assert.ok(act.length > 500); const names = new Set([...html.matchAll(/data-a="([a-zA-Z]+)/g)].map(m => m[1])); assert.ok(names.size > 25);
+  for (const [, n] of readFileSync('client/cup.js', 'utf8').matchAll(/(?:data-a="|\bb\(')(cup[a-zA-Z]+)/g)) names.add(n); assert.ok(names.has('cupKick') && names.has('cupJoin') && names.has('cupMatch'));
   for (const n of [...names, 'bot', 'kick', 'page', 'board']) assert.match(act, new RegExp(`(^|[\\s,{])${n}(:|,|\\()`), 'Knopf ohne Funktion: ' + n);
   for (const [, n] of html.matchAll(/data-i="(\w+)"/g)) assert.ok(ICONS.includes(n), n); for (const n of ICONS) assert.match(icon(n), /<(path|g)/);
   for (const [, u] of html.matchAll(/(?:img src|as="font"[^>]*href)="\/([^"]+)"/g)) assert.ok(existsSync(u), u); for (const [, u] of css.matchAll(/url\(\/([^)]+)\)/g)) assert.ok(existsSync(u), u); assert.ok(['m1', 'm2', 'duel', 'bots'].reduce((n, f) => n + statSync(`client/assets/menu/${f}.webp`).size, 0) < 300000, 'Bilder der Moduskarten bleiben klein');
-  for (const s of ['main', 'play', 'friends', 'lobby', 'rank', 'profile', 'options', 'result']) assert.match(html, new RegExp(`<main id="${s}"[\\s\\S]*?class="hole"[\\s\\S]*?</main>`), s);
+  for (const s of ['main', 'play', 'friends', 'lobby', 'rank', 'profile', 'options', 'result', 'cups', 'cupnew', 'cup']) assert.match(html, new RegExp(`<main id="${s}"[\\s\\S]*?class="hole"[\\s\\S]*?</main>`), s);
+});
+const cupOf = (n, mode = '1', o = {}) => { const teams = Array.from({ length: n }, (_, i) => ({ solo: 0, m: Array.from({ length: +mode }, (_, k) => ({ name: `T${i}${'ab'[k]}`, look: [i, 0, 0, 0, 0], rk: i % 4 - 1, lv: 1 + i, on: 1, gone: 0 })) })), rounds = plant(draw(teams.map(() => 1000), 'los', k => k - 1)); advance(rounds); for (const m of rounds.flat()) { m.ok = [0, 0]; } return { code: 'ABC234', name: 'Cup', mode, size: n > 8 ? 16 : n > 4 ? 8 : 4, open: 1, how: 'los', host: 'T0a', st: 'play', teams, rounds, me: { team: 0, r: 0, i: rounds[0].findIndex(m => [m.a, m.b].includes(0)), ready: 0, can: 0, out: 0, gone: 0, host: 1 }, ...o }; };
+const cupPlay = d => { d.rounds.forEach((l, r) => { l.forEach((m, i) => decide(d.rounds, r, i, 0, [2, 1])); advance(d.rounds); }); d.st = 'end'; return d; };
+test('Turniere: Anmeldung zeigt freie Plätze, Partnersuche und nur dem Gastgeber die Verwaltung', () => {
+  const d = cupOf(3, '1', { st: 'join' }); assert.match(cupState(d), /3 von 4 Plätzen belegt/); assert.equal((entrants(d).match(/pteam free/g) || []).length, 1); assert.equal((entrants(d).match(/cupKick/g) || []).length, 2, 'sich selbst entfernt man nicht'); assert.match(joinBar(d), /cupStart/); assert.match(joinBar(d), /Freilosen/); assert.ok(inCup(d)); assert.match(cupMeta(d), /4 Spieler · ausgelost · öffentlich/);
+  const g = { ...d, me: { team: 1, host: 0 } }; assert.doesNotMatch(entrants(g), /cupKick/); assert.doesNotMatch(joinBar(g), /cupStart|cupStop/); assert.match(joinBar(g), /cupQuit/); const x = { ...d, me: null }; assert.match(joinBar(x), /cupJoin:/); assert.equal(inCup(x), false); assert.match(joinBar({ ...cupOf(4, '1', { st: 'join' }), me: null }), /zuschauen/);
+  const two = cupOf(3, '2', { st: 'join' }); two.teams[2].m.pop(); two.me = { team: 2, code: 'TEAM23', host: 0 }; assert.match(cupState(two), /2 von 4 Teams vollständig, 1 Team sucht noch einen Partner/); assert.match(joinBar(two), /TEAM23/); assert.match(joinBar(two), /cupMate/); assert.match(joinBar(two), /cupSolo/); assert.match(entrants(two), /Wartet auf Freund/); assert.match(joinBar({ ...two, me: null, team: 'TEAM23' }), /cupJoin:team/);
+  const h = cupOf(4, '2', { st: 'join', size: 8 }); h.teams[3].m.pop(); assert.match(joinBar(h), /ohne Partner sind dann nicht dabei/); assert.match(joinBar({ ...h, teams: h.teams.slice(0, 2) }), /disabled/);
+});
+test('Turnierbaum: jedes Match genau einmal, am Bildschirm wie am Handy, mit Sieger, Ausgeschiedenen und Pokal', () => {
+  for (const [n, mode] of [[3, '1'], [4, '1'], [4, '2'], [7, '1'], [8, '2'], [16, '1'], [16, '2']]) {
+    const d = cupOf(n, mode), all = d.rounds.flat().length, cards = h => [...h.matchAll(/data-a="cupMatch:(\d+\.\d+)"/g)].map(m => m[1]); for (const h of [treeView(d), roundsView(d)]) { assert.equal(cards(h).length, all); assert.equal(new Set(cards(h)).size, all); assert.doesNotMatch(h, /NaN|undefined/); assert.match(h, /Noch offen/); }
+    assert.equal((roundTabs(d, 0).match(/cupRound/g) || []).length, d.rounds.length); assert.match(cupState(d), /rufen|ruft/); cupPlay(d); const c = champion(d.rounds), name = d.teams[c].m[0].name; for (const h of [treeView(d), roundsView(d), honours(d)]) { assert.match(h, /champ on/); assert.match(h, new RegExp(`Turniersieger</small><b>${name}`)); assert.doesNotMatch(h, /NaN|undefined|Noch offen/); }
+    assert.equal(cupState(d), ''); assert.equal(roundNow(d), d.rounds.length - 1); assert.equal(cards(gamesView(d)).length, d.rounds.flat().filter(m => m.why !== 'free').length); d.rounds.forEach((l, r) => l.forEach((m, i) => assert.doesNotMatch(matchView(d, r, i), /NaN|undefined/)));
+  }
+  assert.equal(matchView(cupOf(4), 9, 9), ''); assert.match(roundsView(cupOf(3)), /Freilos/);
+});
+test('Turniere: Aufruf zum Match, Rückkehr, Worte zum Ergebnis und Belohnung', () => {
+  const d = cupOf(4, '2'), m = d.rounds[0][d.me.i], s = m.a === 0 ? 0 : 1; assert.deepEqual([callLine(d).btn, callLine(d).go], ['Bereit', 1]); assert.match(callLine(d).small, /^gegen T/); d.me.ready = 1; m.ok[s] = 1; assert.match(callLine(d).small, /deinen Partner/); m.ok[s] = 2; assert.match(callLine(d).small, /Warte auf T/); assert.equal(callLine(d).btn, 'Doch nicht');
+  m.st = 'live'; assert.equal(callLine(d), null); d.me.can = 1; assert.equal(callLine(d).btn, 'Ins Match'); d.me.out = 1; assert.equal(callLine(d), null); assert.equal(callLine(null), null);
+  assert.match(cupStake({ r: 1, of: 2 }), /Pokal/); assert.match(cupStake({ r: 0, of: 3 }), /Halbfinale/); assert.match(cupAfter({ r: 0, of: 3 }, 1), /Halbfinale/); assert.match(cupAfter({ r: 2, of: 3 }, 0), /Platz 2/); assert.match(cupAfter({ r: 0, of: 3 }, 0), /Ausgeschieden im Viertelfinale/);
+  const p = emptyProgress(), l = applyCup(p, { id: 'c1', t: 1.8e12, mode: '1', name: 'Cup', place: 'Turniersieg', wins: 3, final: 1, won: 1, fair: 1 }), h = prizeView(l, p); assert.match(h, /Turniersieg/); assert.match(h, /\+230 XP/); assert.match(h, /Pokalsieger/); assert.doesNotMatch(h, /NaN|undefined/); assert.doesNotMatch(prizeView(applyCup(p, { id: 'c2', t: 1.8e12, mode: '1', name: 'Cup', place: 'Halbfinale', wins: 1, final: 0, won: 0, fair: 0 }), p), /NaN|undefined|\+\d/);
+});
+test('Turniere: Fremde Namen bleiben in jeder Ansicht harmlos', () => {
+  const x = '<img src=x onerror=1>"\'', d = cupOf(8, '2', { name: x, host: x }); for (const t of d.teams) for (const p of t.m) p.name = x; const bad = h => assert.doesNotMatch(h, /<img src|onerror=1>/); const views = () => { bad(entrants(d)); bad(treeView(d)); bad(roundsView(d)); bad(gamesView(d)); bad(honours(d)); bad(matchView(d, 0, 0)); }; views(); cupPlay(d); views(); bad(joinBar({ ...d, st: 'join', me: { team: 0, host: 0, code: x } }));
+  const row = { code: x, name: x, mode: '1', size: 8, n: 3, st: 'join', open: 1, host: x, won: x, place: x, round: x, how: 'los', at: 1 }; for (const st of ['join', 'play', 'end']) bad(cupsView({ mine: [{ ...row, st }], open: [{ ...row, code: 'B' }] })); assert.match(cupsView(null), /geladen/); assert.match(cupsView({ mine: [], open: [] }), /kein öffentliches Turnier/);
 });
 test('Logo: gültige Pfade, eindeutige Verweise bei mehreren Logos', () => {
   assert.doesNotMatch(LOGO.kick + LOGO.arena, /NaN|undefined/); const a = logo(), b = logo(), id = s => [...s.matchAll(/id="(\w+)"/g)].map(m => m[1]); assert.ok(id(a).every(i => !id(b).includes(i))); for (const [, i] of a.matchAll(/url\(#(\w+)\)/g)) assert.ok(id(a).includes(i));

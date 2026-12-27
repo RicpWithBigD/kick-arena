@@ -23,6 +23,8 @@ import { esc, seats, slots, lobbyLine, levelBar, statsView, report, resultView, 
 import { clock, seekTitle, seekLine, offText, foundLine, pips, versusTeam, stakeLine, rankedTag } from './search.js';
 import { MODES, GROUPS, addResult, cleanStats, emptyStats, levelOf } from '../shared/stats.js';
 import { RANKED, emptyProgress, placed, rankCode } from '../shared/progress.js';
+import { cupsView, cupMeta, cupState, entrants, joinBar, treeView, honours, roundsView, roundTabs, roundNow, gamesView, matchView, callLine, cupStake, cupAfter, prizeView, inCup, myMatch } from './cup.js';
+import { champion, roundName } from '../shared/cup.js';
 import { boardView, tiersView, rankCard, achieveView, overview, titleOptions, nextReward, gainView } from './ladder.js';
 
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -47,13 +49,13 @@ const banner = (t, ms = 1500, small = '') => { const e = $('#banner'); e.textCon
 const caption = (main, sub = '', color = '#c8ff3d', ms = 2600) => { const e = $('#caption'); e.children[0].textContent = main; e.children[1].textContent = sub; e.style.setProperty('--c', color); e.classList.add('on'); clearTimeout(caption.t); caption.t = setTimeout(() => e.classList.remove('on'), ms); };
 const wipe = () => { if (calm.matches) return; const e = $('#wipe'); e.classList.remove('on'); void e.offsetWidth; e.classList.add('on'); };
 /** Bildschirm wechseln. Alle Menüs außer der Umkleide zeigen einen Auftritt (stage.js) in der freien Fläche ".hole". */
-const PLACE = { kit: 'kit', game: 'game', lobby: 'line', versus: 'versus', result: 'end' }, place = n => PLACE[n] || 'home';
+const PLACE = { kit: 'kit', game: 'game', lobby: 'line', versus: 'versus', result: 'end', cup: 'cup' }, place = n => PLACE[n] || 'home';
 function show(name) {
   const old = screen; if (old === 'kit' && name !== 'kit') world?.showcase(null); if (place(old) !== place(name)) veil(); screen = name;
-  for (const s of ['main', 'play', 'friends', 'lobby', 'versus', 'rank', 'profile', 'options', 'result', 'kit']) $('#' + s).classList.toggle('on', s === name); $('#hud').classList.toggle('on', name === 'game'); input.playing = name === 'game'; if (name !== 'game') pause(false); draw(name); drawSeek(); cast();
+  if (old === 'cup' && name !== 'cup') { cupSend('away'); pickCup(''); } for (const s of ['main', 'play', 'friends', 'cups', 'cupnew', 'cup', 'lobby', 'versus', 'rank', 'profile', 'options', 'result', 'kit']) $('#' + s).classList.toggle('on', s === name); $('#hud').classList.toggle('on', name === 'game'); input.playing = name === 'game'; if (name !== 'game') pause(false); draw(name); drawSeek(); drawCall(); cast();
 }
 let veilT = 0; const veil = () => { if (calm.matches) return; const e = $('#veil'); e.classList.remove('on'); void e.offsetWidth; e.classList.add('on'); clearTimeout(veilT); veilT = setTimeout(() => e.classList.remove('on'), 900); };
-const draw = name => { ({ main: drawMain, play: drawPlay, friends: drawFriends, lobby: drawLobby, versus: drawVersus, rank: openRank, profile: drawProfile, result: drawResult })[name]?.(); };
+const draw = name => { ({ main: drawMain, play: drawPlay, friends: drawFriends, cups: openCups, cupnew: drawCupNew, cup: drawCup, lobby: drawLobby, versus: drawVersus, rank: openRank, profile: drawProfile, result: drawResult })[name]?.(); };
 /** Trikots in der Lobby. Hat ein Team noch keinen Menschen, steht seine Farbe erst beim Anpfiff fest (null). */
 const lobbyKits = () => { const w = [0, 1].map(t => lobby.players.find(p => p.team === t)?.kit ?? null); return w.includes(null) ? w.map(k => (k === null ? null : k * 2)) : pickKits(...w); };
 /** Wer im Menü zu sehen ist. */
@@ -63,12 +65,13 @@ function cast() {
     if (!lobby) return; const kits = lobbyKits();
     world.stage.show('lobby', seats(lobby).map(({ t, p, bot }, i) => (p ? { kit: kits[t], nr: p.nr || PLAYERS[p.look?.[0] ?? 0].nr, name: p.name, look: p.look || defaultLook(0), act: p.ready || p.id === lobby.host ? POSE.hands : 0, fade: !p.on } : { dummy: 1, look: defaultLook((i * 3 + 2) % PLAYERS.length), none: !bot })));
   } else if (screen === 'versus') { if (!lobby) return; const kits = lobbyKits(); world.stage.show('versus', seats(lobby).filter(s => s.p).map(({ t, p }) => ({ kit: kits[t], nr: p.nr || PLAYERS[p.look?.[0] ?? 0].nr, name: p.name, look: p.look || defaultLook(0), act: POSE.hands, turn: t ? -0.32 : 0.32 }))); }
+  else if (screen === 'cup') { const c = cup?.st === 'end' && cupView() === 3 ? champion(cup.rounds) : -1; world.stage.show(c >= 0 ? 'cup' : 'trophy', c < 0 ? [] : cup.teams[c].m.map(p => { const look = cleanLook(p.look) || defaultLook(0); return { kit: cleanKit(cup.teams[c].m[0].kit) * 2, nr: p.nr || PLAYERS[look[0]].nr, name: p.name, look, act: POSE.win }; })); }
   else if (screen === 'result') world.stage.show('result', res.cast.map(r => ({ ...r, act: POSE.win })));
   else world.stage.show(screen, [screen === 'profile' ? { ...own, act: POSE.hands, turn: Math.PI - 0.35 } : { ...own, ball: 1, band: 1 }]);
 }
 /** Kulisse der Menüs: gewähltes Stadion, Fans in den eigenen Farben, leerer Platz. */
 function idle() { game = null; director.reset(null); world.stadium.board(null); ground(opt.venue < 0 ? world.venue : opt.venue); world.colors(pickKits(opt.kit, opt.rival < 0 ? null : opt.rival)); }
-function pause(on) { paused = on && screen === 'game'; $('#pause').classList.toggle('on', paused); $('#pauseText').textContent = game && !game.solo ? 'Online läuft das Match weiter.' : ''; if (paused) $('#pause button').focus(); }
+function pause(on) { paused = on && screen === 'game'; $('#pause').classList.toggle('on', paused); $('#pauseText').textContent = game && !game.solo ? 'Online läuft das Match weiter.' + (lobby?.cup ? ' Verlassen bedeutet Aufgeben: Dein Gegner kommt weiter.' : '') : ''; if (paused) $('#pause button').focus(); }
 const teamName = t => getKit(game.kits[t]).name + (t && game.kits[0] >> 1 === game.kits[1] >> 1 ? ' 2' : '');
 /** Teamfarbe für Flächen auf dunklem Grund: Sehr dunkle Trikots zeigen ihre Zweitfarbe. */
 const tint = k => { const lum = c => ((c >> 16) * 0.3 + (c >> 8 & 255) * 0.59 + (c & 255) * 0.11), q = getKit(k); return css([q.jersey, q.second, q.trim, 0x8fb6ff].find(c => lum(c) > 48)); };
@@ -82,7 +85,7 @@ function begin(o) {
   ground(o.venue); world.setup(o.roster, o.me, o.mode === 'duel', game.kits); show('game'); $('#duel').style.display = o.mode === 'duel' ? 'flex' : 'none'; $('#role').textContent = ''; $('#big').textContent = ''; $('#banner').classList.remove('on'); $('#cardBox').className = '';
   const duo = o.roster.length === 2; for (const t of [0, 1]) { const e = $('#n' + t), c = getKit(game.kits[t]).jersey; e.textContent = duo ? o.roster.find(r => r.team === t).name : teamName(t); e.style.setProperty('--c', css(c)); }
   refreshKeys(); $('#keys').style.opacity = 1; const tips = +store.get('tips', 0); if (touch.active && o.mode !== 'duel' && tips < 4) { store.set('tips', tips + 1); say('Zielen: „Schuss“ halten, in die gewünschte Richtung ziehen, loslassen.'); } else if (touch.active && innerHeight > innerWidth) say('Quer gehalten siehst du mehr vom Platz.');
-  if (o.mode === 'duel') $('#keys').textContent = ''; else caption(duo ? `${$('#n0').textContent} – ${$('#n1').textContent}` : `${teamName(0)} – ${teamName(1)}`, VENUES[world.venue] + (o.rated ? ' · Ranglistenspiel' : ''), css(getKit(game.kits[0]).jersey), 2300);
+  if (o.mode === 'duel') $('#keys').textContent = ''; else caption(duo ? `${$('#n0').textContent} – ${$('#n1').textContent}` : `${teamName(0)} – ${teamName(1)}`, VENUES[world.venue] + (o.rated ? ' · Ranglistenspiel' : !o.solo && lobby?.cup ? ` · ${roundName(lobby.cup.r, lobby.cup.of)}` : ''), css(getKit(game.kits[0]).jersey), 2300);
 }
 function solo(mode) {
   lastSolo = mode; if (lobby) { net.send('leave'); lobby = null; }
@@ -97,7 +100,7 @@ const playerName = () => { const n = $('#name').value.trim().slice(0, 12) || 'Sp
 function finish(s) {
   const { roster, kits, solo: alone, me: own } = game, duo = roster.length === 2, mode = game.mode === 'duel' ? 'duel' : roster.length > 2 ? '2' : '1';
   const teams = [0, 1].map(k => ({ name: duo ? roster.find(r => r.team === k).name : teamName(k), color: tint(kits[k]) })), r = report({ roster, me: own, mode, s, teams });
-  res = { ...r, solo: alone, mode, ranked: !alone && !!lobby?.ranked, cast: roster.filter(q => q.team === r.w).map(q => ({ kit: kits[q.team], nr: q.nr || PLAYERS[q.look[0]].nr, name: q.name, look: q.look })) };
+  res = { ...r, solo: alone, mode, ranked: !alone && !!lobby?.ranked, cup: (!alone && lobby?.cup) || null, cast: roster.filter(q => q.team === r.w).map(q => ({ kit: kits[q.team], nr: q.nr || PLAYERS[q.look[0]].nr, name: q.name, look: q.look })) };
   if (alone) { const team = roster[own].team; addResult(soloStats, { t: Date.now(), mode, bots: 0, sc: [s.sc[team], s.sc[1 - team]], w: r.won ? 1 : 0, left: 0, st: r.players.find(q => q.me).st, vs: roster.filter(q => q.team !== team).map(q => q.name) }); store.set('solo', JSON.stringify(soloStats)); }
   idle(); show('result'); world.stage.confetti([teams[r.w].color]);
 }
@@ -184,9 +187,9 @@ function frame(now) {
     let tap = false; const held = !!seek && seek.st === 'found', run = screen === 'game' ? game : null, cam = cameraFor(game?.cur), stop = (paused || held) && game?.solo;
     if (game && screen === 'game' && !paused && !(held && game.solo)) {
       const ph = game.cur?.ph, r = input.read(dt, cam.fwd, ph === 'play' || ph === 'fk' || ph === 'duel', () => world.pick(input.mouse.x, input.mouse.y, game.cur?.duel ? L : cam.dir * L), along); aim = r.target; tap = r.tap;
-    } else input.menu($$(held ? '#found.on button' : '#pause.on button, .screen.on button:not(:disabled), #seek.on button').filter(b => b.offsetParent), back);
+    } else input.menu($$(held ? '#found.on button' : $('#cupPick').classList.contains('on') ? '#cupPick button' : '#pause.on button, .screen.on button:not(:disabled), #seek.on button, #cupCall.on button').filter(b => b.offsetParent), back);
     const idle = { ...input.state, x: 0, z: 0, s: 0 }, v = stop ? game.cur : run?.update(dt, () => (screen === 'game' && !paused ? input.state : idle));
-    if (seek) tickSeek(now); if (screen === 'versus') tickVersus(now);
+    if (seek) tickSeek(now); if (now > cupTick) { cupTick = now + 200; tickCup(now); } if (screen === 'versus') tickVersus(now);
     if (v && !stop) for (const e of run.events) onEvent(e, v);
     let shot = null; if (v?.ph === 'cd' && director.ph === 'goal') world.snapCam = true;      // Anstoß: Alle stehen neu, also Schnitt statt Kamerafahrt über den Platz
     if (game && v && !stop) {
@@ -218,17 +221,20 @@ const net = new Net({
   state(on, resumed) {
     $('#net').classList.toggle('up', on); if (!on) { if (screen === 'lobby') $('#lobbyInfo').textContent = 'Verbindung unterbrochen, verbinde neu …'; drawSeek(); return; }
     if (!resumed && seek) { endSeek(); say('Die Suche wurde beendet, weil die Verbindung weg war.'); }
+    if (!resumed && lobby?.cup && (game || screen === 'versus' || screen === 'result')) { say('Der Server hat neu gestartet. Dein Turnier geht weiter.'); toCup(lobby.cup.code); return; }
+    if (!on || resumed || !cup) { /* nichts zu tun */ } else if (screen === 'cup') cupSend('see', { code: cup.code });
     if (!resumed && game && !game.solo) { say('Das Match ist nicht mehr verfügbar.'); toMenu(); } else if (!resumed && lobby) { lobby = null; if (screen === 'lobby' || screen === 'versus') { say('Die Lobby gibt es nicht mehr.'); toMenu(); } else drawResult(); }
   },
   hi(d) { if (d.key) store.set('key', d.key); },
   me(d) {
-    profile = d; if (d.last) gained = d.last; myLv = levelOf(d.xp).lv; store.set('xp', d.xp); const fit = fitLook(opt.look, myLv); if (fit !== opt.look) { opt.look = fit; store.set('look', JSON.stringify(fit)); }
+    profile = d; if (d.last?.cup) { prize = d.last; if (screen === 'cup') drawCup(); } else if (d.last) gained = d.last; myLv = levelOf(d.xp).lv; store.set('xp', d.xp); const fit = fitLook(opt.look, myLv); if (fit !== opt.look) { opt.look = fit; store.set('look', JSON.stringify(fit)); }
     if (!$('#name').value && d.name) { $('#name').value = d.name; store.set('name', d.name); } if (screen !== 'game') draw(screen); },
   top(d) { if (d.mode === ladder.mode) { ladder.data = d; if (screen === 'rank') drawRank(); } },
   link(d) { $('#linkOut').innerHTML = `<b>${esc(d.code)}</b> gilt 10 Minuten`; },
   key(d) { store.set('key', d.key); store.set('name', ''); $('#name').value = ''; lobby = null; net.renew(); say('Profil übernommen'); },
   lobby(d) {
-    const first = !lobby, was = lobby?.ranked; lobby = d; if (d.ranked && d.soon && (!game || game.solo)) { if (game) idle(); endSeek(); versusAt = performance.now() + d.soon; if (screen === 'versus') { drawVersus(); cast(); } else show('versus'); return; }
+    const first = !lobby, was = lobby?.ranked; lobby = d;
+    if (d.cup) { drawCall(); if (d.soon && (!game || game.solo)) { if (game) idle(); endSeek(); versusAt = performance.now() + d.soon; if (screen === 'versus') { drawVersus(); cast(); } else { if (cupLeft !== d.code) sound.found(); cupLeft = d.code; show('versus'); } } else if (screen === 'versus') { versusAt = 0; drawVersus(); } else if (screen === 'result') drawResult(); return; } if (d.ranked && d.soon && (!game || game.solo)) { if (game) idle(); endSeek(); versusAt = performance.now() + d.soon; if (screen === 'versus') { drawVersus(); cast(); } else show('versus'); return; }
     if (screen === 'versus') { versusAt = 0; if (d.ranked) drawVersus(); else show('lobby'); return; } if (game) return; if (screen === 'result' && was && !d.ranked) return show('lobby'); if (screen === 'result') { if (d.quick && !d.ranked && d.players.length < d.size && d.players.find(p => p.id === net.id)?.again) show('lobby'); else drawResult(); } else if (first && screen !== 'kit') show('lobby'); else if (screen === 'lobby') { drawLobby(); cast(); }
   },
   seek(d) {
@@ -237,6 +243,8 @@ const net = new Net({
     if (d.st === 'search' && lobby?.ranked) { lobby = null; if (screen === 'versus') show('play'); } if (d.note === 'again') say('Jemand hat nicht angenommen. Die Suche läuft weiter.');
     if (found) { sound.found(); if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.([140, 90, 140]); if (document.hidden) document.title = 'Match gefunden!'; } drawSeek(); if (fresh && screen === 'play') drawPlay();
   },
+  cups(d) { cups = d; if (screen === 'cups') drawCups(); },
+  cup: gotCup, cupback(d) { const mine = lobby?.cup?.code; lobby = null; versusAt = 0; if (d.text) say(d.text); if (game && !game.solo) idle(); if (d.text && mine) toCup(mine); else if (screen === 'versus') show('main'); },
   start(d) { begin({ roster: d.roster, kits: d.kits, venue: d.venue, me: d.me, mode: d.mode, solo: false, rated: d.rated }); },
   st(d, m) { if (game && !game.solo) game.receive(d, m); },
   err: say, note: say, abort(t) { say(t); if (game && !game.solo) { idle(); show(lobby ? 'lobby' : 'main'); } },
@@ -245,7 +253,7 @@ const net = new Net({
 async function invited() {
   const q = new URLSearchParams(location.search), c = (q.get('code') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6); if (c.length !== 6) return;
   q.delete('code'); history.replaceState(null, '', location.pathname + (q.size ? '?' + q : '')); $('#code').value = c;      // beim Neuladen nicht noch einmal beitreten
-  if (await net.ready() && !lobby && !game) join({ kind: 'code', code: c });
+  if (await net.ready() && !lobby && !game) { cupWant = c; cupGo = 1; join({ kind: 'code', code: c }); }
 }
 async function join(d) { if (!await net.ready()) { say('Server nicht erreichbar. Solo-Modus funktioniert trotzdem.'); return; } lobby = null; net.send('join', { ...d, name: playerName(), pad: input.pad() ? 1 : 0, kit: opt.kit, nr: opt.nr, look: opt.look }); }
 
@@ -266,8 +274,8 @@ function tickSeek(now) {
   if (s.st === 'found') { const left = Math.max(0, s.until - now); text('#foundN', String(Math.ceil(left / 1000))); $('#found u').style.width = left / (s.total || 1) * 100 + '%'; }
 }
 function drawVersus() {
-  const d = lobby; if (!d) return; const kits = lobbyKits(); $('#vsMode').textContent = d.mode === '2' ? '2 gegen 2' : '1 gegen 1'; for (const t of [0, 1]) { const e = $('#vs' + t); e.innerHTML = versusTeam(d, t, net.id); e.style.setProperty('--c', tint(kits[t] ?? 0)); }
-  $('#vsKits').innerHTML = kits.map(k => shirt(getKit(k ?? 0))).join(''); $('#vsStake').innerHTML = stakeLine(d, net.id); hudOld['#vsN'] = undefined; tickVersus(performance.now());
+  const d = lobby; if (!d) return; const kits = lobbyKits(); $('#vsTitle').textContent = d.cup ? roundName(d.cup.r, d.cup.of) : 'Ranglistenspiel'; $('#vsMode').textContent = d.cup ? d.cup.name : d.mode === '2' ? '2 gegen 2' : '1 gegen 1'; for (const t of [0, 1]) { const e = $('#vs' + t); e.innerHTML = versusTeam(d, t, net.id); e.style.setProperty('--c', tint(kits[t] ?? 0)); }
+  $('#vsKits').innerHTML = kits.map(k => shirt(getKit(k ?? 0))).join(''); $('#vsStake').innerHTML = d.cup ? cupStake(d.cup) : stakeLine(d, net.id); hudOld['#vsN'] = undefined; tickVersus(performance.now());
 }
 function tickVersus(now) { const n = versusAt ? Math.max(1, Math.ceil((versusAt - now) / 1000)) : 0, was = hudOld['#vsN']; text('#vsText', n ? 'Anpfiff in' : 'Warte auf Rückkehr'); text('#vsN', n ? String(n) : '…', 1.6); if (n && n <= 3 && was !== undefined && was !== String(n)) sound.count(); }
 
@@ -283,11 +291,59 @@ function drawLobby() {
   $('#startBtn').style.display = host && !d.quick ? '' : 'none'; $('#startBtn').disabled = !d.ok; $('#teamBtn').style.display = d.quick ? 'none' : ''; $('#lobbyInfo').textContent = lobbyLine(d, net.id);
 }
 
+// ---------- Turniere ----------
+const saveNew = { mode: '1', size: 8, open: 0, how: 'los', solo: 0, ...saved('cupnew') }, wide = matchMedia('(min-width: 900px)');
+let cup = null, cups = null, mycup = null, prize = null, cupWant = '', cupGo = 0, cupLeft = '', cupTab = 0, cupPick = '', cupTick = 0, cupHtml = {}, cupPage = -1, cupSeen = '';      // cup: angezeigtes Turnier, mycup: das eigene laufende, cupWant: Code, auf dessen Antwort gewartet wird
+const cupSend = (a, d) => net.send('cup', { a, ...d }), who = () => ({ name: playerName(), pad: input.pad() ? 1 : 0, kit: opt.kit, nr: opt.nr, look: opt.look });
+const cupView = () => (cupTab < 0 ? (cup?.st === 'end' ? 3 : 0) : cupTab);      // -1: Der Stand entscheidet, am Ende kommt die Siegerehrung
+/** Turnier öffnen, auch über den Code eines Teams */
+async function toCup(code) { if (!await net.ready()) return say('Server nicht erreichbar'); if (game && !game.solo) idle(); lobby = null; cupWant = code; cupGo = 1; cupPage = -1; cupTab = -1; cupSend('see', { code }); }
+function gotCup(d) {
+  if (!d) { cupWant = ''; cupGo = 0; if (screen === 'cup') show('cups'); return; }
+  const was = mycup; if (d.st === 'off') { if (mycup?.code === d.code) mycup = null; if (cup?.code === d.code) { cup = null; if (screen === 'cup') show('cups'); } drawCall(); if (screen === 'main') drawMain(); return; }
+  d.at = performance.now(); if (inCup(d) || mycup?.code === d.code) mycup = inCup(d) ? d : null;
+  if (cupWant === '*' ? d.me : cupWant && (d.code === cupWant || d.team === cupWant)) { cupWant = d.code; if (cup?.code !== d.code) { cupHtml = {}; prize = null; } cup = { ...d, team: d.team || (cup?.code === d.code && !d.me ? cup.team : '') }; if (cupGo) { cupGo = 0; if (screen !== 'game') show('cup'); } else if (screen === 'cup') { drawCup(); if (d.st === 'end') cast(); } }
+  const m = myMatch(mycup), id = m && `${mycup.me.r}.${mycup.me.i}`, old = was?.code === mycup?.code ? myMatch(was) : null; if (m?.st === 'call' && !(old?.st === 'call' && id === `${was.me.r}.${was.me.i}`) && !mycup.me.ready) { sound.found(); if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.([140, 90, 140]); if (document.hidden) document.title = 'Dein Turniermatch ruft!'; if (was?.st === 'join') { say('Das Turnier beginnt!'); if (['main', 'cups'].includes(screen)) toCup(d.code); } }
+  drawCall(); if (screen === 'main') drawMain();
+}
+function openCups() { net.ready().then(() => cupSend('list')); drawCups(); }
+/** Nur neu zeichnen, was sich geändert hat: Sonst verschwinden Knöpfe unter dem Finger und die Liste springt. */
+function put(id, h) { if (cupHtml[id] === h && $(id).innerHTML) return false; cupHtml[id] = h; $(id).innerHTML = h; faces(id); return true; }
+function faces(id) { if (world) { world.modelKit = opt.kit * 2; for (const i of $$(id + ' img[data-look]')) { const l = cleanLook(i.dataset.look.split('.').map(Number)) || defaultLook(0), src = world.thumb(l, 'head', u => { i.src = u; }); if (src) i.src = src; } } }
+function drawCups() { put('#cupsBody', net.online || cups ? cupsView(cups) : '<p class="empty">Turniere erscheinen, sobald der Server erreichbar ist.</p>'); }
+function drawCupNew() {
+  const n = saveNew, two = n.mode === '2'; for (const k of ['Mode', 'Size', 'Open', 'How', 'Partner']) $$(`#cup${k} button`).forEach(b => { const [, key, v] = /:(\w+)\.(\w+)/.exec(b.dataset.a); b.classList.toggle('on', String(n[key]) === v); });
+  $('#cupSizeH').textContent = two ? 'Teams' : 'Spieler'; $('#cupSolo').style.display = two ? '' : 'none'; $('#cupNote').textContent = `${n.open ? 'Das Turnier steht in der öffentlichen Liste.' : 'Nur wer deinen Code oder Link hat, kann mitspielen.'} ${two ? 'Teams bleiben bis zum Ende zusammen.' : ''} Ein Match dauert 5 Minuten, bei Gleichstand entscheidet das Golden Goal.`;
+}
+function drawCup() {
+  const d = cup; if (!d) return; const ended = d.st === 'end' && cupSeen !== d.code; if (ended) { cupSeen = d.code; cupTab = -1; } const tab = cupView(), join = d.st === 'join', e = $('#cup'), big = !phone && wide.matches; e.dataset.st = d.st; e.dataset.tab = tab; e.classList.toggle('flat', !big); text('#cupName', d.name); text('#cupMeta', cupMeta(d)); $('#cupShare').style.display = join ? '' : 'none'; text('#cupShare b', d.code); text('#cupState', cupState(d)); $$('#cupTabs button').forEach(b => b.classList.toggle('on', b.dataset.a === 'cupTab:' + tab)); $('#cupHonour').style.display = d.st === 'end' ? '' : 'none'; $('#cupTabs').style.display = join ? 'none' : '';
+  const at = cupPage < 0 ? roundNow(d) : cupPage, tree = !join && !tab; put('#cupRounds', tree && !big ? roundTabs(d, at) : ''); const top = $('#cupBody').scrollTop, pages = $('#cupBody .pages'), left = pages?.scrollLeft;
+  const won = prize && !join && [0, 3].includes(tab) && d.me && prize.name === d.name ? prizeView(prize, profile) : ''; const fresh = put('#cupBody', tab === 3 ? honours(d, won) : (big || d.st === 'end' ? '' : won) + (join || tab === 2 ? entrants(d) : tab ? gamesView(d) : big ? treeView(d) : roundsView(d))); if (fresh) { $('#cupBody').scrollTop = top; const p = $('#cupBody .pages'); if (p) { if (left === undefined || cupPage < 0) p.scrollLeft = at * p.clientWidth; else p.scrollLeft = left; p.onscrollend = p.ontouchend = () => { cupPage = Math.round(p.scrollLeft / p.clientWidth); mark('cupRounds', cupPage); }; } }
+  put('#cupActs', (big && d.st !== 'end' ? won : '') + (join ? joinBar(d) : d.me && d.st === 'play' && !d.me.gone && !d.me.out ? '<button data-a="cupQuit" id="cupQuitBtn" class="quiet">Aus dem Turnier aussteigen</button>' : d.st === 'end' ? '<button data-a="go:cupnew">Neues Turnier</button>' : '')); if (cupPick) pickCup(cupPick); tickCup(performance.now());
+  if (ended) { const c = champion(d.rounds); if (c >= 0) { cast(); world?.stage.confetti([tint(cleanKit(d.teams[c].m[0].kit) * 2)]); sound.found(); } }
+}
+/** Match im Baum antippen: alle Einzelheiten */
+function pickCup(v) { cupPick = v; const e = $('#cupPick'), h = v && cup?.rounds.length ? matchView(cup, ...v.split('.').map(Number)) : ''; e.classList.toggle('on', !!h); if (h) put('#cupPick > div', h); else { cupPick = ''; cupHtml['#cupPick > div'] = ''; $('#cupPick > div').innerHTML = ''; } }
+/** Leiste für das eigene Match: auf jeder Seite zu sehen, auch beim Üben */
+function drawCall() {
+  const l = inCup(mycup) && !(lobby?.cup && (game || screen === 'versus')) && !(game && !game.solo) ? callLine(mycup) : null, e = $('#cupCall'); document.body.classList.toggle('calling', !!l); e.classList.toggle('on', !!l); e.classList.toggle('mini', screen === 'game'); if (!l) return;
+  e.querySelector('b').textContent = l.b; e.querySelector('small').textContent = l.small; e.querySelector('.ctree').style.display = screen === 'cup' || screen === 'game' ? 'none' : ''; const b = $('#cupReadyBtn'); b.textContent = l.btn; b.classList.toggle('primary', !!l.go); e.classList.toggle('ready', !l.go); tickCup(performance.now());
+}
+function tickCup(now) {
+  const rest = (d, m) => (m?.st === 'call' ? clock(Math.ceil(Math.max(0, m.left - (now - d.at)) / 1000)) : ''), set = (e, v) => { if (e.textContent !== v) e.textContent = v; };
+  if ($('#cupCall').classList.contains('on')) set($('#cupCall strong'), rest(mycup, myMatch(mycup))); if (screen !== 'cup' || !cup) return;
+  for (const e of $$('#cup [data-due], #cupPick [data-due]')) { const k = e.dataset.due; if (k === 'soon') set(e, clock(Math.ceil(Math.max(0, cup.soon - (now - cup.at)) / 1000))); else { const [r, i] = k.split('.'); set(e, rest(cup, cup.rounds[r]?.[i])); } }
+}
+async function cupShare(code, title) { const url = `${location.origin}/?code=${code}`; try { if (phone && navigator.share) await navigator.share({ title: 'Kick Arena', text: `${title} Code ${code}`, url }); else { await navigator.clipboard.writeText(url); say('Einladungslink kopiert'); } } catch (e) { if (e.name !== 'AbortError') say(url); } }
+// Im Baum den Weg eines Teams hervorheben, sobald der Zeiger darauf steht
+$('#cupBody').addEventListener('pointerover', e => { const t = e.target.closest('[data-t]')?.dataset.t; $$('#cupBody [data-t]').forEach(x => x.classList.toggle('path', t !== undefined && x.dataset.t === t)); }); wide.addEventListener('change', () => { if (screen === 'cup') drawCup(); });
+
 // ---------- Startseite, Moduswahl, Profil, Ergebnis ----------
 const mark = (id, i) => $$(`#${id} button`).forEach((b, k) => b.classList.toggle('on', k === i));
 function drawMain() {
   const name = $('#name').value.trim() || 'Dein Profil'; let src = ''; if (world) { world.modelKit = opt.kit * 2; src = world.thumb(opt.look, 'head', u => { const e = $('#chip img'); if (e) e.src = u; }); }
   $('#chip').innerHTML = `<span class="ava"><img alt="" ${src ? `src="${src}"` : ''}></span><b>${esc(name)}</b>${levelBar(profile?.xp || 0)}${(c => (c < 0 ? '' : badge(c)))(Math.max(-1, ...RANKED.map(m => rankCode(profile?.r[m]))))}`;
+  { const e = $('#cupNav'), on = inCup(mycup); e.classList.toggle('hot', on); e.querySelector('small').textContent = !on ? 'K.-o.-Cups für Freunde und alle' : mycup.st === 'join' ? `Angemeldet: ${mycup.name}` : `${roundName(mycup.me.r, mycup.rounds.length)}: ${mycup.name}`; }
   const on = profile?.hist?.length, h = on ? profile.hist : soloStats.hist, l = h[0]; $('#form').innerHTML = !l ? '' : `<p>${on ? 'Letzte Online-Spiele' : 'Letzte Solo-Spiele'}</p><div class="run">${h.slice(0, 5).map(r => `<i class="${r.w ? 'w' : ''}">${r.w ? 'S' : 'N'}</i>`).join('')}</div><strong>${l.sc[0]} : ${l.sc[1]}</strong><p>${l.w ? 'Sieg' : 'Niederlage'}${l.vs.length ? ' gegen ' + l.vs.map(esc).join(' & ') : ''}</p>`;
 }
 function drawPlay() {
@@ -314,10 +370,11 @@ function drawProfile() {
 function drawResult() {
   const r = res; if (!r) return; $('#resTeam').textContent = r.note; $('#resTitle').textContent = r.title; $('#resTitle').classList.toggle('won', !!r.won); if (drawResult.of !== r) { drawResult.of = r; $('#resBody').innerHTML = resultView(r); $('#resBody').scrollTop = 0; }
   const g = $('#resGain'); if (r.solo) g.innerHTML = '<p class="hint">Gezählt in deiner Solo-Statistik auf diesem Gerät</p>'; else if (gained && g.of !== gained) { g.of = gained; g.innerHTML = gainView(gained, profile); g.querySelectorAll('u').forEach(u => u.animate([{ width: 0 }, { width: u.style.width }], { duration: calm.matches ? 0 : 900, easing: 'cubic-bezier(.2,.8,.2,1)' })); if (!calm.matches) g.querySelectorAll('.badge, .lvup').forEach(b => b.animate([{ transform: 'scale(1.5)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 420, delay: 250, fill: 'backwards', easing: 'cubic-bezier(.2,.9,.3,1)' })); }
+  if (r.cup) { $('#againBtn').style.display = 'none'; const t = $('#toLobby'); t.style.display = ''; t.textContent = 'Zum Turnier'; t.classList.add('primary'); $('#resLive').textContent = cupAfter(r.cup, r.won); return; } $('#toLobby').classList.remove('primary');
   const mine = lobby?.players.find(p => p.id === net.id), b = $('#againBtn'); b.textContent = r.solo ? 'Noch einmal' : 'Revanche'; b.style.display = r.solo || lobby ? '' : 'none'; b.disabled = !r.solo && (!!mine?.again || (r.ranked && lobby?.players.length < lobby?.size)); $('#toLobby').style.display = lobby || r.ranked ? '' : 'none'; $('#toLobby').textContent = r.ranked ? (mine?.duo ? 'Zum Team' : 'Neuer Gegner') : 'Zur Lobby'; $('#resLive').textContent = r.solo ? '' : lobby ? rematchLine(lobby, net.id) : 'Die Lobby ist geschlossen';
 }
 /** Zurück mit Esc, der Taste B am Controller oder dem Pfeil oben links. Lobby und Ergebnis verlässt man nur bewusst über die Knöpfe. */
-function back() { if (seek?.st === 'found') return; if ($('#options').classList.contains('on')) closeOptions(); else if (screen === 'kit') act.kitDone(); else if (['play', 'friends', 'rank', 'profile'].includes(screen)) show('main'); else if (screen === 'lobby' && lobby?.quick) toMenu(); }
+function back() { if (seek?.st === 'found') return; if (cupPick) return pickCup(''); if (['cup', 'cupnew'].includes(screen)) return show('cups'); if ($('#options').classList.contains('on')) closeOptions(); else if (screen === 'kit') act.kitDone(); else if (['play', 'friends', 'cups', 'rank', 'profile'].includes(screen)) show('main'); else if (screen === 'lobby' && lobby?.quick) toMenu(); }
 /** Löschen erst beim zweiten Druck. */
 function sure(id, f, ask = 'Wirklich löschen? Nicht umkehrbar') { const b = $(id); if (b.dataset.sure) { delete b.dataset.sure; b.textContent = b.dataset.was; f(); return; } b.dataset.was = b.textContent; b.dataset.sure = 1; b.textContent = ask; setTimeout(() => { if (b.dataset.sure) { delete b.dataset.sure; b.textContent = b.dataset.was; } }, 5000); }
 
@@ -365,20 +422,26 @@ const act = {
   quick: m => (RANKED.includes(m) ? search(m) : join({ kind: 'quick', mode: m })), unseek: () => net.send('unseek'), accept: v => seek?.id && net.send('accept', { id: seek.id, yes: +v }), practice: () => seek && solo(seek.mode), seekDuo: () => search('2', 1), create: () => join({ kind: 'create', mode: opt.lobbyMode }), go: show, back, against: v => { opt.bots = +v; store.set('vs', v); if (screen === 'play') drawPlay(); else show('play'); }, pick: m => (opt.bots ? solo(m) : act.quick(m)), newMode: m => { opt.lobbyMode = m; store.set('lobbyMode', m); drawFriends(); },
   bot: v => net.send('set', { bot: v.split('.').map(Number) }), kick: id => net.send('kick', { id }), lobbyLevel: l => net.send('set', { level: +l }), board: m => { ladder.mode = m; ladder.data = null; ladder.view = 0; if (screen === 'rank') { ask(); drawRank(); } else show('rank'); }, ranks: v => { ladder.view = +v; $('#rankBody').scrollTop = 0; drawRank(); }, page: p => { ask(p === 'me' ? p : +p); $('#rankBody').scrollTop = 0; }, stats: v => { profTab = +v; $('#profBody').scrollTop = 0; drawProfile(); },
   link: () => (net.online ? net.send('link') : say('Server nicht erreichbar')), secret, claim: () => { const c = $('#claimCode').value.trim(), k = /^(?:KA-)?([0-9a-f]{48})$/i.exec(c)?.[1].toLowerCase(); if (c.length === 8 || k) { const go = () => net.send('claim', k ? { key: k } : { code: c }); if (profile?.xp) sure('#claimBtn', go, 'Ersetzt das Profil auf diesem Gerät. Weiter?'); else go(); } else say('Ein Code hat 8 Zeichen, ein Schlüssel beginnt mit KA-'); }, wipe: () => sure('#wipeBtn', () => net.send('wipe')), wipeSolo: () => sure('#wipeSoloBtn', () => { soloStats = emptyStats(); store.set('solo', '{}'); drawProfile(); }),
-  code: () => { const c = $('#code').value.trim().toUpperCase(); if (c.length === 6) join({ kind: 'code', code: c }); else say('Der Code hat 6 Zeichen'); },
+  code: () => { const c = $('#code').value.trim().toUpperCase(); cupWant = c; cupGo = 1; if (c.length === 6) join({ kind: 'code', code: c }); else say('Der Code hat 6 Zeichen'); },
   kits: () => { kitBefore = screen; away = 0; tab = 'who'; focus = 0; $('#nr').value = opt.nr; $('#rival').value = opt.rival; world.turn = 0.35; show('kit'); drawKits(); }, kit: i => { opt.kit = cleanKit(+i); saveKit(); drawKits(); }, side: s => { away = +s; drawKits(); },
   tab: t => { tab = t; focus = { hair: 1, gear: 2 }[t] ?? 0; if (t !== 'kit') world.turn = 0.35; $('#kits').scrollTop = 0; drawKits(); },
   look: v => { const [part, i] = v.split('.').map(Number); opt.look = part ? cleanLook(opt.look.map((o, k) => (k === part ? i : o))) : defaultLook(i); if (part > 2) focus = part === 3 ? 2 : 0; saveKit(); drawKits(); }, kitDone: () => { saveKit(); world.colors(pickKits(opt.kit, opt.rival < 0 ? null : opt.rival)); show(kitBefore); },
   nr: d => { opt.nr = (opt.nr - 1 + +d + 99) % 99 + 1; $('#nr').value = opt.nr; saveKit(); world.turn = Math.PI - 0.3; drawKits(); },      // Figur zeigt den Rücken mit der Nummer
   invite,
+  cupOpen: toCup, cupMine: () => mycup && toCup(mycup.code), cupCode: () => { const c = $('#cupCode').value.toUpperCase().replace(/[^A-Z0-9]/g, ''); if (c.length === 6) toCup(c); else say('Der Code hat 6 Zeichen'); }, cupTab: v => { cupTab = +v; $('#cupBody').scrollTop = 0; drawCup(); cast(); }, cupRound: r => { cupPage = +r; const p = $('#cupBody .pages'); p?.scrollTo({ left: cupPage * p.clientWidth, behavior: calm.matches ? 'auto' : 'smooth' }); mark('cupRounds', cupPage); }, cupMatch: pickCup,
+  cupSet: v => { const [k, x] = v.split('.'); saveNew[k] = k === 'mode' || k === 'how' ? x : +x; store.set('cupnew', JSON.stringify(saveNew)); drawCupNew(); }, cupMake: async () => { if (!await net.ready()) return say('Server nicht erreichbar'); cupWant = '*'; cupGo = 1; cupPage = -1; cupTab = -1; cupSend('new', { ...saveNew, title: $('#cupTitle').value, ...who() }); },
+  cupJoin: v => { cupWant = cup.code; cupSend('join', { code: cup.code, ...(v === 'team' ? { team: cup.team } : { solo: v === 'solo' ? 1 : 0 }), ...who() }); }, cupInvite: () => cupShare(cup.code, `Spiel mit im Turnier „${cup.name}“!`), cupMate: () => cupShare(cup.me.code, `Sei mein Partner im Turnier „${cup.name}“!`), cupSolo: () => cupSend('solo', { code: cup.code }), cupStart: () => { const f = () => cupSend('start', { code: cup.code }); if (cup.teams.length < cup.size) sure('#cupStartBtn', f, 'Jetzt schon starten?'); else f(); },
+  cupKick: i => { const t = cup.teams[i]; if (t) cupSend('kick', { code: cup.code, i: +i, n: t.m[0].name }); }, cupStop: () => sure('#cupStopBtn', () => cupSend('stop', { code: cup.code }), 'Wirklich absagen?'), cupQuit: () => sure('#cupQuitBtn', () => cupSend('quit', { code: cup.code }), cup.st === 'join' ? 'Wirklich abmelden?' : 'Wirklich aufgeben?'),
+  cupReady: () => { if (!mycup) return; if (mycup.me.ready) return cupSend('ready', { code: mycup.code, no: 1 }); cupSend('ready', { code: mycup.code, ...who() }); if (screen === 'lobby' || screen === 'result') toCup(mycup.code); },
   tone: async () => { $('#toneText').textContent = 'Probe läuft …'; $('#toneText').textContent = await testSound(); },
-  solo, level: l => { opt.level = +l; store.set('level', l); drawLevel(); }, options: openOptions, closeOptions, bind, bindReset: () => { input.binds = defaultBinds(); store.set('keys', JSON.stringify(input.binds)); refreshKeys(); drawBinds(); say('Standardbelegung wiederhergestellt'); }, menu: toMenu, resume: () => pause(false),
+  solo, level: l => { opt.level = +l; store.set('level', l); drawLevel(); }, options: openOptions, closeOptions, bind, bindReset: () => { input.binds = defaultBinds(); store.set('keys', JSON.stringify(input.binds)); refreshKeys(); drawBinds(); say('Standardbelegung wiederhergestellt'); }, menu: () => { if (paused && lobby?.cup && game && !game.solo && game.cur?.ph !== 'end') sure('#quitBtn', toMenu, 'Wirklich aufgeben?'); else toMenu(); }, resume: () => pause(false),
   mode: m => net.send('set', { mode: m, bots: lobby?.bots }), team: () => { const p = lobby?.players.find(q => q.id === net.id); if (p) net.send('set', { team: 1 - p.team }); }, ready: () => { const p = lobby?.players.find(q => q.id === net.id); if (p) net.send('set', { ready: p.ready ? 0 : 1 }); }, start: () => net.send('start'),
-  again: () => { if (res.solo) solo(lastSolo); else net.send('back', { ready: 1 }); }, toLobby: () => { if (!res?.ranked) { net.send('back', { ready: 0 }); show('lobby'); } else if (lobby?.players.find(p => p.id === net.id)?.duo) net.send('back', { ready: 0 }); else search(res.mode); },
+  again: () => { if (res.solo) solo(lastSolo); else net.send('back', { ready: 1 }); }, toLobby: () => { if (res?.cup) { net.send('back', { ready: 0 }); toCup(res.cup.code); } else if (!res?.ranked) { net.send('back', { ready: 0 }); show('lobby'); } else if (lobby?.players.find(p => p.id === net.id)?.duo) net.send('back', { ready: 0 }); else search(res.mode); },
 };
 for (const t of ['pointerup', 'touchend', 'keydown']) document.addEventListener(t, unlock, { capture: true, passive: true });      // beim Spielen mit zwei Daumen entsteht kein Klick
 if (phone) document.addEventListener('visibilitychange', () => background(document.hidden));
-let nap = 0; document.addEventListener('visibilitychange', () => { clearTimeout(nap); if (!document.hidden) { if (world) net.wake(); } else nap = setTimeout(() => { if (!lobby && !seek && (!game || game.solo)) net.rest(); }, 120000); if (!document.hidden) document.title = 'Kick Arena'; });
+// Vergessene Tabs trennen sich nach zwei Minuten. Wer im Turnier steckt, bleibt verbunden, damit der Aufruf ankommt.
+let nap = 0; document.addEventListener('visibilitychange', () => { clearTimeout(nap); if (!document.hidden) { if (world) net.wake(); } else { let n = 0; const doze = () => { if (inCup(mycup) && (mycup.st === 'play' || ++n < 8)) nap = setTimeout(doze, 120000); else if (!lobby && !seek && (!game || game.solo)) net.rest(); }; nap = setTimeout(doze, 120000); } if (!document.hidden) document.title = 'Kick Arena'; });
 /** Einladung: Adresse mit Code, am Handy über das Teilen-Menü, sonst in die Zwischenablage. */
 async function invite() {
   const url = `${location.origin}/?code=${lobby.code}`;
@@ -387,6 +450,7 @@ async function invite() {
 /** Schlüssel des Profils zum Aufbewahren. Er verlässt den Browser nur über die Zwischenablage. */
 async function secret() { const k = store.get('key', ''); if (!k) return say('Noch kein Profil vorhanden'); try { await navigator.clipboard.writeText('KA-' + k); say('Schlüssel kopiert. Bewahre ihn an einem sicheren Ort auf.'); } catch { $('#linkOut').innerHTML = `<code>KA-${esc(k)}</code>`; } }
 document.addEventListener('click', e => { unlock(); const b = e.target.closest('[data-a]'); if (!b) return; sound.click(); const [k, v] = b.dataset.a.split(':'); act[k]?.(v); b.blur(); });
+$('#cupCode').onkeydown = e => { if (e.key === 'Enter') act.cupCode(); }; $('#cupPick').onclick = e => { if (e.target === e.currentTarget) pickCup(''); };
 $('#code').onkeydown = e => { if (e.key === 'Enter') act.code(); };
 $('#name').value = store.get('name', ''); $('#name').onchange = () => { const n = $('#name').value.trim().slice(0, 12); $('#name').value = n; store.set('name', n); if (n) net.send('set', { name: n }); cast(); }; $('#title').onchange = e => { net.send('title', { id: e.target.value }); e.target.blur(); }; $('#claimCode').onkeydown = e => { if (e.key === 'Enter') act.claim(); }; $('#quality').value = opt.quality; $('#camera').value = opt.camera; drawLevel(); setVolume({ all: opt.volume, fx: opt.fx, crowd: opt.crowd });
 for (const [id, k] of [['volume', 'all'], ['fx', 'fx'], ['crowd', 'crowd']]) { $('#' + id).value = opt[id]; $('#' + id).oninput = e => { opt[id] = +e.target.value; setVolume({ [k]: opt[id] }); store.set(id, opt[id]); }; }
