@@ -1,6 +1,6 @@
 # Projektstand (27.12.2026, Version 3.0.0)
 
-Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 95 %** (Schätzung, kein Messwert).
+Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 96 %** (Schätzung, kein Messwert).
 
 ## Fertig und getestet
 - Gemeinsame Spiellogik für Server und Browser, reproduzierbar über Startwert
@@ -90,7 +90,7 @@ Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 95 %** (Schätz
   - Simuliert (`npm run matchsim`, erfundene Spieler, 2 Stunden): 1 gegen 1 mit 30 Spielern 8 s Wartezeit und 68 Punkte Abstand (Mitte), mit 12 Spielern 14 s und 88. 2 gegen 2 mit 40 Spielern 18 s und 32 Punkte zwischen den Teams, mit 8 Spielern 41 s, dort geben 11 % nach vier Minuten auf. Ohne Grenzen läge der Abstand bei 91 bis 178 Punkten
   - Echte Verbindungen, lokaler Server: 120 Clients mit 28 Ablehnungen und 19 Verbindungsabbrüchen, 272 Starts und 272 Buchungen, Punktesumme 0, kein Auftrag doppelt oder verwaist, höchstens 2 ms Rechenzeit. Browser: 1 gegen 1, 2 gegen 2 und Duo in PC- und Handygröße, zwei Browserfenster (PC gegen Handy) gegeneinander
   - Geprüft: 215 Tests, `netcheck`, `balance`, `loadtest`, Absturztest
-- Tournament System 1.0 (Zweig `feature/tournament-1.0`, noch nicht online): eigene K.-o.-Turniere mit 4, 8 oder 16 Spielern oder Zweierteams, öffentlich oder nur mit Code
+- Tournament System 1.0 (Zweig `feature/tournament-1.0`, online seit 27.12.2026 als `25f8dcc`; dort ein privates Turnier mit drei eigenen Testprofilen am selben Anschluss bis zum Sieger geprüft, Matches durch Aufgabe verkürzt, mit Verbindungsabbruch und Rückkehr ins Match): eigene K.-o.-Turniere mit 4, 8 oder 16 Spielern oder Zweierteams, öffentlich oder nur mit Code
   - Aufbau: `shared/cup.js` rechnet den Baum (Setzliste, faire Auslosung, Freilose, Weiterkommen), `server/cups.js` führt Anmeldung, Aufruf, Ergebnis und Speicherung. Gespielt wird im vorhandenen Lobby- und Matchsystem, Identität, XP und Erfolge sind die bisherigen
   - Ablauf: anmelden, volles Turnier startet nach 30 s oder vorher durch den Gastgeber (ab 3 Teilnehmern, Rest Freilose), Baum, Aufruf mit 3 min Frist, Gegenüberstellung, Match, Sieger rückt vor, Siegerehrung. Nicht erschienen: kampflos. Golden Goal bei Gleichstand
   - 2 gegen 2: Partner per Team-Code oder zugelost. Teams stehen ab der Auslosung fest; fehlt der Partner, spielt ein Bot unter seinem Namen, nie ein anderer Mensch
@@ -111,7 +111,7 @@ Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 95 %** (Schätz
 - Zwei Gegner am selben Internetanschluss (etwa PC und Handy im selben WLAN) bekommen XP, aber keine Rangpunkte. Das verhindert Punkteschieberei, trifft aber auch ehrliche Mitbewohner
 - Gegnersuche noch nicht mit echten Menschen über das Internet geprüft. Bei wenigen Spielern kommt ein gewertetes 2 gegen 2 selten zustande, weil es vier Menschen braucht; „Match gefunden“ meldet sich nur, solange die Seite offen ist. Aufträge und Sperren liegen im Speicher und enden mit einem Neustart des Servers. Regionen gibt es nicht, der Ping fließt nur leicht ein. Rangstufen sind Startwerte und müssen mit echten Spielerzahlen überprüft werden
 - Keine Freundesliste, keine Konten: Wer Browserdaten löscht und weder Sicherungsschlüssel noch Code hat, verliert sein Profil. Absprachen über verschiedene Anschlüsse sind durch Tagesgrenzen begrenzt, aber nicht ausgeschlossen; neue Profile kann jeder anlegen
-- Turniere noch nicht mit echten Menschen über das Internet gespielt, nur mit simulierten Mitspielern auf dem lokalen Server. Auf einem echten Smartphone nicht geprüft
+- Turniere noch nicht mit echten Menschen über das Internet gespielt, nur mit simulierten Mitspielern, auf dem lokalen Server in voller Länge und auf dem öffentlichen verkürzt. Auf einem echten Smartphone nicht geprüft
 - Turniere: nur K.-o., keine Gruppenphase, kein Spiel um Platz 3, kein Zuschauen im laufenden Match (nur Live-Stand). Wer die Seite schließt, erfährt nichts vom Aufruf. Freunde im selben WLAN zählen als ein Internetanschluss, reine Heimrunden bringen deshalb nur Match-XP
 - Neue Menüs nur am PC und in der Handy-Nachbildung geprüft, nicht auf einem echten Smartphone
 - Spielerkader nur am PC und in der Handy-Nachbildung geprüft, nicht auf einem echten Smartphone. Vollbärte wirken aus nächster Nähe noch etwas grob, in Spielentfernung nicht. Alle Spieler sind Männer, Körperbau ändert nur das Aussehen, nie die Spielwerte
