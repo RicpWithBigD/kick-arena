@@ -39,7 +39,9 @@ export class Profiles {
   async scan() { const l = await this.ids(); await this.each(l, id => (this.board.known.has(id) ? 0 : this.queue(id, async () => { if (!this.board.known.has(id)) this.board.put(id, this.cache.get(id) || await this.fetch(id)); }).catch(() => {}))); if (l.length) this.log(`Profile geladen: ${l.length}`); }
   async replay() {
     const dir = path.join(this.dir, '.journal');
-    for (const f of await names(dir)) if (f.endsWith('.json')) try { const j = JSON.parse(await readFile(path.join(dir, f), 'utf8')); await this.post(j.id, j.list); this.log('Match nachgebucht', j.id); } catch (e) { this.log('Journal unlesbar', f, e.message); await rename(path.join(dir, f), path.join(dir, f + '.defekt')).catch(() => {}); }
+    for (const f of await names(dir)) if (/\.json(\.neu)?$/.test(f)) try { const j = JSON.parse(await readFile(path.join(dir, f), 'utf8')); await this.post(j.id, j.list); if (f.endsWith('.neu')) await rm(path.join(dir, f), { force: true }); this.log('Match nachgebucht', j.id); } catch (e) {      // .neu: beim Absturz schon geschrieben, aber noch nicht umbenannt
+      this.log('Journal unlesbar', f, e.message); await (f.endsWith('.neu') ? rm(path.join(dir, f), { force: true }) : rename(path.join(dir, f), path.join(dir, f + '.defekt'))).catch(() => {});      // halb geschrieben: Das Match wurde nirgends gebucht
+    }
   }
   backups() { return names(path.join(this.dir, '.sicherung')).then(l => l.filter(f => /^\d{4}-\d\d-\d\d\.json\.gz$/.test(f)).sort().reverse()); }
   /** Einmal am Tag alle Profile in eine gepackte Datei; die letzten 14 bleiben. Zurückspielen: tools/restore.js */

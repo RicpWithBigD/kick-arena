@@ -74,13 +74,22 @@ Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 95 %** (Schätz
   - Solo-Spiele zählen getrennt nur auf dem Gerät und bringen keine Stufe, weil der Server sie nicht prüfen kann
   - Geprüft: 170 Tests, `netcheck`, `balance`, `loadtest`. Lokaler Server: zwei Browserfenster (PC- und Handygröße) von der Lobby über Match, Ergebnis, Revanche und Neuladen mitten im Match zurück zur Lobby; vier simulierte Spieler mit Tausch, Revanche, Weggang und Bot-Ersatz
   - Leistung (RTX 2060, „Hoch“, 1920×1080): Menü 6,0 ms, Match 7,2 ms je Bild, erstes Bild eines Matches einmalig 70 ms
+- Progression & Competitive System 1.0 (Zweig `feature/progression-1.0`, noch nicht veröffentlicht): Stufen, Ränge, Rangliste, Erfolge, neues Profil
+  - Rangpunkte (`shared/progress.js`): Elo mit Teamdurchschnitt, getrennt für 1 gegen 1 und 2 gegen 2, Start 1000, mindestens 500. Bewegung K 64 in den 3 Einstufungsspielen, 40 bis zum 30. Spiel, danach 30. Tordifferenz zählt nicht. Ränge: Bronze unter 900, Silber 900, Gold 1050, Platin 1200, Diamant 1350, Elite 1500, je drei Unterstufen außer Elite
+  - Gewertet wird nur die Schnellsuche mit lauter verschiedenen Menschen an verschiedenen Internetanschlüssen. Private Lobbys, Bots und Freistoß-Duell bringen XP, aber keine Punkte. Gegen denselben Gegner zählen am Tag 3 Spiele voll, 2 halb, dann keines
+  - XP sind davon getrennt: Match 50, Sieg 50, Tore, Vorlagen, Paraden (gedeckelt), zu null 15; mit Bots halb, bei Aufgabe 0
+  - 26 Erfolge; Belohnungen sind nur Titel und sechs Schuhfarben, ohne Einfluss aufs Spiel
+  - Verbuchung genau einmal: Matchkennung im Profil und Journal vor dem Schreiben. Harter Absturz mitten im Buchen (6 × 40 Matches) ergab keine doppelte und keine halbe Buchung. Verloren geht ein Match nur, wenn der Server abstürzt, bevor der Journaleintrag geschrieben ist (im Test etwa die ersten 15 ms nach Abpfiff), oder während es noch läuft
+  - Tagessicherung und `tools/restore.js` (`docs/DEPLOYMENT.md`)
 
 ## Nicht am echten Gerät bzw. im echten Einsatz geprüft
 - Controller, Klang, Spielgefühl durch Menschen, Partien zwischen echten Menschen über das Internet (nur mit simulierten Spielern geprüft), schwächere PCs
 
 ## Bekannte Lücken
-- Online-Statistik auf Railway überlebt ein Update erst, wenn dort ein Volume eingerichtet ist (`docs/DEPLOYMENT.md`). Bis dahin zeigt das Profil einen Hinweis
-- Keine Rangliste, keine Freundesliste, keine Konten: Wer Browserdaten löscht und keinen Code erzeugt hat, verliert sein Profil. Absprachen zwischen Spielern (absichtlich verlieren) erkennt der Server nicht
+- Tagessicherungen liegen auf demselben Volume wie die Profile: Sie helfen bei beschädigten oder gelöschten Dateien, nicht beim Verlust des ganzen Volumes. Gelöschte Profile bleiben bis zu 14 Tage in den Sicherungen
+- Zwei Spieler am selben Internetanschluss (etwa PC und Handy im selben WLAN) bekommen XP, aber keine Rangpunkte. Das verhindert Punkteschieberei, trifft aber auch ehrliche Mitbewohner
+- Bei wenigen Spielern kommt ein gewertetes 2 gegen 2 selten zustande, weil es vier Menschen braucht. Rangstufen sind Startwerte und müssen mit echten Spielerzahlen überprüft werden
+- Keine Freundesliste, keine Konten: Wer Browserdaten löscht und weder Sicherungsschlüssel noch Code hat, verliert sein Profil. Absprachen über verschiedene Anschlüsse sind durch Tagesgrenzen begrenzt, aber nicht ausgeschlossen; neue Profile kann jeder anlegen
 - Neue Menüs nur am PC und in der Handy-Nachbildung geprüft, nicht auf einem echten Smartphone
 - Spielerkader nur am PC und in der Handy-Nachbildung geprüft, nicht auf einem echten Smartphone. Vollbärte wirken aus nächster Nähe noch etwas grob, in Spielentfernung nicht. Alle Spieler sind Männer, Körperbau ändert nur das Aussehen, nie die Spielwerte
 - Match Presentation nur am PC und in der Handy-Nachbildung gesehen, nicht auf einem echten Smartphone und nicht mit echten Mitspielern. Auf dem öffentlichen Server mit zwei Fenstern geprüft. Gesichter bleiben beim Jubel starr, bei der Umarmung können sich Stoff und Arme leicht durchdringen
@@ -114,6 +123,7 @@ Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 95 %** (Schätz
 7. Ausbau: Tastenbelegung, Trikots, Klänge, Stadien, Touch und wählbares Aussehen fertig
 
 ## Entscheidungen
+- 27.12.2026: Rangpunkte nur in der Schnellsuche. In privaten Lobbys könnten sich Freunde Siege schenken. Die Rangliste entsteht beim Start aus den Profilen und liegt im Speicher, eine Datenbank ist dafür nicht nötig.
 - 27.12.2026: Spielstände und Profile als einzelne JSON-Dateien statt Datenbank: keine Kosten, kein Zusatzdienst. Der Zugriff steckt allein in `server/profiles.js` und lässt sich dort gegen eine Datenbank tauschen.
 - 27.12.2026: Vom Referenzbild des Menüs übernommen sind Stimmung und Aufbau. Weggelassen: „Beenden“ (eine Webseite kann sich nicht selbst schließen) und „Ranglisten“ (gibt es nicht, also kein leerer Knopf).
 - 27.12.2026: Aussehen und Körperbau sind reine Darstellung. So bleibt jeder Spieler gleich stark, und niemand muss aus taktischen Gründen eine Figur wählen, die ihm nicht gefällt.
