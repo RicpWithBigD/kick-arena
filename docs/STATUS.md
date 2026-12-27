@@ -55,12 +55,13 @@ Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 91 %** (Schätz
 - Wiederholung nur bei besonderen Toren (Golden Goal, Freistoß, Elfmeter, Kopfball, ab 16 m, sehr hart, Innenpfosten, letzte 30 s): Zeitlupe aus zwei Kameras, am langsamsten bei Schuss und Torlinie. Aufzeichnung statt zweiter Simulation, rund 1 MB. Überspringen verkürzt die Pause, wenn alle Menschen zustimmen
 - Geprüft: `test/director.test.js` (10 Tests), zwei Browserfenster (PC und Handygröße) in echten Online-Matches über einen lokalen Server: 1439 und 671 verglichene Spielstände ohne Abweichung, Tor, Gelb, Rot, Abpfiff, Überspringen allein und gemeinsam
 - Leistung (RTX 2060, 1920×1080, „Hoch“): Szenen 6,2 bis 6,4 ms, normales Spiel 6,5 ms je Bild. Handy-Nachbildung 740×360: 3,1 bis 3,6 gegen 3,8 ms. Fairness unverändert (2 gegen 2, 400 Spiele: 204 zu 196). Zusätzliche Ladegröße rund 0,1 MB
+- Nach 1.0 behoben (Zweig `feature/presentation-1.0.1`): Im Solo-Spiel sprang die Anzeige nach dem Abpfiff zeitweise auf den vorletzten Spielstand zurück, dadurch startete die Siegerkamera immer wieder neu (`client/game.js`, Test in `test/director.test.js`). Anzeige „Endstand“ statt „Sudden Death“ nach dem Duell
 
 ## Nicht am echten Gerät bzw. im echten Einsatz geprüft
 - Controller, Klang, Spielgefühl durch Menschen, Partien zwischen echten Menschen über das Internet (nur mit simulierten Spielern geprüft), schwächere PCs
 
 ## Bekannte Lücken
-- Match Presentation nur am PC und in der Handy-Nachbildung gesehen, nicht auf einem echten Smartphone und nicht über das Internet. Gesichter bleiben beim Jubel starr, bei der Umarmung können sich Stoff und Arme leicht durchdringen
+- Match Presentation nur am PC und in der Handy-Nachbildung gesehen, nicht auf einem echten Smartphone und nicht mit echten Mitspielern. Auf dem öffentlichen Server mit zwei Fenstern geprüft. Gesichter bleiben beim Jubel starr, bei der Umarmung können sich Stoff und Arme leicht durchdringen
 - Bots sind auf jeder Stufe deutlich stärker als vorher; ob „Normal“ für Menschen passt, muss sich beim Spielen zeigen
 - Neue Physik, Torwart und Bots nur in Simulationen und kurzen Browser-Matches geprüft, Spielgefühl durch Menschen offen
 - Bots treffen im Freistoß-Duell auf Normal nur etwa jeden fünften Schuss; gute menschliche Schüsse 30 bis 55 %

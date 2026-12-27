@@ -88,3 +88,14 @@ test('Aufzeichnung: begrenzter Speicher, gleiches Tempo auf schnellen Bildschirm
   }
   const r = new Replay(); r.goal({ x: 0, z: 0 }); assert.equal(r.start(), false); r.stop(); assert.equal(r.view(DT), null);
 });
+
+test('Abpfiff im Solo-Spiel: Die Anzeige springt bei keiner Bildrate zurück, die Siegerkamera bleibt ruhig', () => {
+  for (const mode of ['match', 'duel']) for (const hz of [30, 40, 59.94, 144]) for (const late of [0, 1, 2]) {      // late: Abpfiff auf verschiedene Spielschritte legen, die Zeit wird auf ms gerundet
+    const game = new Game({ roster: team(1), me: 0, mode, solo: true, level: 0 }), at = (k, j) => { const q = k === 'p' ? game.cur.p[j] : k === 'g' ? game.cur.g[j] : game.cur.r; return { ...q, head: 1.7 }; }, d = new Director(at), keys = [], input = emptyInput(); d.reset(game);
+    for (let i = 0; i < hz * 7; i++) game.update(1 / hz, () => input);
+    if (mode === 'duel') Object.assign(game.match.duel, { turn: 9, sh: 1, res: [[1, 0, 1, 1, 0], [0, 1, 0, 0]], st: 'result', t: 0.05 + late / 60 }); else game.match.tl = 0.05 + late / 60;
+    game.match.sc = [3, 1]; let over = 0; for (let i = 0; i < hz * 7; i++) { const dt = (0.8 + 0.4 * ((i * 0.618034) % 1)) / hz, v = game.update(dt, () => input), o = d.update(v, dt);      // Bildabstände schwanken wie im Browser
+      if (v.ph === 'end') over = 1; else assert.ok(!over, `${mode} mit ${hz} Bildern/s: nach dem Abpfiff wieder „${v.ph}“`); const k = o.cam?.key || ''; if (over && keys.at(-1) !== k) keys.push(k); }
+    assert.deepEqual(keys, ['', 'winner', 'wide'], `${mode} ${hz}`);
+  }
+});

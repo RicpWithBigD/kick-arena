@@ -60,7 +60,7 @@ export class Game {
 
   view(dt) {
     if (!this.buf.length) return null;
-    const newest = this.buf[this.buf.length - 1].ts, t = this.solo ? newest - TICK + this.acc : this.playTime(dt);
+    const newest = this.buf[this.buf.length - 1].ts, t = !this.solo ? this.playTime(dt) : this.match.ph === 'end' ? newest : newest - TICK + this.acc;      // nach dem Abpfiff kommt nichts mehr nach: beim letzten Stand bleiben
     let k = this.buf.length - 1; while (k > 0 && this.buf[k - 1].ts >= t) k--;
     const b = this.buf[k], a = this.buf[Math.max(0, k - 1)], span = b.ts - a.ts, f = span > 0 ? clamp((t - a.ts) / span, 0, 1) : 1, ahead = clamp(t - b.ts, 0, AHEAD), dt_ = dt;
     const mix = (u, v, max = 3) => Math.abs(u - v) > max ? v : lerp(u, v, f);

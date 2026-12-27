@@ -100,7 +100,7 @@ function onEvent([type, who, a, b], v) {
 
 function hud(v, dt) {
   const s = v.s, m = me(), sec = Math.max(0, Math.ceil(s.tl)), p = v.p[game.me]; playT += dt;
-  text('#s0', s.sc[0], 1.5); text('#s1', s.sc[1], 1.5); $('#clock').classList.toggle('hot', !s.d && s.ph === 'play' && (s.ot || s.tl < 30)); text('#clock', s.d ? (s.d.n < 10 ? (innerWidth < innerHeight ? '' : 'Runde ') + `${Math.floor(s.d.n / 2) + 1}/5` : 'Sudden Death') : s.ot ? 'Golden Goal' : `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`);
+  text('#s0', s.sc[0], 1.5); text('#s1', s.sc[1], 1.5); $('#clock').classList.toggle('hot', !s.d && s.ph === 'play' && (s.ot || s.tl < 30)); text('#clock', s.d ? (s.ph === 'end' ? 'Endstand' : s.d.n < 10 ? (innerWidth < innerHeight ? '' : 'Runde ') + `${Math.floor(s.d.n / 2) + 1}/5` : 'Sudden Death') : s.ot ? 'Golden Goal' : `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`);
   world.stadium.board(s.ph === 'goal' && !s.d ? { n: teamName(s.gl), c: css(getKit(game.kits[s.gl]).jersey) } : null);
   const n = s.ph === 'cd' && s.ct <= 3 ? Math.ceil(s.ct) : 0; if (n && hudOld['#big'] !== String(n)) sound.count(); text('#big', n ? String(n) : '', 1.7);
   let role = ''; touch.hide(staged(v, game.me)); touch.show(s.d ? (s.d.sh === game.me ? 'shooter' : 'keeper') : game.roster.length > 2 ? 'duo' : 'solo');
@@ -109,7 +109,7 @@ function hud(v, dt) {
   $('#role').classList.toggle('out', s.ph !== 'fk' && !s.d && !!role);
   if (s.d) {
     const mine = s.d.sh === game.me, t = Math.ceil(s.d.t); role = s.d.st === 'prep' ? (mine ? 'Du schießt' : 'Du bist Torwart') : s.d.st === 'aim' ? (mine ? `Schieß! ${t} s` : touch.active ? 'Stick bewegt, „Hechten“ springt (Stick hoch: hoch, runter: flach)' : `${input.keyName(input.binds.keys.left.find(Boolean))}/${input.keyName(input.binds.keys.right.find(Boolean))} bewegen, ${input.label('shoot')} hechtet (${input.keyName(input.binds.keys.up.find(Boolean))} hoch, ${input.keyName(input.binds.keys.down.find(Boolean))} flach)`) : '';
-    const key = JSON.stringify(s.d.res) + s.d.sh; if (hudOld.duel !== key) { hudOld.duel = key; $('#duel').innerHTML = [0, 1].map(t => { const j = game.roster.findIndex(r => (r.team ? 1 : 0) === t), res = s.d.res[j], from = Math.max(0, res.length - (res.length >= 5 ? 4 : 5)); return '<div>' + Array.from({ length: 5 }, (_, i) => { const r = res[from + i]; return `<i class="${r === 1 ? 'g' : r === 0 ? 'x' : i + from === res.length && s.d.sh === j ? 'now' : ''}"></i>`; }).join('') + '</div>'; }).join(''); }
+    const key = JSON.stringify(s.d.res) + s.d.sh + (s.ph === 'end'); if (hudOld.duel !== key) { hudOld.duel = key; $('#duel').innerHTML = [0, 1].map(t => { const j = game.roster.findIndex(r => (r.team ? 1 : 0) === t), res = s.d.res[j], from = Math.max(0, res.length - (res.length >= 5 ? 4 : 5)); return '<div>' + Array.from({ length: 5 }, (_, i) => { const r = res[from + i]; return `<i class="${r === 1 ? 'g' : r === 0 ? 'x' : i + from === res.length && s.d.sh === j && s.ph !== 'end' ? 'now' : ''}"></i>`; }).join('') + '</div>'; }).join(''); }
   }
   text('#role', role); charge(v, p); pointer(v);
   if (playT > 14) $('#keys').style.opacity = 0; const slow = game.silence > 0.7; text('#ping', game.solo ? '' : slow ? 'Verbindung stockt …' : `${net.ping} ms`); $('#ping').classList.toggle('bad', slow || net.ping > 180);
