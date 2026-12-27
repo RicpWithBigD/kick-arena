@@ -49,7 +49,7 @@ function pitch(scene) {
       vec3 toCam = normalize(cameraPosition - vW);
       float lane = vn(vec2(floor((q.x + wob) / 3.0) * 7.0 + 3.0, 11.0)) - 0.5, seam = smoothstep(0.05 + px, 0.02, abs(fract(q.x + wob) - 0.5) * -1.0 + 0.5) * smoothstep(0.22, 0.04, px);      // jede Bahn etwas anders, dazu die Radspuren des Mähers
       float lay = (stripe * 2.0 - 1.0) * toCam.x + (cross_ * 2.0 - 1.0) * toCam.z * 0.3;                  // gemähte Halme glänzen je nach Blickrichtung
-      vec3 g = mix(vec3(0.036, 0.122, 0.013), vec3(0.062, 0.182, 0.018), stripe * 0.78 + cross_ * 0.22) * (1.0 + lay * 0.24 + lane * 0.16 - seam * 0.07);
+      vec3 g = mix(vec3(0.035, 0.116, 0.012), vec3(0.063, 0.184, 0.018), stripe * 0.78 + cross_ * 0.22) * (1.0 + lay * 0.08 + lane * 0.16 - seam * 0.07);
       g *= 0.84 + big * 0.30; g = mix(g, g * vec3(1.22, 1.03, 0.74), vn(q * 0.8 + 31.0) * vn(q * 0.23 + 5.0) * 0.75); g = mix(g, g * vec3(0.82, 0.97, 1.05), smoothstep(0.45, 0.8, vn(q * 0.17 + 19.0)) * 0.6);      // trockenere und sattere Stellen
       vec3 leaf = near1 * mix(vec3(1.0), far1, 0.55); g *= mix(leaf, leaf * leaf * 0.92, 0.35);
       float hole = smoothstep(0.66, 0.9, vn(q * 0.9 + 3.0)) * smoothstep(0.55, 0.8, vn(q * 4.3));

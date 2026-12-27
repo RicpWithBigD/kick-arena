@@ -63,7 +63,7 @@ const MOVE = `
   float speed = 0.88 + rnd * 0.26; act(k > 0.995 ? wild : calm, speed, seed * 13.7, cp, objectNormal);
   if (k > 0.0 && k < 0.995) { act(wild, speed, seed * 13.7, wp, wn); cp = mix(cp, wp, k); objectNormal = mix(objectNormal, wn, k); }
   float cy = cos(iA.w), sy = sin(iA.w); mat3 turn = mat3(cy, 0.0, -sy, 0.0, 1.0, 0.0, sy, 0.0, cy); objectNormal = turn * normalize(objectNormal);
-  vShade = iT1.a * (0.50 + 0.50 * smoothstep(0.1, 0.95, cp.y)); vTop = iT1.rgb * iT1.rgb; vLeg = iT2.rgb * iT2.rgb; vTeam = iT3.rgb * iT3.rgb; vHair = mix(vec3(0.018, 0.014, 0.012), mix(vec3(0.17, 0.09, 0.035), vec3(0.42, 0.29, 0.13), smoothstep(0.6, 1.0, iT2.a)), smoothstep(0.35, 0.7, iT2.a));`;
+  vShade = iT1.a * (0.27 + 0.61 * smoothstep(0.05, 1.05, cp.y)); vTop = iT1.rgb * iT1.rgb; vLeg = iT2.rgb * iT2.rgb; vTeam = iT3.rgb * iT3.rgb; vHair = mix(vec3(0.018, 0.014, 0.012), mix(vec3(0.17, 0.09, 0.035), vec3(0.42, 0.29, 0.13), smoothstep(0.6, 1.0, iT2.a)), smoothstep(0.35, 0.7, iT2.a));`;
 const DYE = 'float both = min(m.r, m.g); m.rg -= both; vec3 dyed = tx * (1.0 - clamp(m.r + m.g + m.b + both, 0.0, 1.0)) + 2.0 * tx * (m.r * vTop + m.g * vLeg + m.b * vHair + both * vTeam);';
 
 function material(uniforms, far) {
@@ -74,7 +74,7 @@ function material(uniforms, far) {
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uMask; varying vec3 vTop, vLeg, vHair, vTeam; varying float vShade;').replace('#include <color_fragment>', '')
       .replace('#include <map_fragment>', far ? 'diffuseColor.rgb = vTop * vShade;' : 'vec3 tx = texture2D(map, vMapUv).rgb, m = texture2D(uMask, vMapUv).rgb;' + DYE + 'diffuseColor.rgb = dyed * vShade;');
   };
-  if (far) m.defines = { ...m.defines }; m.customProgramCacheKey = () => 'crowd' + far; return m;
+  m.customProgramCacheKey = () => 'crowd' + far; return m;
 }
 
 /** people: [{ x, y, z, yaw, who, scale, seed, side, calm, wild, top, leg, team, hair, shade, rank }]. side: 0/1 = Team, 2 = immer in Bewegung (wild), -1 = immer ruhig (calm).

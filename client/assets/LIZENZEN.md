@@ -18,6 +18,18 @@ Gehen, Laufen, Sprinten, Stehen, Schuss, Pass und Sprung beruhen auf Aufnahmen d
 
 Verwendete Aufnahmen: 07_01, 10_05, 11_01, 13_39, 16_45, 35_17, 77_02 (BVH-Fassung: https://github.com/una-dinosauria/cmu-mocap).
 
+## Zuschauer und Personal (`crowd.glb`, `crowd.json`, `crowd_c.webp`, `crowd_m.webp`)
+
+Körper, Kleidung, Schuhe, Frisuren und Hautbilder stammen aus dem MakeHuman-Projekt, Lizenz CC0 1.0 (gemeinfrei), und wurden stark vereinfacht, umgefärbt und verkleinert.
+
+- Quellen: Paket https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip und Körperformen aus https://github.com/makehumancommunity/makehuman (Ordner `makehuman/data/targets/macrodetails`)
+- Verwendet: `male_casualsuit01` bis `05`, `female_casualsuit01`, `shoes02`, `shoes04`, `shoes05`, `short02` bis `04`, `bob01`, `long01`, `ponytail01`, `afro01`. Das MakeHuman-Zeichen auf den Hemden ist übermalt.
+- Schals, Mützen, Warnwesten, Trainingsanzüge und alle zwölf Haltungen sind selbst gestaltet.
+
+## Stadion (`stadium.glb`, `stadium.json`)
+
+Tribünen, Dach, Trainerbänke, Tore, Eckfahnen, Kameras, Strahler, Masten, Tunnel und Geräte sind eigene, in Blender berechnete Formen (`art/pipeline/stadium.py`). Werbung, Banner und Fahnen zeigen nur eigene Texte und Muster, keine echten Vereine oder Marken.
+
 ## Rasen und Ball
 
 `grass_*.webp` und `ball_*.webp` sind selbst berechnet (`tools/build_textures.py`), ohne fremde Bilder und ohne Markenzeichen.

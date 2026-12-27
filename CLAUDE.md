@@ -26,8 +26,8 @@ Aktueller Stand, offene Punkte und Fahrplan: `docs/STATUS.md` (nach jeder Phase 
 - `shared/`: Spiellogik, identisch auf Server, im Browser und in Tests. Kein DOM, kein Three.js, kein `Math.random` (nur `m.rng`).
   - `match.js` Ablauf und Snapshots · `player.js` Bewegung · `kick.js` Schuss, Pass, Ballkontrolle, Tackling · `ball.js` Physik · `keeper.js` Torwart · `bot.js` KI · `referee.js` Fouls/Karten/Standards · `duel.js` Freistoß-Duell · `kits.js` Trikots und Kontrast · `venues.js` Stadionliste
 - `server/`: `app.js` HTTP/WebSocket/Takt · `rooms.js` Lobby, Matches, Wiedereinstieg · `static.js` Dateien (nur freigegebene Ordner)
-- `client/`: `main.js` Ablauf und Menüs · `game.js` Vorausberechnung und Glättung · `world.js` Renderer, Licht · `camera.js` Spielkamera (reine Rechnung) · `stadium.js` Kulisse · `venues.js` Licht, Himmel und Klang je Stadion · `figure.js` Spielermodell, Materialien, Detailstufen · `moves.js` wählt und mischt die Bewegungen · `replay.js` Jubelkamera und Zeitlupe · `assets/` fertige Modelle, erzeugt mit `art/build.ps1` (Herkunft: `assets/LIZENZEN.md`) · `input.js` Tastatur, Maus, Controller · `touch.js` Stick und Knöpfe fürs Handy · `audio.js` · `net.js`
-- `art/`: Blender-Pipeline für Spieler und Bewegungen (Quellen, Skripte, Anleitung in `art/README.md`). Wird nicht ausgeliefert.
+- `client/`: `main.js` Ablauf und Menüs · `game.js` Vorausberechnung und Glättung · `world.js` Renderer, Licht · `camera.js` Spielkamera (reine Rechnung) · `stadium.js` Rasen, Tore, Banden, Himmel · `arena.js` Tribünen, Licht, Personal, Fahnen · `crowd.js` Zuschauer · `venues.js` Licht, Himmel und Klang je Stadion · `figure.js` Spielermodell, Materialien, Detailstufen · `moves.js` wählt und mischt die Bewegungen · `replay.js` Jubelkamera und Zeitlupe · `assets/` fertige Modelle, erzeugt mit `art/build.ps1` (Herkunft: `assets/LIZENZEN.md`) · `input.js` Tastatur, Maus, Controller · `touch.js` Stick und Knöpfe fürs Handy · `audio.js` · `net.js`
+- `art/`: Blender-Pipeline für Spieler, Bewegungen, Stadion und Zuschauer (Quellen, Skripte, Anleitung in `art/README.md`). Wird nicht ausgeliefert.
 
 ## Regeln, die leicht kaputtgehen
 - `stepPlayer()` darf nur von Spieler und Eingabe abhängen, sonst weicht die Vorausberechnung im Browser vom Server ab (Test vorhanden).
@@ -48,9 +48,11 @@ Aktueller Stand, offene Punkte und Fahrplan: `docs/STATUS.md` (nach jeder Phase 
 - Stil: halbrealistisch, nah an TV-Fußball (Entscheidung des Besitzers). Keine echten Vereins- oder Markenzeichen.
 - Figuren und Bewegungen nur über `art/pipeline/` ändern, nie die GLB-Dateien selbst. Alle Spieler teilen sich Körper, Skelett, Kleidung und Clips; neue Spieler sind Einträge in `art/pipeline/players.py`.
 - Clips bewegen die Figur nie von der Stelle. Ort und Drehung setzt allein `Figure.update()` aus der Spielphysik.
+- Stadion und Zuschauer nur über `art/pipeline/stadium.py` und `crowd.py` ändern. Tormaße, Plätze und Materialnamen prüft `test/arena.test.js`.
+- Zuschauer nie als einzelne Objekte: alle laufen über `buildCrowd()` (`client/crowd.js`), Haltungen stecken in einer Datentextur. `update(cam)` muss die Kamera bekommen, die gezeichnet wird, sonst fehlen Reihen. Sie dürfen nicht in `fuse()` geraten.
 - Rasen und Ball nur über `tools/build_textures.py` ändern.
 - Schatten rechnen mit der einfachsten Detailstufe (`detail(2)` in `updateMatrices`, `client/world.js`), danach stellt `render()` die Fassung nach `f.full` wieder her. Fassung nie an anderer Stelle umschalten.
-- Neue Hilfsobjekte in der Szene in `reflect()` ausblenden, sonst landen sie in den Spiegelungen.
+- Neue Hilfsobjekte in der Szene in `reflect()` ausblenden, sonst landen sie in den Spiegelungen. Lichtkegel und Schein stehen dafür in `hide` (`client/arena.js`).
 - Laufbewegung: Tempo und Schritt hängen über `pace()` (`client/moves.js`) zusammen, nie getrennt ändern (Füße rutschen sonst, `test/graphics.test.js`).
 - Rauschen im Rasen-Shader nur über `vn()` (Nachschlagetextur); im Shader gerechnet kostete es am Handy 40 % mehr.
 - Nach jeder Änderung an Modellen oder Texturen `ASSET_V` (`client/figure.js`) erhöhen, sonst mischen Browser bis zu einer Stunde alte Modelle mit neuem Code.

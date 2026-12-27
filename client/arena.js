@@ -63,10 +63,10 @@ function cloth(time, swing) {
 }
 const sheetOf = (w, h, x0, y0, nx = 12, ny = 3) => new THREE.PlaneGeometry(w, h, nx, ny).translate(x0 + w / 2, y0, 0);
 
-/** Lichtkegel der Strahler im Dunst. */
+/** Lichtkegel der Strahler im Dunst. Nur die Rückseiten: halbe Füllkosten, und die Kamera darf im Kegel stehen. */
 function beams(list, strength, len, wide) {
   const g = new THREE.CylinderGeometry(0.75, wide, len, 20, 1, true).translate(0, -len / 2, 0), o = new THREE.Object3D(), q = new THREE.Vector3(), down = new THREE.Vector3(0, -1, 0);
-  const m = new THREE.InstancedMesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false, uniforms: { uK: { value: strength } },
+  const m = new THREE.InstancedMesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.BackSide, fog: false, uniforms: { uK: { value: strength * 2 } },
     vertexShader: `varying vec3 vN, vV; varying float vT; void main(){ vT = -position.y / ${len.toFixed(1)}; vec4 p = viewMatrix * instanceMatrix * vec4(position, 1.0); vN = normalize(mat3(viewMatrix) * mat3(instanceMatrix) * vec3(normal.x, 0.0, normal.z)); vV = p.xyz; gl_Position = projectionMatrix * p; }`,
     fragmentShader: 'varying vec3 vN, vV; varying float vT; uniform float uK; void main(){ float d = length(vV), f = abs(dot(normalize(vN), vV / d)); float a = uK * f * f * f * f * pow(clamp(1.0 - vT, 0.0, 1.0), 1.7) * smoothstep(3.0, 16.0, d); gl_FragColor = vec4(vec3(0.30, 0.52, 1.0) * a, 1.0); }' }), list.length);
   list.forEach(([p, t], i) => { o.position.copy(p); o.quaternion.setFromUnitVectors(down, q.subVectors(t, p).normalize()); o.updateMatrix(); m.setMatrixAt(i, o.matrix); }); m.frustumCulled = false; m.renderOrder = 4; return m;
@@ -83,7 +83,7 @@ export function buildArena(group, look, { low, phone, noise }) {
   // ---- Materialien nach Namen aus Blender ----
   const M = {
     beton: concrete(S.concrete, noise), wand: concrete(S.wall, noise, 0.8), aussen: std(S.wall, 0.95), stahl: std(S.steel ?? 0x8d99ab, 0.45, 0.6), fach: std(0x6d7890, 0.5, 0.55), gelb: std(0xd8b21e, 0.7), gang: std(0x0b0d12, 1), dachoben: std(0x1a1f2a, 0.9), blende: std(0x39455c, 0.5, 0.4),
-    dach: std(0x8b98a6, 0.7, 0.1, { emissive: 0x0f1a1c }), kante: new THREE.MeshBasicMaterial({ color: new THREE.Color(1.1, 1.55, 0.22) }), schild: new THREE.MeshBasicMaterial({ color: new THREE.Color(0.1, 1.1, 0.35) }), alu: std(0xc9d0d8, 0.32, 0.75), blau: std(0x0d2f8c, 0.55), leder: std(0x10131a, 0.42), teppich: std(0x1b2c55, 0.95), schwarz: std(0x15171b, 0.5), weiss: std(0xe8eaee, 0.5), rot: new THREE.MeshBasicMaterial({ color: new THREE.Color(2, 0.05, 0.03) }), gelbgruen: std(0xb4ee1c, 0.6), glas: std(0x0a1022, 0.08, 0.3), plane: std(0x0e2a78, 0.7), planeinnen: std(0xdfe4ec, 0.8), strahler: std(0x2a303b, 0.5, 0.5),
+    dach: std(0x8b98a6, 0.7, 0.1, { emissive: 0x0f1a1c }), kante: new THREE.MeshBasicMaterial({ color: new THREE.Color(1.1, 1.55, 0.22) }), schild: new THREE.MeshBasicMaterial({ color: new THREE.Color(0.1, 1.1, 0.35) }), alu: std(0xc9d0d8, 0.32, 0.75), blau: std(0x0d2f8c, 0.55), leder: std(0x10131a, 0.42), teppich: std(0x1b2c55, 0.95), schwarz: std(0x15171b, 0.5), weiss: std(0xe8eaee, 0.5), rot: new THREE.MeshBasicMaterial({ color: new THREE.Color(2, 0.05, 0.03) }), gelbgruen: std(0xb4ee1c, 0.6), gummi: std(0x1a1c20, 0.85), stange: std(0xf2f4f6, 0.4), glas: std(0x0a1022, 0.08, 0.3), plane: std(0x0e2a78, 0.7), planeinnen: std(0xdfe4ec, 0.8), strahler: std(0x2a303b, 0.5, 0.5),
     acryl: new THREE.MeshPhysicalMaterial({ color: 0xcfe2ff, roughness: 0.06, transparent: true, opacity: 0.2, side: THREE.DoubleSide, depthWrite: false }), licht: new THREE.MeshBasicMaterial({ color: look.flood ? new THREE.Color(8, 8.6, 9.8) : new THREE.Color(0.5, 0.52, 0.55) }),
   };
   M.front = new THREE.MeshStandardMaterial({ map: art.front(), roughness: 0.55, vertexColors: true, emissive: 0xffffff, emissiveIntensity: night ? 0.16 : 0.05 }); M.front.emissiveMap = M.front.map; M.front.map.flipY = false; M.front.map.colorSpace = THREE.SRGBColorSpace; M.front.map.wrapS = THREE.RepeatWrapping; M.front.map.repeat.x = -1 / 24;
@@ -112,11 +112,11 @@ export function buildArena(group, look, { low, phone, noise }) {
   seats.forEach(([x, y, z, ry], i) => { o.position.set(x, y, z); o.rotation.set(0, ry, 0); o.scale.setScalar(1); o.updateMatrix(); seat.setMatrixAt(i, o.matrix); seat.setColorAt(i, c.set(S.seats[x < 0 ? 0 : 1]).multiplyScalar((0.85 + r() * 0.25) * dim(y))); }); seat.frustumCulled = false; group.add(seat);
 
   // ---- Zuschauer ----
-  const people = [], coat = chooser(COATS), legs = LEGS.map(h => new THREE.Color(h)), white = new THREE.Color(0xe6e8ec), fanWho = [1, 3, 5, 7], plain = [0, 2, 4, 6, 8, 9], density = S.density * (low ? 0.45 : phone ? 0.62 : 0.955), sit = ['sitz', 'sitz', 'vor', 'handy', 'sitz', 'sitzklatsch'], up = ['jubel', 'klatsch', 'jubel', 'faust', 'schal', 'jubel'], waving = [];
+  const people = [], coat = chooser(COATS), legs = LEGS.map(h => new THREE.Color(h)), white = new THREE.Color(0xe6e8ec), fanWho = [1, 3, 5, 7], plain = [0, 2, 4, 6, 8, 9], density = S.density * (low ? 0.7 : 0.955), sit = ['sitz', 'sitz', 'vor', 'handy', 'sitz', 'sitzklatsch'], up = ['jubel', 'klatsch', 'jubel', 'faust', 'schal', 'jubel'], waving = [];
   const person = (x, y, z, yaw, who, calm, wild, top_, more) => people.push({ x, y, z, yaw, who, calm, wild, top: top_, leg: legs[Math.floor(r() * legs.length)], team: white, hair: r() * (r() < 0.7 ? 0.5 : 1), scale: 0.95 + r() * 0.1, seed: r(), side: 0, shade: 1, rank: -1, ...more });
   const summer = S.kind === 'park';
   for (const [x, y, z, ry, row] of seats) {
-    if (r() > density) continue; const team = x + (r() - 0.5) * 9 > 0 ? 1 : 0, end = Math.abs(x) > L + 7 && Math.abs(z) < 13.5 && row < 12, ultra = end && !summer, fan = r() < (ultra ? 0.92 : 0.5), who = (fan && !summer ? r() < 0.72 : r() < 0.2) ? fanWho[Math.floor(r() * 4)] : plain[Math.floor(r() * 6)], stand = ultra || r() < (summer ? 0.12 : 0.3);
+    if (r() > density) continue; const team = x + (r() - 0.5) * 9 > 0 ? 1 : 0, end = Math.abs(x) > L + 7 && Math.abs(z) < 13.5 && row < 12, ultra = end && !summer, fan = r() < (ultra ? 0.9 : 0.44), who = (fan && !summer ? r() < 0.72 : r() < 0.2) ? fanWho[Math.floor(r() * 4)] : plain[Math.floor(r() * 6)], stand = ultra || r() < (summer ? 0.12 : 0.3);
     if (ultra && row >= 2 && row <= 9 && r() < (phone || low ? 0.02 : 0.045)) waving.push([x, y, z, ry, team]);
     person(x + (r() - 0.5) * 0.1, y, z + (r() - 0.5) * 0.06, ry + (r() - 0.5) * 0.35 + (stand ? 0 : -Math.sign(x) * Math.cos(ry) * 0.1), who, stand ? (ultra ? ['klatsch', 'steh', 'schal', 'klatsch'][Math.floor(r() * 4)] : r() < 0.5 ? 'steh' : 'arme') : sit[Math.floor(r() * 6)], up[Math.floor(r() * 6)], coat(r()), { fan: fan ? [team, r()] : null, side: team, shade: dim(y) * (0.86 + r() * 0.14), rank: r() });
   }
@@ -125,7 +125,7 @@ export function buildArena(group, look, { low, phone, noise }) {
   const AX = A.info.ax, AZ = A.info.az, spots = [], navy = new THREE.Color(0x14234a), black = new THREE.Color(0x14161b), vest = new THREE.Color(0xc6ef16), orange = new THREE.Color(0xf0640f), staff = (x, z, yaw, who, clip, col, more = {}) => { person(x, 0, z, yaw, who, clip, clip, col, { side: -1, leg: black, team: navy, ...more }); spots.push([x, z, 0.62]); }, far = -(W + 3.45), full = !summer;
   const bx = full ? [-8.6, 8.6] : [-7]; put('bank', bx.map(x => [x, 0, far, 0])); if (full) put('tunnel', [[0, 0, -AZ + 1.75, 0]]); put('kiste', bx.map(x => [x + 4.3, 0, far + 0.2, 0.2])); bx.forEach(x => spots.push([x, far, 3.6, 1.1]));
   bx.forEach((x, t) => {                                     // Trainerbank: Ersatzspieler, Betreuer, Trainer in der Coachingzone
-    for (let i = 0; i < 8; i++) { if (r() < 0.12) continue; const sub = i < 6; person(x - 2.78 + i * 5.56 / 7, 0.11, far - 0.20, (r() - 0.5) * 0.3, sub ? 11 : [0, 8][i - 6], ['sitz', 'vor', 'sitz'][Math.floor(r() * 3)], 'jubel', navy, { kit: sub ? t : undefined, side: t, scale: 0.97, leg: sub ? navy : black }); }
+    for (let i = 0; i < 8; i++) { if (r() < 0.12) continue; const sub = i < 6; person(x - 2.78 + i * 5.56 / 7, 0.11, far - 0.20, (r() - 0.5) * 0.3, sub ? [11, 4, 11, 0, 2, 11][i] : [0, 8][i - 6], ['sitz', 'vor', 'sitz'][Math.floor(r() * 3)], 'jubel', navy, { kit: sub ? t : undefined, side: t, scale: 0.97, leg: sub ? navy : black }); }
     staff(x + 1.2, -(W + 1.75), 0.15, 2, 'trainer', black, { scale: 1 }); staff(x - 1.7, -(W + 2.1), -0.2, 11, 'arme', navy, { kit: t });
   });
   if (full) {
@@ -155,11 +155,11 @@ export function buildArena(group, look, { low, phone, noise }) {
   const shade = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, vertexShader: 'varying vec2 vP; void main(){ vP = uv * 2.0 - 1.0; gl_Position = projectionMatrix * viewMatrix * instanceMatrix * vec4(position, 1.0); }', fragmentShader: 'varying vec2 vP; void main(){ float k = max(0.0, 1.0 - dot(vP, vP)); gl_FragColor = vec4(0.0, 0.004, 0.012, k * k * 0.7); }' }), spots.length);
   spots.forEach(([x, z, a, b = a], i) => { o.position.set(x, 0.012, z); o.rotation.set(0, 0, 0); o.scale.set(a, 1, b); o.updateMatrix(); shade.setMatrixAt(i, o.matrix); }); shade.frustumCulled = false; group.add(shade); o.scale.setScalar(1);
 
-  const crowd = buildCrowd(group, people, phone || low ? [10, 1e9] : [12, 30]);
+  const crowd = buildCrowd(group, people, low ? [6, 16] : phone ? [9, 9] : [12, 30]);
   return {
     crowd, hide, screen: K.screen, top,
     fans(...kits) {
-      const teams = kits.map(k => { const main = new THREE.Color(k.jersey).lerp(c.set(0x3a3d46), 0.08); return { main, dark: main.clone().multiplyScalar(0.55), second: new THREE.Color(k.second) }; });
+      const teams = kits.map(k => { const main = new THREE.Color(k.jersey).lerp(c.set(0x3a3d46), 0.24); return { main, dark: main.clone().multiplyScalar(0.55), second: new THREE.Color(k.second) }; });
       crowd.dress(teams);
       if (big) { waving.forEach((w, i) => big.setColorAt(i, c.copy(teams[w[4]].main))); big.instanceColor.needsUpdate = true; }
     },

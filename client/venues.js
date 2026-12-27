@@ -21,7 +21,7 @@ export const LOOKS = [
   { // Regennacht: überdachte Ränge, nasser Rasen
     stands: { kind: 'arena', seats: [0x2a6b63, 0x2a6b63], concrete: 0x6d7680, wall: 0x25323a, density: 0.93 }, flood: 1, beam: 0.10, rain: 1,
     sky: { low: [0.03, 0.036, 0.05], top: [0.008, 0.01, 0.016], glow: [0.03, 0.028, 0.03], stars: 0, cloud: 0.8, cloudCol: [0.045, 0.05, 0.065], sunCol: [0, 0, 0] },
-    pitch: { tint: [0.74, 0.84, 0.84], out: [0.10, 0.115, 0.13], apron: [0.010, 0.08, 0.27], rough: 0.55, glow: [0.2, 0.4, 0.8] }, fog: [0x111824, 42, 150], exposure: 1.08, env: 1,
+    pitch: { tint: [0.74, 0.84, 0.84], out: [0.10, 0.115, 0.13], apron: [0.010, 0.08, 0.27], rough: 0.55, glow: [0.2, 0.4, 0.8] }, fog: [0x111824, 42, 150], exposure: 1.08, env: 0.78,
     key: [0xe4edff, 2.2, [-26, 38, 25]], fill: [0xd7e4ff, 1.5, 1.0, 0.9], hemi: [0x9db0d0, 0x1f2c26, 0.5], sound: { crowd: 0.9, wet: 0.34, rain: 1 },
   },
 ];

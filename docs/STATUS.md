@@ -1,6 +1,6 @@
 # Projektstand (27.12.2026, Version 3.0.0)
 
-Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 86 %** (Schätzung, kein Messwert).
+Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 89 %** (Schätzung, kein Messwert).
 
 ## Fertig und getestet
 - Gemeinsame Spiellogik für Server und Browser, reproduzierbar über Startwert
@@ -48,6 +48,9 @@ Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 86 %** (Schätz
 - Character Development 1.0 (Zweig `feature/characters-1.0`): neue Spieler aus einer Blender-Pipeline (`art/README.md`, Blender 5.3.1 ohne Installation im System). Vier eigene Köpfe mit Haarkarten, Augen und Bartschatten auf gemeinsamem Körper und Skelett, Kleidung mit Faltenrelief, Rücken-, Brust- und Hosennummer. Drei Detailstufen: ca. 32.000, 10.700 und 4.000 Dreiecke je Spieler
 - 42 Bewegungen (`client/moves.js`, `AnimationMixer`): Gangarten, Schuss und Stand aus Bewegungsaufnahmen, der Rest gestaltet. Standfuß rutscht je nach Tempo 0,2 bis 0,8 m/s, keine Sprünge zwischen Zuständen, Figur und Spielphysik auf den Zentimeter gleich (`test/graphics.test.js`)
 - Leistung mit neuen Figuren: PC 1920×1080 „Hoch“ 5,2 bis 5,9 ms (vorher 5,6), Handy-Nachbildung quer 2,6 ms (vorher 2,8). Modelle, Bewegungen und Spielertexturen zusammen 3,2 MB statt 7,5 MB
+- Stadium & Atmosphere 1.0 (Zweig `feature/stadium-1.0`): Stadion und Publikum aus Blender. Drei Bauformen (Arena mit zwei Rängen, Logen und Dach, 7280 Plätze; offenes Rund 4776; Stadtpark 1528), farbiger Umlauf, Pflaster, Trainerbänke mit Ersatzspielern, Spielertunnel, Fotografen, Ordner, TV-Kameras, Schwenkfahnen, Banner, Eckfahnen im Wind, neue Tore in den Maßen der Ballphysik
+- Zuschauer (`client/crowd.js`): zwölf Personen in drei Detailstufen und zwölf Haltungen, bis zu rund 7000 gleichzeitig. Bewegung rechnet die Grafikkarte aus einer Datentextur, der Browser verteilt nur Nähe und Sichtbarkeit (unter 0,1 ms). Fans tragen Vereinsfarben, bei Toren jubelt die eigene Seite
+- Leistung des neuen Stadions, abwechselnd gegen die Online-Version gemessen (RTX 2060, 1920×1080, „Hoch“): 6,1 statt 5,1 ms je Bild, Zeichenaufrufe 337 statt 331, Dreiecke 0,74 statt 1,72 Mio. Handy-Nachbildung quer 740×360 auf demselben PC: 3,9 statt 3,4 ms. Zusätzliche Ladegröße 0,7 MB
 
 ## Nicht am echten Gerät bzw. im echten Einsatz geprüft
 - Controller, Klang, Spielgefühl durch Menschen, Partien zwischen echten Menschen über das Internet (nur mit simulierten Spielern geprüft), schwächere PCs
@@ -66,8 +69,10 @@ Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 86 %** (Schätz
 - Mitspieler, Gegner und Ball können weiterhin hinter Stick und Knöpfen liegen
 - Visual Polish 1.1 nur am PC und mit nachgestellten Berührungen geprüft, nicht auf einem echten Smartphone; Tablets gar nicht
 - Handy-Überarbeitung 2 noch nicht am echten Gerät geprüft. In der Nachbildung nachgeholt und in Ordnung: Ton im Match (48 kHz, Spitze 0,81, keine Aussetzer, jede Schleife einmal), Online-Tor mit ausweichender Bedienung, Desktop (Menü, Umkleide, 2 gegen 2, Tor, Duell), Figur in der Umkleide vollständig in sieben Größen
+- Neues Stadion nur am PC und in der Handy-Nachbildung geprüft. Ob ältere Smartphones das volle Publikum flüssig zeichnen, ist offen; die Automatik dünnt es bei niedriger Bildrate bis auf 55 % aus
+- Zuschauer werfen keine echten Schatten, aus nächster Nähe sind sie kantig; Wände und Hochhäuser im Hintergrund sind einfach gehalten
 - Laufen am Controller fest auf dem linken Stick
-- Bewegungen sind berechnet, keine Aufnahmen echter Spieler (Motion Capture); Gesichter sind starr, Frisuren haben Strähnen, aber weiterhin eine geschlossene Form, Schuhe und Hosen sind einfach, Zuschauer sind einfache Figuren
+- Bewegungen sind berechnet, keine Aufnahmen echter Spieler (Motion Capture); Gesichter sind starr, Frisuren haben Strähnen, aber weiterhin eine geschlossene Form, Schuhe und Hosen sind einfach
 - Grafik 1.0 nur am PC und in der Handy-Nachbildung geprüft, nicht auf einem echten Smartphone oder schwächeren PC
 - Schüsse und Pässe werden online erst vom Server bestätigt, Verzögerungsausgleich gibt es nur bei Grätschen
 - Sehr schlechte Leitung (240 ms, 6 % Verlust): andere Figuren stehen in etwa 13 % der Bilder kurz still
@@ -76,7 +81,7 @@ Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 86 %** (Schätz
 
 ## Fahrplan
 1. ~~Fundament~~ 2. ~~Umbau in Module~~ 3. ~~Fairness, Torwart, Ball, Bots (erste Runde)~~ 5. ~~Freistoß-Duell~~
-4. Grafik: Grundlage steht. Halbrealistische Figuren, Torjubel und Zeitlupe fertig. Grafik 1.0 (Licht, Rasen, Stadion, Stoff, Gang) fertig. Visual Polish 1.1 (Kamera, Anzeigen, Schussbewegung) fertig. Character Development 1.0 (neue Figuren und Bewegungen) fertig. Offen: Frisuren, Mimik, Zuschauer, Torwartbewegungen
+4. Grafik: Grundlage steht. Halbrealistische Figuren, Torjubel und Zeitlupe fertig. Grafik 1.0 (Licht, Rasen, Stadion, Stoff, Gang) fertig. Visual Polish 1.1 (Kamera, Anzeigen, Schussbewegung) fertig. Character Development 1.0 (neue Figuren und Bewegungen) fertig. Stadium & Atmosphere 1.0 (Stadion, Publikum, Licht) fertig. Offen: Mimik, Torwartbewegungen
 6. Multiplayer: Paketverlust und Verzögerungsausgleich fertig. Offen: Partien mit echten Spielern über das Internet
 7. Ausbau: Tastenbelegung, Trikots, Klänge, Stadien und Touch fertig. Offen: Aussehen des Spielers wählbar
 
@@ -91,4 +96,5 @@ Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 86 %** (Schätz
 - 26.12.2026: Handys bekommen eine eigene Grafikstufe statt einer kleineren Auflösung, weil die Dreiecke bremsten und nicht die Pixel. Desktop-Grafik bleibt unverändert.
 - 26.12.2026: Klänge werden berechnet statt heruntergeladen: keine Lizenzen, keine Ladezeit. Ausnahme seit der Rausch-Analyse: das Publikum, weil berechnete Stimmen auf Handy-Lautsprechern wie Rauschen klangen. Regen und Stadion ändern nur Optik und Klang, nie die Physik.
 - 26.12.2026: Figuren aus MakeHuman-Daten (CC0) statt Eigenbau: echte Anatomie ohne Lizenzkosten, Umwandlung per `tools/build_human.py`.
+- 27.12.2026: Vom Referenzbild des Besitzers übernommen sind Stimmung und Aufbau (Nachthimmel, Lichtkegel, blauer Umlauf, dichtes Publikum, Personal am Rand), keine Marken oder Vereine. Banden und Glas bleiben direkt am Feld, weil der Ball dort abprallt.
 - 27.12.2026: Figuren und Bewegungen entstehen per Skript in Blender (`art/`), Export als GLB. Damit ist ein neuer Spieler ein Listeneintrag statt Handarbeit. `tools/build_human.py` und `tools/bake_ao.py` entfallen.

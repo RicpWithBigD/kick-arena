@@ -36,7 +36,7 @@ function nameTag(text, color, own) {
 }
 
 // Handy ("auto"): Auflösung, volle Figuren in der Nähe, Anteil der Zuschauer und Schattengröße. Die Stufe passt sich an die Bildrate an.
-export const TIERS = [{ pr: 1.75, near: 1, crowd: 1, shadow: 2048 }, { pr: 1.5, near: 0, crowd: 0.85, shadow: 2048 }, { pr: 1.25, near: 0, crowd: 0.6, shadow: 1024 }, { pr: 1, near: 0, crowd: 0.4, shadow: 1024 }];
+export const TIERS = [{ pr: 1.75, near: 1, crowd: 1, shadow: 2048 }, { pr: 1.5, near: 0, crowd: 0.94, shadow: 2048 }, { pr: 1.25, near: 0, crowd: 0.78, shadow: 1024 }, { pr: 1, near: 0, crowd: 0.55, shadow: 1024 }];
 
 export class World {
   constructor(canvas, quality = 'high', tier = 1) {
