@@ -24,9 +24,9 @@ Aktueller Stand, offene Punkte und Fahrplan: `docs/STATUS.md` (nach jeder Phase 
 
 ## Aufbau
 - `shared/`: Spiellogik, identisch auf Server, im Browser und in Tests. Kein DOM, kein Three.js, kein `Math.random` (nur `m.rng`).
-  - `match.js` Ablauf und Snapshots · `player.js` Bewegung · `kick.js` Schuss, Pass, Ballkontrolle, Tackling · `ball.js` Physik · `keeper.js` Torwart · `bot.js` KI · `referee.js` Fouls/Karten/Standards · `duel.js` Freistoß-Duell · `kits.js` Trikots und Kontrast · `venues.js` Stadionliste
+  - `match.js` Ablauf und Snapshots · `player.js` Bewegung · `kick.js` Schuss, Pass, Ballkontrolle, Tackling · `ball.js` Physik · `keeper.js` Torwart · `bot.js` KI · `referee.js` Fouls/Karten/Standards · `duel.js` Freistoß-Duell · `party.js` Jubel und Enttäuschung nach Toren und Abpfiff · `kits.js` Trikots und Kontrast · `venues.js` Stadionliste
 - `server/`: `app.js` HTTP/WebSocket/Takt · `rooms.js` Lobby, Matches, Wiedereinstieg · `static.js` Dateien (nur freigegebene Ordner)
-- `client/`: `main.js` Ablauf und Menüs · `game.js` Vorausberechnung und Glättung · `world.js` Renderer, Licht · `camera.js` Spielkamera (reine Rechnung) · `stadium.js` Rasen, Tore, Banden, Himmel · `arena.js` Tribünen, Licht, Personal, Fahnen · `crowd.js` Zuschauer · `venues.js` Licht, Himmel und Klang je Stadion · `figure.js` Spielermodell, Materialien, Detailstufen · `moves.js` wählt und mischt die Bewegungen · `replay.js` Jubelkamera und Zeitlupe · `assets/` fertige Modelle, erzeugt mit `art/build.ps1` (Herkunft: `assets/LIZENZEN.md`) · `input.js` Tastatur, Maus, Controller · `touch.js` Stick und Knöpfe fürs Handy · `audio.js` · `net.js`
+- `client/`: `main.js` Ablauf und Menüs · `game.js` Vorausberechnung und Glättung · `world.js` Renderer, Licht · `camera.js` Spielkamera (reine Rechnung) · `stadium.js` Rasen, Tore, Banden, Himmel · `arena.js` Tribünen, Licht, Personal, Fahnen · `crowd.js` Zuschauer · `venues.js` Licht, Himmel und Klang je Stadion · `figure.js` Spielermodell, Materialien, Detailstufen · `moves.js` wählt und mischt die Bewegungen · `director.js` Regie: Szenenkameras und Reaktionen · `replay.js` Aufzeichnung und Zeitlupe · `assets/` fertige Modelle, erzeugt mit `art/build.ps1` (Herkunft: `assets/LIZENZEN.md`) · `input.js` Tastatur, Maus, Controller · `touch.js` Stick und Knöpfe fürs Handy · `audio.js` · `net.js`
 - `art/`: Blender-Pipeline für Spieler, Bewegungen, Stadion und Zuschauer (Quellen, Skripte, Anleitung in `art/README.md`). Wird nicht ausgeliefert.
 
 ## Regeln, die leicht kaputtgehen
@@ -44,6 +44,10 @@ Aktueller Stand, offene Punkte und Fahrplan: `docs/STATUS.md` (nach jeder Phase 
 - Spielkamera nur über `VIEWS` und `chase()` in `client/camera.js` ändern, danach `test/camera.test.js`. Eigene Figur hat Vorrang vor dem Ball; ist er nicht im Bild, zeigt `#ballDir` zu ihm.
 - Spielstand steht nur in `#score`, Ausdauer nur im Ring unter der Figur. Nichts davon doppelt anzeigen (auch nicht auf der Videowand).
 - Schuss, Pass und Kopfball steigen beim Ballkontakt in den Clip ein (`at` in `PLAYER`, `client/moves.js`) und klingen unabhängig von der Aktionsdauer aus. Jeder neue Spielzustand braucht dort einen Eintrag. `runUp()` im Duell ist reine Darstellung, die Spiellogik kennt sie nicht.
+- Szenen: Wo Figuren nach einem Tor stehen, rechnet allein der Server (`shared/party.js`), der Anstoß stellt danach alles neu auf. Kameras, Schnitte, Zeitlupe und Gesten macht nur die Regie (`client/director.js`); sie liest den Zustand und ändert nie das Spiel. Liefert sie `cam: null`, gilt die Spielkamera, deshalb nie eine Szenenkamera außerhalb der Regie setzen.
+- Überspringen läuft über den Zähler `sk`; die Pause verkürzt sich erst, wenn alle Menschen zugestimmt haben (`allSkip()`, `shared/match.js`). Dauer der Torszene: `LONG`/`SHORT`, Einlauf: `OPENING`.
+- Wiederholungen spielen aufgezeichnete Anzeigezustände ab (`client/replay.js`, 6 s), nie eine zweite Simulation. Anzeigezustände deshalb nach der Ausgabe nicht mehr verändern.
+- Neue Torarten hinten an `GOALS` anhängen (Netzwerkformat, höchstens 10).
 - Neue Ereignisse: `m.emit(...)` in `shared/`, Anzeige in `onEvent()` und Klang in `audio.js`.
 - Stil: halbrealistisch, nah an TV-Fußball (Entscheidung des Besitzers). Keine echten Vereins- oder Markenzeichen.
 - Figuren und Bewegungen nur über `art/pipeline/` ändern, nie die GLB-Dateien selbst. Alle Spieler teilen sich Körper, Skelett, Kleidung und Clips; neue Spieler sind Einträge in `art/pipeline/players.py`.

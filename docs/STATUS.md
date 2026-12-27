@@ -1,6 +1,6 @@
 # Projektstand (27.12.2026, Version 3.0.0)
 
-Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 89 %** (Schätzung, kein Messwert).
+Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 91 %** (Schätzung, kein Messwert).
 
 ## Fertig und getestet
 - Gemeinsame Spiellogik für Server und Browser, reproduzierbar über Startwert
@@ -26,7 +26,6 @@ Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 89 %** (Schätz
 - Licht: Umgebungslicht wird je Stadion aus dem Stadion selbst aufgenommen (`reflect()`), eigene Farbkurve, bis zu vier Schatten je Spieler auf „Hoch“, Kontaktschatten unter Füßen und Ball auf allen Stufen, vorberechnete Körperschatten
 - Leistung (RTX 2060, 1600×900, Hoch): 5 bis 7 statt 4,9 ms je Bild. Handy-Nachbildung: Flächenlast wie vorher. Zusätzliche Ladegröße knapp 1 MB
 - Halbrealistische Grafik: Rasen, Stadion, Zuschauer, Flutlicht mit Doppelschatten, TV-Kamera, drei Qualitätsstufen
-- Torinszenierung: Jubelkamera mit vier Jubelarten, danach Zeitlupen-Wiederholung (`client/replay.js`), überspringbar mit der Schusstaste; nicht im Duell; auch online über eine künstlich schlechte Leitung geprüft
 - Bei dauerhaft unter 42 Bildern/s sinkt die Auflösung schrittweise
 - Freie Tastenbelegung für Tastatur, Maus und Controller (zwei Tasten je Aktion, Tausch bei Doppelbelegung). Strg ist gesperrt, weil Strg+W den Browser-Tab schließt
 - Neun Trikots (neu: „Splitter“ mit eigenem Kristallmuster) mit Heim- und Auswärtsfassung, Rückennummer 1 bis 99, Vorschau in 3D. Ähnliche Teams weichen automatisch aus, Torwarte, Schiedsrichter und Fans passen sich an
@@ -51,11 +50,17 @@ Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 89 %** (Schätz
 - Stadium & Atmosphere 1.0 (Zweig `feature/stadium-1.0`): Stadion und Publikum aus Blender. Drei Bauformen (Arena mit zwei Rängen, Logen und Dach, 7280 Plätze; offenes Rund 4776; Stadtpark 1528), farbiger Umlauf, Pflaster, Trainerbänke mit Ersatzspielern, Spielertunnel, Fotografen, Ordner, TV-Kameras, Schwenkfahnen, Banner, Eckfahnen im Wind, neue Tore in den Maßen der Ballphysik
 - Zuschauer (`client/crowd.js`): zwölf Personen in drei Detailstufen und zwölf Haltungen, bis zu rund 7000 gleichzeitig. Bewegung rechnet die Grafikkarte aus einer Datentextur, der Browser verteilt nur Nähe und Sichtbarkeit (unter 0,1 ms). Fans tragen Vereinsfarben, bei Toren jubelt die eigene Seite
 - Leistung des neuen Stadions, abwechselnd gegen die Online-Version gemessen (RTX 2060, 1920×1080, „Hoch“): 6,1 statt 5,1 ms je Bild, Zeichenaufrufe 337 statt 331, Dreiecke 0,74 statt 1,72 Mio. Handy-Nachbildung quer 740×360 auf demselben PC: 3,9 statt 3,4 ms. Zusätzliche Ladegröße 0,7 MB
+- Match Presentation 1.0 (Zweig `feature/presentation-1.0`): ereignisgesteuerte Regie (`client/director.js`) für Einlauf, Tor, Foul, Karte, Platzverweis, Duell-Ergebnis und Abpfiff, dazu eigene Kamera für Freistoß und Elfmeter. Reaktionen auf vergebene Chancen, Karten und Paraden laufen als Oberkörpergesten, ohne das Spiel anzuhalten
+- Torjubel (`shared/party.js`): Schütze läuft zur Ecke, Knierutscher oder Jubel, Mitspieler umarmt ihn, Gegner und Torwart hadern und trotten zurück. Rechnet der Server in der Torpause; der Anstoß setzt alles zurück. Neun neue Bewegungen aus Blender, zusammen 51
+- Wiederholung nur bei besonderen Toren (Golden Goal, Freistoß, Elfmeter, Kopfball, ab 16 m, sehr hart, Innenpfosten, letzte 30 s): Zeitlupe aus zwei Kameras, am langsamsten bei Schuss und Torlinie. Aufzeichnung statt zweiter Simulation, rund 1 MB. Überspringen verkürzt die Pause, wenn alle Menschen zustimmen
+- Geprüft: `test/director.test.js` (10 Tests), zwei Browserfenster (PC und Handygröße) in echten Online-Matches über einen lokalen Server: 1439 und 671 verglichene Spielstände ohne Abweichung, Tor, Gelb, Rot, Abpfiff, Überspringen allein und gemeinsam
+- Leistung (RTX 2060, 1920×1080, „Hoch“): Szenen 6,2 bis 6,4 ms, normales Spiel 6,5 ms je Bild. Handy-Nachbildung 740×360: 3,1 bis 3,6 gegen 3,8 ms. Fairness unverändert (2 gegen 2, 400 Spiele: 204 zu 196). Zusätzliche Ladegröße rund 0,1 MB
 
 ## Nicht am echten Gerät bzw. im echten Einsatz geprüft
 - Controller, Klang, Spielgefühl durch Menschen, Partien zwischen echten Menschen über das Internet (nur mit simulierten Spielern geprüft), schwächere PCs
 
 ## Bekannte Lücken
+- Match Presentation nur am PC und in der Handy-Nachbildung gesehen, nicht auf einem echten Smartphone und nicht über das Internet. Gesichter bleiben beim Jubel starr, bei der Umarmung können sich Stoff und Arme leicht durchdringen
 - Bots sind auf jeder Stufe deutlich stärker als vorher; ob „Normal“ für Menschen passt, muss sich beim Spielen zeigen
 - Neue Physik, Torwart und Bots nur in Simulationen und kurzen Browser-Matches geprüft, Spielgefühl durch Menschen offen
 - Bots treffen im Freistoß-Duell auf Normal nur etwa jeden fünften Schuss; gute menschliche Schüsse 30 bis 55 %
@@ -81,11 +86,13 @@ Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 89 %** (Schätz
 
 ## Fahrplan
 1. ~~Fundament~~ 2. ~~Umbau in Module~~ 3. ~~Fairness, Torwart, Ball, Bots (erste Runde)~~ 5. ~~Freistoß-Duell~~
-4. Grafik: Grundlage steht. Halbrealistische Figuren, Torjubel und Zeitlupe fertig. Grafik 1.0 (Licht, Rasen, Stadion, Stoff, Gang) fertig. Visual Polish 1.1 (Kamera, Anzeigen, Schussbewegung) fertig. Character Development 1.0 (neue Figuren und Bewegungen) fertig. Stadium & Atmosphere 1.0 (Stadion, Publikum, Licht) fertig. Offen: Mimik, Torwartbewegungen
+4. Grafik: Grundlage steht. Halbrealistische Figuren, Torjubel und Zeitlupe fertig. Grafik 1.0 (Licht, Rasen, Stadion, Stoff, Gang) fertig. Visual Polish 1.1 (Kamera, Anzeigen, Schussbewegung) fertig. Character Development 1.0 (neue Figuren und Bewegungen) fertig. Stadium & Atmosphere 1.0 (Stadion, Publikum, Licht) fertig. Match Presentation 1.0 (Regie, Jubel, Wiederholung) fertig. Offen: Mimik, Torwartbewegungen
 6. Multiplayer: Paketverlust und Verzögerungsausgleich fertig. Offen: Partien mit echten Spielern über das Internet
 7. Ausbau: Tastenbelegung, Trikots, Klänge, Stadien und Touch fertig. Offen: Aussehen des Spielers wählbar
 
 ## Entscheidungen
+- 27.12.2026: Jubelwege rechnet der Server, Kameras jeder Browser selbst: Alle sehen dieselben Figuren, und eine Szene kann nie den Spielstand verändern.
+- 27.12.2026: Wiederholungen nur bei besonderen Toren, sonst nur die kurze Torpause. Bei rund sechs bis acht Toren in fünf Minuten würde eine Zeitlupe nach jedem Tor den Spielfluss stören.
 - 26.12.2026: Auch für Visual Polish 1.1 kein Blender: Was in Spielentfernung störte, waren Kameraabstand, Kontrast und Bewegungsablauf, nicht die Modelle. Nötig wird Blender für neue Frisuren, Schuhe und handgemachte Animationen (systemweite Installation, vorher fragen).
 - 26.12.2026: Kein Blender: Figuren und Texturen entstehen reproduzierbar mit eigenen Python-Werkzeugen, ein zusätzlicher Export brächte derzeit keinen Vorteil. Sinnvoll wird Blender für Frisuren und handgemachte Animationen.
 - 26.12.2026: „Eine Runde“ Platzverweis bleibt wie in der ersten Fassung: bis zum nächsten Tor. Der Schutz des letzten Feldspielers ist entfallen, weil er Rot im 1 gegen 1 immer in Gelb verwandelte.

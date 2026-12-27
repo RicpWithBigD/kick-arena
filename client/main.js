@@ -105,6 +105,7 @@ function hud(v, dt) {
   const n = s.ph === 'cd' && s.ct <= 3 ? Math.ceil(s.ct) : 0; if (n && hudOld['#big'] !== String(n)) sound.count(); text('#big', n ? String(n) : '', 1.7);
   let role = ''; touch.hide(staged(v, game.me)); touch.show(s.d ? (s.d.sh === game.me ? 'shooter' : 'keeper') : game.roster.length > 2 ? 'duo' : 'solo');
   if (s.ph === 'fk') role = s.fk[0] === game.me ? (s.fk[1] ? 'Elfmeter: zielen und schießen' : 'Freistoß: zielen und schießen') : s.fk[1] ? 'Elfmeter' : 'Freistoß'; else if (p?.off) role = 'Platzverweis: Du bist nach dem nächsten Tor zurück'; else if (s.ph !== 'foul' && s.ph !== 'end' && !s.d) { const out = v.p.flatMap((q, j) => (q.off ? [game.roster[j].name] : [])); if (out.length) role = `${out.join(' und ')} ${out.length > 1 ? 'fehlen' : 'fehlt'} bis zum nächsten Tor`; }
+  if (s.ph === 'goal' && !game.solo && director.scene?.skip) role = 'Weiter, sobald alle übersprungen haben';
   $('#role').classList.toggle('out', s.ph !== 'fk' && !s.d && !!role);
   if (s.d) {
     const mine = s.d.sh === game.me, t = Math.ceil(s.d.t); role = s.d.st === 'prep' ? (mine ? 'Du schießt' : 'Du bist Torwart') : s.d.st === 'aim' ? (mine ? `Schieß! ${t} s` : touch.active ? 'Stick bewegt, „Hechten“ springt (Stick hoch: hoch, runter: flach)' : `${input.keyName(input.binds.keys.left.find(Boolean))}/${input.keyName(input.binds.keys.right.find(Boolean))} bewegen, ${input.label('shoot')} hechtet (${input.keyName(input.binds.keys.up.find(Boolean))} hoch, ${input.keyName(input.binds.keys.down.find(Boolean))} flach)`) : '';

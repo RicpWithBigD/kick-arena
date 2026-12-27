@@ -135,7 +135,7 @@ export class Director {
   goalside(v) {
     const s = this.scene, h = (s.nr >> 1) % 3, b = v.b, S = s.side, k = -s.z; let c;
     if (h === 0) c = [S * (L + GD + 1.7), 2.3, k * 3.2, 48]; else if (h === 1) c = [S * (L - 7), 2.1, k * (W - 3), 29]; else c = [S * (L - 6), 6.2, k * 8, 42];
-    return { x: c[0], y: c[1], z: c[2], lx: b.x, ly: Math.max(0.7, b.y * 0.8), lz: b.z, fov: this.fov(c[3]), ease: 8 };
+    return { x: c[0], y: c[1], z: c[2], lx: (b.x + S * L) / 2, ly: Math.max(0.9, b.y * 0.7), lz: b.z / 2, fov: this.fov(c[3]), ease: 8 };
   }
 
   /** Einlauf: Schwenk von der Haupttribüne, geht weich in die Spielkamera über. */

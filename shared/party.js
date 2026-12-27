@@ -56,9 +56,10 @@ export function stepParty(m, dt) {
     // Mitspieler: hinlaufen und umarmen. Beim Knierutscher bleibt er daneben stehen und jubelt.
     const dx = h.x - p.x, dz = h.z - p.z, d = Math.hypot(dx, dz) || 1, gap = s.slide ? 1.5 : HUG;
     if (d > gap + 0.25) { run(p, h.x - dx / d * gap, h.z - dz / d * gap, 1, dt, d > 3 ? 1 : 0); p.act = d > 3 ? ACT.JOY_ARMS : 0; return; }
-    stand(p, dt); turn(p, h.x, h.z, dt); if (s.slide) { p.act = ACT.CHEER; return; }
+    stand(p, dt); if (!s.hug) turn(p, h.x, h.z, dt); if (s.slide) { p.act = ACT.CHEER; return; }
     if (!s.stop) { p.act = ACT.CHEER; return; }
-    const k = Math.min(1, dt * 7); p.x += (h.x - dx / d * HUG - p.x) * k; p.z += (h.z - dz / d * HUG - p.z) * k; p.vx = p.vz = 0; turn(h, p.x, p.z, dt); p.act = h.act = ACT.HUG; s.mate = j;
+    const [ux, uz] = s.hug ??= [dx / d, dz / d], k = Math.min(1, dt * 7);      // Richtung einmal festlegen, leicht versetzt: Köpfe liegen nebeneinander
+    p.x += (h.x - ux * HUG + uz * SIDE - p.x) * k; p.z += (h.z - uz * HUG - ux * SIDE - p.z) * k; p.vx = p.vz = 0; turn(p, p.x + ux, p.z + uz, dt); turn(h, h.x - ux, h.z - uz, dt); p.act = h.act = ACT.HUG;
   });
   m.g.forEach(g => {
     g.y = Math.max(0, g.y - 3 * dt); if (g.t === s.team) return;
@@ -66,7 +67,7 @@ export function stepParty(m, dt) {
   });
 }
 
-const HUG = 0.44, RUN = [1.5, 1.35, 1.7, 1.25];
+const HUG = 0.4, SIDE = 0.17, RUN = [1.5, 1.35, 1.7, 1.25];
 function leader(p, s, dt) {
   if (s.slide) {                                              // auf den Knien ausrutschen: gleichmäßig langsamer werden
     const v = Math.hypot(p.vx, p.vz), n = Math.max(0, v - 6.2 * dt), k = v ? n / v : 0; p.vx *= k; p.vz *= k; p.x = clamp(p.x + p.vx * dt, -L + 0.8, L - 0.8); p.z = clamp(p.z + p.vz * dt, -W + 0.8, W - 0.8); p.st = clamp(p.st + dt / 7, 0, 1); p.act = ACT.SLIDE; return;
