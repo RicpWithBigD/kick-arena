@@ -165,7 +165,7 @@ export function resolveTackle(m, p, foul) {
     Object.assign(b, { vx: p.tdx * 6.5 + p.tdz * side, vz: p.tdz * 6.5 - p.tdx * side, vy: 1.2, own: -1 }); rollSpin(b);
     p.has = 0; p.kcd = 0; m.touch = m.p.indexOf(p); m.kicks++;
     if (rival && at(rival) < 1.5) { rival.kcd = 0.55; rival.stun = 0.3; rival.has = 0; }
-    m.emit('tackle', m.touch);
+    m.emit('tackle', m.touch, 1);                              // 1 = Ball gewonnen
   } else if (rival && at(rival) < 0.95) {
     p.tkHit = 1; rival.stun = 0.95; rival.act = ACT.FALL; rival.actT = 0.95; rival.kcd = 0.8;
     m.emit('tackle', m.p.indexOf(p));

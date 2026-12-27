@@ -39,7 +39,7 @@ test('2 gegen 2 mit vier Spielern: Code, Teamwechsel, volles Match, Rematch', as
   const all = [a]; for (const n of 'BCD') { const c = await client(); c.send('join', { kind: 'code', code: a.got.lobby.code, name: n }); await until(() => c.got.lobby, n); all.push(c); }
   const extra = await client(); extra.send('join', { kind: 'code', code: a.got.lobby.code }); await until(() => extra.got.err, 'Lobby voll'); assert.match(extra.got.err, /voll/);
   const id = all[1].got.hi.id, team = () => a.got.lobby.players.find(p => p.id === id).team, was = team();
-  all[1].send('set', { team: 1 - was }); await until(() => all[1].got.err, 'Team voll'); a.send('set', { team: 1 - a.got.lobby.players[0].team }); assert.equal(team(), was);
+  all[1].send('set', { team: 1 - was }); await until(() => all[1].got.note, 'Team voll'); assert.match(all[1].got.note, /voll/); assert.equal(team(), was); all[1].send('set', { team: 1 - was }); await until(() => a.got.lobby.players.every(p => !p.swap), 'Anfrage zurückgezogen');
   const ready = async () => { for (const c of all) c.send('set', { ready: 1 }); await until(() => a.got.lobby.ok, 'bereit'); a.send('start'); };
   await ready(); await until(() => all.every(c => c.got.start), 'Start'); assert.deepEqual(all.map(c => c.got.start.me).sort(), [0, 1, 2, 3]); assert.ok(a.got.start.roster.every(r => !r.bot));
   const m = [...app.rooms.rooms.values()][0].match; m.sc = [1, 0]; await until(() => all.every(c => c.got.st?.ph === 'end'), 'Abpfiff'); assert.deepEqual(all.map(c => c.got.st.sc.join()), Array(4).fill(a.got.st.sc.join()));

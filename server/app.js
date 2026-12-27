@@ -3,6 +3,7 @@ import http from 'node:http';
 import { WebSocketServer } from 'ws';
 import { serve } from './static.js';
 import { Rooms } from './rooms.js';
+import { Profiles } from './profiles.js';
 
 const MAX_CLIENTS = 1500, RATE = 120, BURST = 900;           // Nachrichten pro Sekunde; der Vorrat erlaubt den Schwall nach einem Aussetzer
 const BACKLOG = 12 * 1024;                                   // so viel darf in der Leitung stecken, bevor Spielstände ausfallen
@@ -16,8 +17,8 @@ function sameSite(req, extra) {
 }
 
 export function createApp(options = {}) {
-  const { maxPerIp = 1000, origins = [], proxy = false, build = 'lokal', helloMs = 10000 } = options, perIp = new Map();
-  const rooms = new Rooms(options), born = performance.now();
+  const { maxPerIp = 1000, origins = [], proxy = false, build = 'lokal', helloMs = 10000, dataDir = null, keepData = false } = options, perIp = new Map();
+  const profiles = new Profiles({ dir: dataDir, keep: keepData, log: options.log }), rooms = new Rooms({ ...options, profiles }), born = performance.now();
   const server = http.createServer((req, res) => {
     if (req.url === '/health?json') {                         // Auslastung für Lasttest und Betrieb, ohne persönliche Daten
       const c = process.cpuUsage(); res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
@@ -54,7 +55,7 @@ export function createApp(options = {}) {
       try { msg = JSON.parse(data.toString()); } catch { return; }
       if (!msg || typeof msg.k !== 'string') return;
       try {
-        if (msg.k === 'hello') { if (!member) member = rooms.attach(send, msg.d?.token); } else if (member?.send === send) rooms.handle(member, msg.k, msg.d);
+        if (msg.k === 'hello') { if (!member) member = rooms.attach(send, msg.d?.token, msg.d?.key); } else if (member?.send === send) rooms.handle(member, msg.k, msg.d);
       } catch (e) { rooms.log('Fehler bei Nachricht', msg.k, e); }
     });
   });
@@ -70,9 +71,8 @@ export function createApp(options = {}) {
     await new Promise(r => setTimeout(r, 200));
   };
 
-  return { http: server, rooms, wss, drain, close: () => new Promise(done => {
-    clearInterval(loop); clearInterval(beat);
-    for (const ws of wss.clients) ws.terminate();
-    wss.close(() => { server.closeAllConnections(); server.close(() => done()); });
-  }) };
+  return { http: server, rooms, profiles, wss, drain, close: async () => {
+    clearInterval(loop); clearInterval(beat); await profiles.flush();
+    await new Promise(done => { for (const ws of wss.clients) ws.terminate(); wss.close(() => { server.closeAllConnections(); server.close(() => done()); }); });
+  } };
 }
