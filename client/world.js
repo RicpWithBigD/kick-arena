@@ -198,7 +198,7 @@ export class World {
     this.stadium.near.visible = cam.mode !== 'tv';
     if (cam.mode !== this.mode) { if (this.closeup || this.mode === 'replay' || this.mode === 'cheer') { this.snapCam = true; this.trailPts.length = 0; } this.mode = cam.mode; }
     this.time += dt; this.pace(real ?? dt);
-    if (this.model) { this.model.update({ x: 0, y: 0, z: 0, ry: cam.stage ? (this.held ? this.turn : this.turn += dt * 0.45) : this.time * 0.7, vx: 0, vz: 0, act: 0 }, dt, null); }
+    if (this.model) { const ry = cam.stage ? (this.held ? this.turn : this.turn += dt * 0.45) : this.time * 0.7; this.model.update({ x: 0, y: 0, z: 0, ry, vx: 0, vz: 0, act: 0 }, dt, { x: Math.sin(ry) * 5, y: 1.75, z: Math.cos(ry) * 5 }); }
     else if (v) this.pose(dt, v);
     this.moveCamera(dt, v, cam); this.labels(); this.effects(dt, v); this.stadium.update(dt); this.ground_();
     for (const f of this.bodies()) f.detail(f.full ?? this.quality !== 'low');

@@ -26,7 +26,8 @@ Aktueller Stand, offene Punkte und Fahrplan: `docs/STATUS.md` (nach jeder Phase 
 - `shared/`: Spiellogik, identisch auf Server, im Browser und in Tests. Kein DOM, kein Three.js, kein `Math.random` (nur `m.rng`).
   - `match.js` Ablauf und Snapshots · `player.js` Bewegung · `kick.js` Schuss, Pass, Ballkontrolle, Tackling · `ball.js` Physik · `keeper.js` Torwart · `bot.js` KI · `referee.js` Fouls/Karten/Standards · `duel.js` Freistoß-Duell · `kits.js` Trikots und Kontrast · `venues.js` Stadionliste
 - `server/`: `app.js` HTTP/WebSocket/Takt · `rooms.js` Lobby, Matches, Wiedereinstieg · `static.js` Dateien (nur freigegebene Ordner)
-- `client/`: `main.js` Ablauf und Menüs · `game.js` Vorausberechnung und Glättung · `world.js` Renderer, Licht · `camera.js` Spielkamera (reine Rechnung) · `stadium.js` Kulisse · `venues.js` Licht, Himmel und Klang je Stadion · `figure.js` Spielermodell und Animation · `replay.js` Jubelkamera und Zeitlupe · `assets/` fertige Modelle, erzeugt mit `tools/build_human.py` (Herkunft: `assets/LIZENZEN.md`) · `input.js` Tastatur, Maus, Controller · `touch.js` Stick und Knöpfe fürs Handy · `audio.js` · `net.js`
+- `client/`: `main.js` Ablauf und Menüs · `game.js` Vorausberechnung und Glättung · `world.js` Renderer, Licht · `camera.js` Spielkamera (reine Rechnung) · `stadium.js` Kulisse · `venues.js` Licht, Himmel und Klang je Stadion · `figure.js` Spielermodell, Materialien, Detailstufen · `moves.js` wählt und mischt die Bewegungen · `replay.js` Jubelkamera und Zeitlupe · `assets/` fertige Modelle, erzeugt mit `art/build.ps1` (Herkunft: `assets/LIZENZEN.md`) · `input.js` Tastatur, Maus, Controller · `touch.js` Stick und Knöpfe fürs Handy · `audio.js` · `net.js`
+- `art/`: Blender-Pipeline für Spieler und Bewegungen (Quellen, Skripte, Anleitung in `art/README.md`). Wird nicht ausgeliefert.
 
 ## Regeln, die leicht kaputtgehen
 - `stepPlayer()` darf nur von Spieler und Eingabe abhängen, sonst weicht die Vorausberechnung im Browser vom Server ab (Test vorhanden).
@@ -42,17 +43,18 @@ Aktueller Stand, offene Punkte und Fahrplan: `docs/STATUS.md` (nach jeder Phase 
 - Netzwerkeingaben immer durch `cleanInput()` schicken.
 - Spielkamera nur über `VIEWS` und `chase()` in `client/camera.js` ändern, danach `test/camera.test.js`. Eigene Figur hat Vorrang vor dem Ball; ist er nicht im Bild, zeigt `#ballDir` zu ihm.
 - Spielstand steht nur in `#score`, Ausdauer nur im Ring unter der Figur. Nichts davon doppelt anzeigen (auch nicht auf der Videowand).
-- Schuss- und Passbewegung läuft in `swing()` (`client/figure.js`) ab dem Ballkontakt und endet unabhängig von der Aktionsdauer. `runUp()` im Duell ist reine Darstellung, die Spiellogik kennt sie nicht.
+- Schuss, Pass und Kopfball steigen beim Ballkontakt in den Clip ein (`at` in `PLAYER`, `client/moves.js`) und klingen unabhängig von der Aktionsdauer aus. Jeder neue Spielzustand braucht dort einen Eintrag. `runUp()` im Duell ist reine Darstellung, die Spiellogik kennt sie nicht.
 - Neue Ereignisse: `m.emit(...)` in `shared/`, Anzeige in `onEvent()` und Klang in `audio.js`.
 - Stil: halbrealistisch, nah an TV-Fußball (Entscheidung des Besitzers). Keine echten Vereins- oder Markenzeichen.
-- Volle und leichte Figur teilen sich die Punkte, nur die Dreiecksliste (`idx`/`idxLow`) unterscheidet sich.
-- Rasen, Ball und Körperschatten nur über `tools/build_textures.py` und `tools/bake_ao.py` ändern. Nach `build_human.py` immer `bake_ao.py` ausführen, sonst sind die Figuren schwarz.
-- Schatten rechnen mit der leichten Figur (Umschaltung in `updateMatrices`, `client/world.js`), danach stellt `render()` die Fassung nach `f.full` wieder her. Fassung nie an anderer Stelle umschalten.
+- Figuren und Bewegungen nur über `art/pipeline/` ändern, nie die GLB-Dateien selbst. Alle Spieler teilen sich Körper, Skelett, Kleidung und Clips; neue Spieler sind Einträge in `art/pipeline/players.py`.
+- Clips bewegen die Figur nie von der Stelle. Ort und Drehung setzt allein `Figure.update()` aus der Spielphysik.
+- Rasen und Ball nur über `tools/build_textures.py` ändern.
+- Schatten rechnen mit der einfachsten Detailstufe (`detail(2)` in `updateMatrices`, `client/world.js`), danach stellt `render()` die Fassung nach `f.full` wieder her. Fassung nie an anderer Stelle umschalten.
 - Neue Hilfsobjekte in der Szene in `reflect()` ausblenden, sonst landen sie in den Spiegelungen.
-- Laufbewegung: Tempo und Schritt hängen über `cadence()` zusammen, nie getrennt ändern (Füße rutschen sonst, `test/graphics.test.js`).
+- Laufbewegung: Tempo und Schritt hängen über `pace()` (`client/moves.js`) zusammen, nie getrennt ändern (Füße rutschen sonst, `test/graphics.test.js`).
 - Rauschen im Rasen-Shader nur über `vn()` (Nachschlagetextur); im Shader gerechnet kostete es am Handy 40 % mehr.
 - Nach jeder Änderung an Modellen oder Texturen `ASSET_V` (`client/figure.js`) erhöhen, sonst mischen Browser bis zu einer Stunde alte Modelle mit neuem Code.
-- Knochengewichte der Figuren müssen exakt 255 ergeben, sonst zittern Säume.
+- Knochengewichte der Figuren müssen 1 ergeben (Test vorhanden); im Überlappungsbereich von Trikot und Hose gleiche Gewichte, sonst sticht die Hose durch.
 - Trikots und Stadion eines Matches legt der Server fest (`start`-Nachricht), der Browser wählt nur im Solo-Modus selbst. Neue Trikots müssen `test/kits.test.js` bestehen.
 - Reihenfolge in `shared/venues.js` und `client/venues.js` muss gleich sein.
 - `AudioContext` und berechnete Klänge brauchen dieselbe Abtastrate (`RATE`), sonst bleibt der Ton stumm.

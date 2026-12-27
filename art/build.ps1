@@ -1,0 +1,13 @@
+﻿# Baut Spieler und Bewegungen mit Blender ohne Fenster und legt sie in client/assets ab.
+# Aufruf: .\art\build.ps1            alles (ca. 4 min)
+#         .\art\build.ps1 moves      nur Bewegungen (ca. 20 s)
+#         .\art\build.ps1 players    nur Modelle und Texturen (ca. 3,5 min)
+param([ValidateSet('all', 'moves', 'players')][string]$part = 'all')
+$blender = if ($env:BLENDER) { $env:BLENDER } else { Join-Path $env:USERPROFILE 'Tools\Blender\blender-5.3.1-windows-x64\blender.exe' }
+if (-not (Test-Path $blender)) { Write-Error "Blender fehlt ($blender). Erst .\art\setup.ps1 ausführen."; exit 1 }
+$scripts = @(); if ($part -ne 'players') { $scripts += 'moves.py' }; if ($part -ne 'moves') { $scripts += 'build_player.py' }
+foreach ($s in $scripts) {
+  & $blender --background --factory-startup --python-exit-code 3 --python (Join-Path $PSScriptRoot "pipeline\$s") | Where-Object { $_ -match '^\[|Error|Traceback|File "|line \d' }
+  if ($LASTEXITCODE) { Write-Error "$s ist fehlgeschlagen."; exit 1 }
+}
+Write-Output 'Fertig. Jetzt ASSET_V in client/figure.js erhöhen und npm test ausführen.'

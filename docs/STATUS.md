@@ -1,6 +1,6 @@
-# Projektstand (26.12.2026, Version 3.0.0)
+# Projektstand (27.12.2026, Version 3.0.0)
 
-Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 83 %** (Schätzung, kein Messwert).
+Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 86 %** (Schätzung, kein Messwert).
 
 ## Fertig und getestet
 - Gemeinsame Spiellogik für Server und Browser, reproduzierbar über Startwert
@@ -23,14 +23,13 @@ Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 83 %** (Schätz
 - Farbvorteil im 2 gegen 2 behoben (Dribbelwahl hing von der Prüfreihenfolge ab, Effet roter Bots war nicht gespiegelt). Spiegelprobe in `test/physics.test.js` sichert das ab
 - Freistoß, Elfmeter, Golden Goal, Ausdauer, drei Bot-Stufen
 - Grafik 1.0: Stil „TV-Abendspiel“, halbrealistisch mit eigener Marke (Nachtblau, Weiß, Limette). Rasen aus gezeichneten Halmen mit Mähstreifen, Ball aus 12 Fünf- und 20 Sechsecken, Sechsecknetz, LED-Banden, geschlossenes Dach mit Fachwerk und Strahlern, Logen, Videowände (Logo, bei Toren „TOR!“), Eckfahnen
-- Licht: Umgebungslicht wird je Stadion aus dem Stadion selbst aufgenommen (`reflect()`), eigene Farbkurve, bis zu vier Schatten je Spieler auf „Hoch“, Kontaktschatten unter Füßen und Ball auf allen Stufen, vorberechnete Körperschatten (`tools/bake_ao.py`)
-- Laufen und Gehen nach Gelenkwinkeln der Ganganalyse, Schrittfrequenz folgt dem Tempo (`gait()`/`cadence()`, Standfuß rutscht höchstens 8 cm, `test/graphics.test.js`). Trikotstoff mit Falten, Gewebe und bewegtem Saum
+- Licht: Umgebungslicht wird je Stadion aus dem Stadion selbst aufgenommen (`reflect()`), eigene Farbkurve, bis zu vier Schatten je Spieler auf „Hoch“, Kontaktschatten unter Füßen und Ball auf allen Stufen, vorberechnete Körperschatten
 - Leistung (RTX 2060, 1600×900, Hoch): 5 bis 7 statt 4,9 ms je Bild. Handy-Nachbildung: Flächenlast wie vorher. Zusätzliche Ladegröße knapp 1 MB
-- Halbrealistische Grafik: vier anatomische Spielermodelle (CC0, MakeHuman) mit Gesichtern, Händen, Trikots und Torwarthandschuhen; Rasen, Stadion, Zuschauer, Flutlicht mit Doppelschatten, TV-Kamera, drei Qualitätsstufen
+- Halbrealistische Grafik: Rasen, Stadion, Zuschauer, Flutlicht mit Doppelschatten, TV-Kamera, drei Qualitätsstufen
 - Torinszenierung: Jubelkamera mit vier Jubelarten, danach Zeitlupen-Wiederholung (`client/replay.js`), überspringbar mit der Schusstaste; nicht im Duell; auch online über eine künstlich schlechte Leitung geprüft
-- Leichte Figuren (ca. 14.000 statt 57.000 Dreiecke) auf Stufe Niedrig immer, auf Mittel ab etwa 8 m Abstand; bei dauerhaft unter 42 Bildern/s sinkt die Auflösung schrittweise
+- Bei dauerhaft unter 42 Bildern/s sinkt die Auflösung schrittweise
 - Freie Tastenbelegung für Tastatur, Maus und Controller (zwei Tasten je Aktion, Tausch bei Doppelbelegung). Strg ist gesperrt, weil Strg+W den Browser-Tab schließt
-- Acht Trikots mit Heim- und Auswärtsfassung, Rückennummer 1 bis 99, Vorschau in 3D. Ähnliche Teams weichen automatisch aus, Torwarte, Schiedsrichter und Fans passen sich an
+- Neun Trikots (neu: „Splitter“ mit eigenem Kristallmuster) mit Heim- und Auswärtsfassung, Rückennummer 1 bis 99, Vorschau in 3D. Ähnliche Teams weichen automatisch aus, Torwarte, Schiedsrichter und Fans passen sich an
 - Klang: aufgenommenes Publikum mit Sprechchören und Klatschen, Trillerpfeife, Stadionhall, Richtung und Entfernung, getrennte Regler. Pegel gemessen, aber noch nicht von Menschen angehört
 - Vier Stadien (Flutlicht-Arena, Abendrot, Stadtpark, Regennacht) mit eigenem Licht, Himmel und Klang; in der privaten Lobby wählt der Host, in der Schnellsuche der Zufall
 - Touch-Steuerung: Stick links (weit ziehen = Sprint), Knöpfe rechts passend zum Modus, im Duell sichtbarer Zielpunkt; quer und hochkant
@@ -46,6 +45,9 @@ Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 83 %** (Schätz
 - Visual Polish 1.1, Anzeigen: Spielstand nur noch einmal (nicht mehr auf der Videowand), Ausdauer als Ring unter der eigenen Figur, Schusskraft an der Figur, Namensschilder in fester Größe, Touch-Knöpfe kleiner mit Symbolen im Bogen um „Schuss“, Tastaturhinweise auf Touch-Geräten immer aus (`isPhone()`)
 - Visual Polish 1.1, Figuren: Durchschwung und Ausklang bei Schuss und Pass, Ausholen beim Laden, tiefer Schwerpunkt beim Bremsen und Wenden, lockere Hände, Haare mit Strähnen, bessere Abhebung vom Rasen aus der Ferne. Schütze im Duell steht schräg neben dem Ball (nur Darstellung, `runUp()`)
 - Leistung nach 1.1 unverändert: PC 1920×1080 „Hoch“ 5,6 ms (vorher 5,6), Handy-Nachbildung quer 2,8 (2,8), hochkant 2,8 ms (2,7). Keine neuen Modelldateien
+- Character Development 1.0 (Zweig `feature/characters-1.0`): neue Spieler aus einer Blender-Pipeline (`art/README.md`, Blender 5.3.1 ohne Installation im System). Vier eigene Köpfe mit Haarkarten, Augen und Bartschatten auf gemeinsamem Körper und Skelett, Kleidung mit Faltenrelief, Rücken-, Brust- und Hosennummer. Drei Detailstufen: ca. 32.000, 10.700 und 4.000 Dreiecke je Spieler
+- 42 Bewegungen (`client/moves.js`, `AnimationMixer`): Gangarten, Schuss und Stand aus Bewegungsaufnahmen, der Rest gestaltet. Standfuß rutscht je nach Tempo 0,2 bis 0,8 m/s, keine Sprünge zwischen Zuständen, Figur und Spielphysik auf den Zentimeter gleich (`test/graphics.test.js`)
+- Leistung mit neuen Figuren: PC 1920×1080 „Hoch“ 5,2 bis 5,9 ms (vorher 5,6), Handy-Nachbildung quer 2,6 ms (vorher 2,8). Modelle, Bewegungen und Spielertexturen zusammen 3,2 MB statt 7,5 MB
 
 ## Nicht am echten Gerät bzw. im echten Einsatz geprüft
 - Controller, Klang, Spielgefühl durch Menschen, Partien zwischen echten Menschen über das Internet (nur mit simulierten Spielern geprüft), schwächere PCs
@@ -57,6 +59,7 @@ Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 83 %** (Schätz
 - Pfosten wird bei rund jedem siebten Bot-Schuss getroffen (wie vorher), mehr als im echten Fußball
 - Freies Zielen und neue Kartenanzeige noch nicht auf einem echten Smartphone geprüft
 - Rauschen im Match am Handy: Der Besitzer hört die Testansicht sauber, das Match nicht. Wahrscheinliche Ursache (Überlastung der Tonausgabe) ist behoben, am PC aber nicht nachstellbar. Bestätigung auf dem echten Handy steht aus, Safari/iPhone ungetestet
+- Neue Figuren auf einem echten Smartphone noch nicht geprüft (nur Nachbildung am PC). Gesichter bewegen sich nicht, Trikotstoff wird nicht simuliert
 - 1 gegen 1: Nach einem Platzverweis steht nur noch der Torwart da; wer führt, könnte bis zum Abpfiff auf Zeit spielen, statt das Tor zu schießen, das die Sperre beendet
 - Handy: Öffnen und Spielen auf einem echten Gerät bestätigt. Ton, neue Anordnung und Bildrate nach der Überarbeitung nur in der Nachbildung am PC geprüft, Safari/iPhone gar nicht
 - Hochkant ist der Bildausschnitt schmal: Liegt der Ball weit weg, ist er nur über den Pfeil am Rand zu finden. Auf sehr kleinen Handys (320 Punkte breit) berühren Knöpfe in etwa 6 % der Bilder die eigene Figur
@@ -73,7 +76,7 @@ Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 83 %** (Schätz
 
 ## Fahrplan
 1. ~~Fundament~~ 2. ~~Umbau in Module~~ 3. ~~Fairness, Torwart, Ball, Bots (erste Runde)~~ 5. ~~Freistoß-Duell~~
-4. Grafik: Grundlage steht. Halbrealistische Figuren, Torjubel und Zeitlupe fertig. Grafik 1.0 (Licht, Rasen, Stadion, Stoff, Gang) fertig. Visual Polish 1.1 (Kamera, Anzeigen, Schussbewegung) fertig. Offen: Frisuren, Mimik, Zuschauer, Torwartbewegungen
+4. Grafik: Grundlage steht. Halbrealistische Figuren, Torjubel und Zeitlupe fertig. Grafik 1.0 (Licht, Rasen, Stadion, Stoff, Gang) fertig. Visual Polish 1.1 (Kamera, Anzeigen, Schussbewegung) fertig. Character Development 1.0 (neue Figuren und Bewegungen) fertig. Offen: Frisuren, Mimik, Zuschauer, Torwartbewegungen
 6. Multiplayer: Paketverlust und Verzögerungsausgleich fertig. Offen: Partien mit echten Spielern über das Internet
 7. Ausbau: Tastenbelegung, Trikots, Klänge, Stadien und Touch fertig. Offen: Aussehen des Spielers wählbar
 
@@ -88,3 +91,4 @@ Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 83 %** (Schätz
 - 26.12.2026: Handys bekommen eine eigene Grafikstufe statt einer kleineren Auflösung, weil die Dreiecke bremsten und nicht die Pixel. Desktop-Grafik bleibt unverändert.
 - 26.12.2026: Klänge werden berechnet statt heruntergeladen: keine Lizenzen, keine Ladezeit. Ausnahme seit der Rausch-Analyse: das Publikum, weil berechnete Stimmen auf Handy-Lautsprechern wie Rauschen klangen. Regen und Stadion ändern nur Optik und Klang, nie die Physik.
 - 26.12.2026: Figuren aus MakeHuman-Daten (CC0) statt Eigenbau: echte Anatomie ohne Lizenzkosten, Umwandlung per `tools/build_human.py`.
+- 27.12.2026: Figuren und Bewegungen entstehen per Skript in Blender (`art/`), Export als GLB. Damit ist ein neuer Spieler ein Listeneintrag statt Handarbeit. `tools/build_human.py` und `tools/bake_ao.py` entfallen.

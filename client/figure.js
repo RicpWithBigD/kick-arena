@@ -101,7 +101,7 @@ function kitShader(s) {
       else if (uPat < 4.5) m = body * blank * smoothstep(0.052, 0.048, abs(y - 1.24 - x * 1.15));
       else if (uPat < 5.5) m = blank * smoothstep(0.5 - ax, 0.5 + ax, abs(fract(x * 7.4 + 0.5) - 0.5) * 2.0);
       else if (uPat < 6.5) m = smoothstep(1.5, 0.98, y);
-      else { vec2 q = texture2D(uShard, vec2((front > 0.5 ? x : -x) + 0.5, 1.72 - y)).rg; float keep = front > 0.5 ? smoothstep(0.05, 0.16, length(vec2(x * 0.9, y - 1.27))) : smoothstep(0.12, 0.19, max(abs(x), abs(y - 1.3))); q *= keep; m = q.r; mid = mix(uDark, uTrim, step(q.r, q.g)); m = max(q.r, q.g); }
+      else { vec2 q = texture2D(uShard, vec2((front > 0.5 ? x : -x) + 0.5, 1.72 - y)).rg; float keep = front > 0.5 ? smoothstep(0.05, 0.16, length(vec2(x * 0.9, y - 1.27))) * smoothstep(0.055, 0.085, max(abs(abs(x) - 0.08), abs(y - 1.373))) : smoothstep(0.12, 0.19, max(abs(x), abs(y - 1.3))); q *= keep; m = q.r; mid = mix(uDark, uTrim, step(q.r, q.g)); m = max(q.r, q.g); }
       col = mix(uJersey, mid, m);
       if ((uPat < 1.5 || uPat > 5.5 && uPat < 6.5) && body > 0.5 && y < 1.36) col = mix(uDark, col, smoothstep(0.022, 0.026, abs(z - 0.002) + 0.06 * smoothstep(1.24, 1.36, y)));      // Seitenteile
       float tone = abs(fract((x * 0.9 + y) * 9.0) - 0.5) * abs(fract((y - x * 0.9) * 9.0) - 0.5) * 4.0; col *= 0.965 + 0.07 * smoothstep(0.25, 0.75, tone);      // dezentes eingewebtes Rautenmuster
