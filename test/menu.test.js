@@ -5,6 +5,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { esc, seats, slots, lobbyLine, statsView, report, resultView, rematchLine, ago, winRate } from '../client/views.js';
 import { ICONS, icon, logo, LOGO, badge } from '../client/icons.js';
 import { boardView, tiersView, rankCard, achieveView, overview, titleOptions, gainView, nextReward } from '../client/ladder.js';
+import { clock, seekTitle, seekLine, offText, foundLine, pips, versusTeam, stakeLine, rankedTag } from '../client/search.js';
 import { ACHIEVEMENTS, START, applyResult, emptyProgress } from '../shared/progress.js';
 import { emptyStats, addResult, createTally, TALLY, MODES, GROUPS } from '../shared/stats.js';
 
@@ -57,4 +58,12 @@ test('Jeder Knopf hat eine Funktion, jedes Symbol und Bild ist vorhanden', () =>
 });
 test('Logo: gültige Pfade, eindeutige Verweise bei mehreren Logos', () => {
   assert.doesNotMatch(LOGO.kick + LOGO.arena, /NaN|undefined/); const a = logo(), b = logo(), id = s => [...s.matchAll(/id="(\w+)"/g)].map(m => m[1]); assert.ok(id(a).every(i => !id(b).includes(i))); for (const [, i] of a.matchAll(/url\(#(\w+)\)/g)) assert.ok(id(a).includes(i));
+});
+test('Gegnersuche: Zeit, Bereich, Gründe, Annahme und Gegenüberstellung; fremde Namen bleiben harmlos', () => {
+  assert.deepEqual([clock(0), clock(65.9), clock(-3)], ['0:00', '1:05', '0:00']); const s = { mode: '1', lo: 420, hi: 1180, n: 5, duo: 0 }; assert.equal(seekLine(s, 3), '500 bis 1.180 Punkte · 5 suchen'); assert.match(seekLine({ ...s, n: 1 }, 40), /niemand, du kannst so lange üben/); assert.match(seekLine({ ...s, mode: '2', n: 3 }, 40), /3 von 4/); assert.doesNotMatch(seekLine({ ...s, mode: '2', n: 2, duo: 1 }, 40), /üben/); assert.match(seekTitle({ mode: '2', duo: 1 }), /Team sucht 2 gegen 2/);
+  assert.equal(offText('', 0), ''); assert.equal(offText('missed', 0), 'Match nicht rechtzeitig angenommen.'); assert.match(offText('declined', 28), /abgelehnt\. Neue Suche in 28 Sekunden/); assert.match(offText('lock', 270), /^Neue Suche in 5 Minuten/); const queue = readFileSync('server/queue.js', 'utf8'); for (const w of ['missed', 'declined', 'gone', 'twin', 'closing', 'mate', 'left']) { assert.ok(queue.includes(`'${w}'`), w); assert.ok(offText(w).length > 9, w); }
+  assert.match(foundLine({ mode: '2', need: 4, yes: 2, me: 1 }), /2 Spieler/); assert.match(foundLine({ mode: '2', need: 4, yes: 3, me: 1 }), /letzten/); assert.equal((pips({ need: 4, yes: 3 }).match(/"on"/g) || []).length, 3);
+  const x = '<img src=x onerror=1>', d = room({ ranked: 1, players: [P('A', { name: x, rk: 7, p: 1120, n: 9, w: 5, l: 4, stake: [18, -14] }), P('B', { team: 1, rk: -1, p: 1000, n: 1, w: 1, l: 0, on: 0 })] }), a = versusTeam(d, 0, 'A'), b = versusTeam(d, 1, 'A'); assert.doesNotMatch(a, /<img/); assert.match(a, /1\.120 Punkte/); assert.match(a, /mine/); assert.match(b, /Einstufung/); assert.match(b, /Verbindung weg/); assert.match(b, /1 Sieg · 0 Niederlagen/);
+  assert.match(stakeLine(d, 'A'), /Sieg \+18.*Niederlage −14/); assert.equal(stakeLine(d, 'B'), ''); assert.match(stakeLine({ ...d, why: 'net' }, 'A'), /Internetanschluss/); const e = emptyProgress().r['1']; assert.match(rankedTag(e, 0), /Rangliste/); assert.match(rankedTag({ ...e, n: 5, p: 1070 }, 1), /Suche läuft.*Gold III.*1\.070 Punkte/s);
+  assert.match(rematchLine(room({ ranked: 1, quick: 1, players: [P('A', { again: 1 })] }), 'A'), /^Der Gegner ist gegangen$/); assert.match(lobbyLine(room({ seek: 1, mode: '2', size: 4 }), 'A'), /gemeinsam/);
 });

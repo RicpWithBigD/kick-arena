@@ -19,7 +19,7 @@ async function setup(t, options = {}) {
   const app = createApp({ countdownMs: 50, log: () => {}, ...options }); await new Promise(r => app.http.listen(0, '127.0.0.1', r)); t.after(() => app.close()); const url = 'ws://127.0.0.1:' + app.http.address().port;
   const client = async ({ token, key } = {}) => {
     const ws = new WebSocket(url), c = { ws, got: {}, n: {}, send: (k, d) => ws.readyState === 1 && ws.send(JSON.stringify({ k, d })) }; ws.on('error', () => {});
-    ws.on('message', d => { const m = JSON.parse(d); c.got[m.k] = m.d; c.n[m.k] = (c.n[m.k] || 0) + 1; }); await new Promise(r => ws.on('open', r)); c.send('hello', { token, key }); await until(() => c.got.hi && c.got.me, 'Anmeldung'); return c;
+    ws.on('message', d => { const m = JSON.parse(d); c.got[m.k] = m.d; c.n[m.k] = (c.n[m.k] || 0) + 1; if (m.k === 'seek' && m.d.st === 'found' && !m.d.me) c.send('accept', { id: m.d.id, yes: 1 }); }); await new Promise(r => ws.on('open', r)); c.send('hello', { token, key }); await until(() => c.got.hi && c.got.me, 'Anmeldung'); return c;
   };
   return { app, client, match: () => [...app.rooms.rooms.values()][0].match, room: () => [...app.rooms.rooms.values()][0] };
 }
@@ -73,7 +73,7 @@ test('Gerätewechsel: Code gilt einmal und läuft ab', async () => {
 
 // ---------- Online ----------
 test('Online-Ergebnis: Sieg und Niederlage stehen in beiden Profilen, auch nach einem Neustart des Servers', async t => {
-  const dataDir = folder(t), one = await setup(t, { dataDir }), a = await one.client(), b = await one.client(); a.send('join', { kind: 'quick', mode: '1', name: 'Anna' }); b.send('join', { kind: 'quick', mode: '1', name: 'Ben' }); await until(() => a.got.st && b.got.st, 'Match');
+  const dataDir = folder(t), one = await setup(t, { dataDir }), a = await one.client(), b = await one.client(); a.send('seek', { mode: '1', name: 'Anna' }); b.send('seek', { mode: '1', name: 'Ben' }); await until(() => a.got.st && b.got.st, 'Match');
   const m = one.match(); m.tally[a.got.start.me].g = 2; over(m, a.got.start.me ? [1, 2] : [2, 1]); await until(() => a.got.me.gain !== undefined && b.got.me.gain !== undefined, 'Profil'); assert.deepEqual([a.got.me.m['1'].w, a.got.me.m['1'].g, b.got.me.m['1'].l], [1, 2, 1]); assert.deepEqual(a.got.me.hist[0].vs, ['Ben']); assert.deepEqual(a.got.me.hist[0].sc, [2, 1]); assert.equal(a.got.me.gain, 120); assert.equal(m.g.length, 2);
   await one.app.profiles.flush(); const two = await setup(t, { dataDir }), back = await two.client({ key: a.got.hi.key }); assert.equal(back.got.me.name, 'Anna'); assert.equal(back.got.me.m['1'].w, 1); const other = await two.client(); assert.equal(other.got.me.m['1'].n, 0); assert.notEqual(other.got.hi.key, a.got.hi.key);
 });
@@ -81,12 +81,12 @@ test('Der Browser kann keine Ergebnisse einreichen', async t => {
   const { client } = await setup(t), a = await client(); for (const k of ['me', 'record', 'result', 'st']) a.send(k, { xp: 9999, m: { 1: { w: 99 } } }); a.send('set', { xp: 9999, pid: 'x', hist: [1] }); await wait(60); const again = await client({ key: a.got.hi.key }); assert.equal(again.got.me.xp, 0);
 });
 test('Verlassen zählt als Niederlage, der Verbliebene wird normal gewertet', async t => {
-  const { client, match } = await setup(t), a = await client(), b = await client(); for (const c of [a, b]) c.send('join', { kind: 'quick', mode: '1', name: 'X' }); await until(() => a.got.st && b.got.st, 'Match');
+  const { client, match } = await setup(t), a = await client(), b = await client(); for (const c of [a, b]) c.send('seek', { mode: '1', name: 'X' }); await until(() => a.got.st && b.got.st, 'Match');
   b.send('leave'); await until(() => b.got.me.gain !== undefined, 'Niederlage'); assert.deepEqual([b.got.me.m['1'].l, b.got.me.hist[0].left, b.got.me.gain], [1, 1, 0]); over(match(), a.got.start.me ? [0, 1] : [1, 0]); await until(() => a.got.me.gain !== undefined, 'Sieg'); assert.equal(a.got.me.m['1'].w, 1);
 });
 test('Sind alle Gegner vorher gegangen, ist Aufhören ein Sieg, aber ohne XP für ein kaum gespieltes Match; dasselbe Profil gegen sich selbst zählt nicht', async t => {
-  const { client, match } = await setup(t), a = await client(), b = await client(); for (const c of [a, b]) c.send('join', { kind: 'quick', mode: '1', name: 'X' }); await until(() => a.got.st && b.got.st, 'Match'); b.send('leave'); await until(() => b.got.me.gain !== undefined, 'Niederlage'); a.send('leave'); await until(() => a.got.me.gain !== undefined, 'Sieg'); assert.deepEqual([a.got.me.m['1'].w, a.got.me.m['1'].l, a.got.me.gain, a.got.me.hist[0].left], [1, 0, 0, 0]);
-  const c = await client({ key: a.got.hi.key }); for (const x of [a, c]) x.send('join', { kind: 'quick', mode: '1', name: 'X' }); await until(() => c.got.st, 'Match gegen sich selbst'); over(match(), [1, 0]); await until(() => c.got.st.ph === 'end', 'Ende'); await wait(60); assert.equal((await client({ key: a.got.hi.key })).got.me.m['1'].n, 1);
+  const { client, match } = await setup(t), a = await client(), b = await client(); for (const c of [a, b]) c.send('seek', { mode: '1', name: 'X' }); await until(() => a.got.st && b.got.st, 'Match'); b.send('leave'); await until(() => b.got.me.gain !== undefined, 'Niederlage'); a.send('leave'); await until(() => a.got.me.gain !== undefined, 'Sieg'); assert.deepEqual([a.got.me.m['1'].w, a.got.me.m['1'].l, a.got.me.gain, a.got.me.hist[0].left], [1, 0, 0, 0]);
+  const c = await client({ key: a.got.hi.key }); a.got.lobby = null; a.send('join', { kind: 'create', mode: '1', name: 'X' }); await until(() => a.got.lobby, 'Lobby'); c.send('join', { kind: 'code', code: a.got.lobby.code, name: 'X' }); await until(() => a.got.lobby.players.length === 2, 'Beitritt'); c.send('set', { ready: 1 }); await until(() => a.got.lobby.ok, 'bereit'); a.send('start'); await until(() => c.got.st, 'Match gegen sich selbst'); over(match(), [1, 0]); await until(() => c.got.st.ph === 'end', 'Ende'); await wait(60); assert.equal((await client({ key: a.got.hi.key })).got.me.m['1'].n, 1);
 });
 test('Match nur mit Bots: Host startet ohne eigene Bereitmeldung, Ergebnis landet in der Bot-Gruppe, Revanche startet von selbst', async t => {
   const { client, match, room } = await setup(t), a = await client(); a.send('join', { kind: 'create', mode: '2', name: 'A' }); await until(() => a.got.lobby, 'Lobby'); assert.equal(a.got.lobby.ok, 0); a.send('set', { bot: [1, 1] }); await until(() => a.got.lobby.fill[1] === 1, 'ein Bot'); assert.equal(a.got.lobby.ok, 0);
@@ -111,7 +111,7 @@ test('Revanche in der privaten Lobby startet, wenn alle wollen; wer noch schaut,
   a.send('back', { ready: 1 }); await until(() => b.got.lobby.players[0].again, 'Wunsch sichtbar'); assert.equal(b.got.lobby.players[1].stay, 1); assert.equal(b.n.start, 1); b.send('back', { ready: 1 }); await until(() => a.n.start === 2 && b.n.start === 2, 'Revanche');
 });
 test('Abpfiff verpasst: Wer zurückkommt, erhält den Endstand', async t => {
-  const { client, match } = await setup(t), a = await client(), b = await client(); for (const c of [a, b]) c.send('join', { kind: 'quick', mode: '1', name: 'X' }); await until(() => a.got.st && b.got.st, 'Match'); b.ws.terminate(); await until(() => a.got.note, 'Abbruch'); over(match(), [3, 0]); await until(() => a.got.st.ph === 'end', 'Ende');
+  const { client, match } = await setup(t), a = await client(), b = await client(); for (const c of [a, b]) c.send('seek', { mode: '1', name: 'X' }); await until(() => a.got.st && b.got.st, 'Match'); b.ws.terminate(); await until(() => a.got.note, 'Abbruch'); over(match(), [3, 0]); await until(() => a.got.st.ph === 'end', 'Ende');
   const back = await client({ token: b.got.hi.token }); await until(() => back.got.st?.ph === 'end', 'Endstand'); assert.deepEqual(back.got.st.sc, [3, 0]); assert.ok(back.got.st.s.pl); assert.equal(back.got.me.m['1'].n, 1);
 });
 test('Gerätewechsel und Löschen über die Verbindung', async t => {

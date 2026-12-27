@@ -22,7 +22,7 @@ export function slots(d, me) {
 }
 export function lobbyLine(d, me) {
   const host = d.host === me, mine = d.players.find(p => p.id === me), open = d.size - d.players.length - (d.fill?.[0] || 0) - (d.fill?.[1] || 0), late = d.players.filter(p => p.id !== d.host && !p.ready), gone = d.players.filter(p => !p.on);
-  if (d.soon) return 'Alle da, es geht los!'; if (d.quick && d.players.length < d.size) return `${many(d.players.length, 'Spieler', 'Spieler')} von ${d.size}. Das Match startet von selbst.`;
+  if (d.seek) return 'Ihr sucht gemeinsam ein Ranglistenspiel'; if (d.soon) return 'Alle da, es geht los!'; if (d.quick && d.players.length < d.size) return `${many(d.players.length, 'Spieler', 'Spieler')} von ${d.size}. Das Match startet von selbst.`;
   if (gone.length) return `${gone.map(p => p.name).join(' und ')}: Verbindung weg`; if (open > 0) return host ? `Noch ${many(open, 'freier Platz', 'freie Plätze')}: Freunde einladen oder Bots einsetzen` : `Noch ${many(open, 'freier Platz', 'freie Plätze')}`;
   if (late.length) return mine && !mine.ready && !host ? 'Tippe auf „Bereit“, wenn du so weit bist' : `Warte auf ${late.map(p => p.name).join(' und ')}`; return host ? 'Alle bereit. Du kannst starten.' : 'Der Gastgeber startet gleich das Match';
 }
@@ -61,9 +61,9 @@ export function resultView(r) {
 }
 /** Wie es online weitergeht: Zeile unter den Knöpfen des Ergebnisses. */
 export function rematchLine(d, me) {
-  if (!d) return ''; const rest = d.players.filter(p => p.id !== me), mine = d.players.find(p => p.id === me); if (d.soon) return 'Revanche startet …';
+  if (!d) return ''; const rest = d.players.filter(p => p.id !== me), mine = d.players.find(p => p.id === me); if (d.soon) return 'Revanche startet …'; if (d.ranked && d.players.length < d.size) return d.size > 2 ? 'Nicht mehr alle da, eine Revanche geht nicht mehr' : 'Der Gegner ist gegangen';
   if (!rest.length && d.size - 1 > (d.fill?.[0] || 0) + (d.fill?.[1] || 0)) return d.quick ? (mine?.again ? 'Der Gegner ist gegangen. Ein neuer wird gesucht …' : 'Der Gegner ist gegangen') : 'Die anderen sind gegangen. In der Lobby kannst du neu einladen oder Bots einsetzen.';
-  const want = rest.filter(p => p.again), lobby = rest.filter(p => !p.again && !p.stay && p.on), n = l => l.map(p => p.name).join(' und ');
+  const want = rest.filter(p => p.again), lobby = d.ranked || d.playing ? [] : rest.filter(p => !p.again && !p.stay && p.on), n = l => l.map(p => p.name).join(' und ');
   return [want.length ? `${n(want)} ${want.length > 1 ? 'wollen' : 'will'} eine Revanche` : '', lobby.length ? `${n(lobby)} ${lobby.length > 1 ? 'sind' : 'ist'} in der Lobby` : '', mine?.again && want.length < rest.length ? 'Warte auf die anderen …' : ''].filter(Boolean).join(' · ');
 }
 export const checked = [TALLY, SUMS];

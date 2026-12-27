@@ -8,7 +8,8 @@
     "test": "node --test test/*.test.js",
     "netcheck": "node tools/netcheck.js",
     "balance": "node tools/balance.js",
-    "physics": "node tools/physics.js"
+    "physics": "node tools/physics.js",
+    "matchsim": "node tools/matchsim.js"
   },
   "engines": { "node": ">=22" },
   "dependencies": {

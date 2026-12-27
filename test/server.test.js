@@ -16,7 +16,7 @@ async function setup(t, options = {}) {
   const client = async token => {
     const ws = new WebSocket('ws://' + url), c = { ws, got: {}, n: {}, me: null };
     ws.on('error', () => {});
-    ws.on('message', d => { const m = JSON.parse(d); c.got[m.k] = m.d; c.n[m.k] = (c.n[m.k] || 0) + 1; if (m.me) c.me = m.me; });
+    ws.on('message', d => { const m = JSON.parse(d); c.got[m.k] = m.d; c.n[m.k] = (c.n[m.k] || 0) + 1; if (m.me) c.me = m.me; if (m.k === 'seek' && m.d.st === 'found' && !m.d.me) c.send('accept', { id: m.d.id, yes: 1 }); });
     await new Promise(r => ws.on('open', r));
     c.send = (k, d) => ws.send(JSON.stringify({ k, d }));
     c.until = async (f, what) => { for (let i = 0; i < 200; i++) { if (f(c)) return; await wait(20); } assert.fail('Zeitüberschreitung: ' + what); };
@@ -28,7 +28,7 @@ async function setup(t, options = {}) {
 
 for (const mode of ['1', 'duel']) test(`Schnellsuche ${mode}: zwei Spieler starten automatisch und erhalten Spielstände`, async t => {
   const { client } = await setup(t), a = await client(), b = await client();
-  a.send('join', { kind: 'quick', mode, name: 'Anna' }); b.send('join', { kind: 'quick', mode, name: 'Ben' });
+  a.send(mode === 'duel' ? 'join' : 'seek', { kind: 'quick', mode, name: 'Anna' }); b.send(mode === 'duel' ? 'join' : 'seek', { kind: 'quick', mode, name: 'Ben' });
   await a.until(c => c.n.st > 20, 'Spielstände'); await b.until(c => c.n.st > 20, 'Spielstände');
   assert.equal(a.got.start.roster.length, 2); assert.equal(!!a.got.st.d, mode === 'duel'); assert.ok(VENUES[a.got.start.venue]); assert.equal(a.got.start.venue, b.got.start.venue); assert.notEqual(a.got.start.me, b.got.start.me);
 });
@@ -50,7 +50,7 @@ test('Private 2v2-Lobby mit Code, Teamwechsel, Bots und Eingaben', async t => {
 
 test('Trikots: beide sehen dieselbe Auswahl, Ähnliches weicht aus, auch nach Wiedereinstieg', async t => {
   const { client } = await setup(t), a = await client(), b = await client();
-  a.send('join', { kind: 'quick', mode: '1', name: 'A', kit: 3, nr: 23 }); await a.until(c => c.got.lobby, 'Lobby'); b.send('join', { kind: 'quick', mode: '1', name: 'B', kit: 999, nr: 'x' }); b.send('set', { kit: 3, nr: 5 });
+  a.send('seek', { mode: '1', name: 'A', kit: 3, nr: 23 }); await a.until(c => c.got.seek, 'Suche'); b.send('seek', { mode: '1', name: 'B', kit: 999, nr: 'x' }); b.send('set', { kit: 3, nr: 5 });
   await a.until(c => c.got.start, 'Start'); await b.until(c => c.got.start, 'Start');
   assert.deepEqual(a.got.start.kits, [6, 7]); assert.deepEqual(b.got.start.kits, [6, 7]); assert.deepEqual(a.got.start.roster.map(r => r.nr), [23, 5]);
   const token = b.got.hi.token; b.ws.terminate(); await a.until(c => c.got.note, 'Abbruch'); const back = await client(token); await back.until(c => c.got.start, 'Wiedereinstieg'); assert.deepEqual(back.got.start.kits, [6, 7]);
@@ -58,7 +58,7 @@ test('Trikots: beide sehen dieselbe Auswahl, Ähnliches weicht aus, auch nach Wi
 
 test('Verbindungsabbruch: Bot übernimmt, Rückkehr in dasselbe Match', async t => {
   const { client, app } = await setup(t), a = await client(), b = await client();
-  a.send('join', { kind: 'quick', mode: '1', name: 'A' }); b.send('join', { kind: 'quick', mode: '1', name: 'B' });
+  a.send('seek', { mode: '1', name: 'A' }); b.send('seek', { mode: '1', name: 'B' });
   await b.until(c => c.got.st, 'Match');
   const token = b.got.hi.token, j = b.got.start.me, m = [...app.rooms.rooms.values()][0].match;
   b.ws.terminate(); await a.until(() => m.p[j].bot === 1, 'Bot');
@@ -69,7 +69,7 @@ test('Verbindungsabbruch: Bot übernimmt, Rückkehr in dasselbe Match', async t 
 
 test('Rematch nach Spielende', async t => {
   const { client, app } = await setup(t), a = await client(), b = await client();
-  for (const c of [a, b]) c.send('join', { kind: 'quick', mode: '1', name: 'X' });
+  for (const c of [a, b]) c.send('seek', { mode: '1', name: 'X' });
   await a.until(c => c.got.st, 'Match');
   const m = [...app.rooms.rooms.values()][0].match; m.ph = 'play'; m.tl = 0.01; m.sc = [2, 1];
   await a.until(c => c.got.st.ph === 'end', 'Ende'); await b.until(c => c.got.st.ph === 'end', 'Ende');

@@ -13,7 +13,7 @@ function connect(url, { token, hello = true, headers } = {}) {
   const ws = new WebSocket(url, { headers }), c = { ws, got: {}, n: {}, closed: 0, status: 0 };
   c.send = (k, d) => ws.readyState === 1 && ws.send(JSON.stringify({ k, d }));
   ws.on('open', () => { c.open = 1; if (hello) c.send('hello', { token }); }); ws.on('error', () => {}); ws.on('close', code => { c.closed = code; }); ws.on('unexpected-response', (_, r) => { c.status = r.statusCode; });
-  ws.on('message', d => { const m = JSON.parse(d); c.got[m.k] = m.d; c.n[m.k] = (c.n[m.k] || 0) + 1; }); return c;
+  ws.on('message', d => { const m = JSON.parse(d); c.got[m.k] = m.d; c.n[m.k] = (c.n[m.k] || 0) + 1; if (m.k === 'seek' && m.d.st === 'found' && !m.d.me) c.send('accept', { id: m.d.id, yes: 1 }); }); return c;
 }
 async function setup(t, options = {}) {
   const app = createApp({ countdownMs: 50, log: () => {}, ...options }); await new Promise(r => app.http.listen(0, '127.0.0.1', r)); t.after(() => app.close());
@@ -32,7 +32,7 @@ test('Wer zu lange wegbleibt, gibt seinen Platz frei; leere Lobbys verschwinden'
   const { client, app } = await setup(t, { lobbyGraceMs: 80 }), a = await client(); a.send('join', { kind: 'create', mode: '1' }); await until(() => a.got.lobby, 'Lobby'); a.ws.terminate(); await until(() => !app.rooms.rooms.size, 'Lobby weg'); assert.equal(app.rooms.tokens.size, 0);
 });
 test('Schnellsuche wartet nicht auf getrennte Spieler', async t => {
-  const { client, app } = await setup(t), a = await client(); a.send('join', { kind: 'quick', mode: '1' }); await until(() => a.got.lobby, 'Suche'); a.ws.terminate(); await until(() => !app.rooms.rooms.size, 'Platz frei');
+  const { client, app } = await setup(t), a = await client(); a.send('join', { kind: 'quick', mode: 'duel' }); await until(() => a.got.lobby, 'Suche'); a.ws.terminate(); await until(() => !app.rooms.rooms.size, 'Platz frei');
 });
 test('2 gegen 2 mit vier Spielern: Code, Teamwechsel, volles Match, Rematch', async t => {
   const { client, app } = await setup(t, { matchTime: 1 }), a = await client(); a.send('join', { kind: 'create', mode: '2', name: 'A' }); await until(() => a.got.lobby, 'Lobby');

@@ -5,7 +5,7 @@ Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 95 %** (Schätz
 ## Fertig und getestet
 - Gemeinsame Spiellogik für Server und Browser, reproduzierbar über Startwert
 - Öffentlich spielbar unter https://kick-arena-production-98c8f890.up.railway.app (`docs/DEPLOYMENT.md`): Schutz vor Missbrauch, sauberes Beenden, Zustandsprüfung, Einladungslink, private Lobby bleibt bei kurzer Abwesenheit 3 min erhalten
-- Online: Schnellsuche mit automatischem Start, private Lobby, Bots als Auffüllung, Rematch, Wiedereinstieg innerhalb von 45 s
+- Online: Gegnersuche für die Rangliste, Schnellsuche für das Freistoß-Duell, private Lobby, Bots als Auffüllung, Rematch, Wiedereinstieg innerhalb von 45 s
 - Fehler in einem Raum beenden nur diesen Raum
 - Eigene Figur reagiert sofort (Vorausberechnung), andere werden geglättet, die Verzögerung passt sich der Leitung an (75 bis 320 ms)
 - Schlechte Leitung (`npm run netcheck`): verspätete Eingaben werden nachgerechnet, tote Verbindungen nach etwa 5 bis 7 s ersetzt, Torereignisse gehen bei verstopfter Leitung nicht verloren
@@ -81,14 +81,23 @@ Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 95 %** (Schätz
   - 26 Erfolge; Belohnungen sind nur Titel und sechs Schuhfarben, ohne Einfluss aufs Spiel
   - Verbuchung genau einmal: Matchkennung im Profil und Journal vor dem Schreiben. Harter Absturz mitten im Buchen (6 × 40 Matches) ergab keine doppelte und keine halbe Buchung. Verloren geht ein Match nur, wenn der Server abstürzt, bevor der Journaleintrag geschrieben ist (im Test etwa die ersten 15 ms nach Abpfiff), oder während es noch läuft
   - Tagessicherung und `tools/restore.js` (`docs/DEPLOYMENT.md`)
+- Competitive Matchmaking 1.0 (Zweig `feature/matchmaking-1.0`, noch nicht online): automatische Gegnersuche für 1 gegen 1 und 2 gegen 2, allein oder als Duo
+  - Aufbau: `server/matchmaker.js` rechnet, wer zu wem passt (ohne Uhr und Netz, deshalb simulierbar). `server/queue.js` verwaltet Aufträge, Annahme (12 s), Abbruch, Rückkehr (20 s) und Sperren. Gespielt und gewertet wird im vorhandenen Lobby- und Matchsystem, die Rangberechnung ist unverändert
+  - Erlaubter Punkteabstand: ±70, ab 3 s Wartezeit 8 Punkte je Sekunde mehr, höchstens 300. Es zählt der engere Bereich der beiden. Zuschlag für unsichere Bewertungen (unter 3 Spielen 120, unter 10 60, unter 30 20), absolute Grenze 400. Teams dürfen sich nur um 60 % davon unterscheiden, Duos zählen 35 Punkte stärker
+  - Gleicher Internetanschluss oder heute schon fünfmal gegeneinander: erst nach 20 s, nur als letzte Wahl, ohne Rangpunkte und mit Hinweis vor dem Anpfiff
+  - Ablauf: Suche mit Leiste in allen Menüs, Üben gegen Bots während der Suche, „Match gefunden“ mit Annahme, Gegenüberstellung mit Rängen und den Punkten, um die es geht, Match, danach Revanche, neuer Gegner oder zurück ins Team. Bots kommen in Ranglistenspielen nie dazu
+  - Nicht angenommen, im Countdown gegangen oder ein laufendes Ranglistenspiel verlassen: das erste Mal ohne Folgen für die Suche, danach 30 s, 2 min, 5 min Sperre (innerhalb von 30 min). Die anderen suchen mit ihrer Wartezeit weiter
+  - Simuliert (`npm run matchsim`, erfundene Spieler, 2 Stunden): 1 gegen 1 mit 30 Spielern 8 s Wartezeit und 68 Punkte Abstand (Mitte), mit 12 Spielern 14 s und 88. 2 gegen 2 mit 40 Spielern 18 s und 32 Punkte zwischen den Teams, mit 8 Spielern 41 s, dort geben 11 % nach vier Minuten auf. Ohne Grenzen läge der Abstand bei 91 bis 178 Punkten
+  - Echte Verbindungen, lokaler Server: 120 Clients mit 28 Ablehnungen und 19 Verbindungsabbrüchen, 272 Starts und 272 Buchungen, Punktesumme 0, kein Auftrag doppelt oder verwaist, höchstens 2 ms Rechenzeit. Browser: 1 gegen 1, 2 gegen 2 und Duo in PC- und Handygröße, zwei Browserfenster (PC gegen Handy) gegeneinander
+  - Geprüft: 215 Tests, `netcheck`, `balance`, `loadtest`, Absturztest
 
 ## Nicht am echten Gerät bzw. im echten Einsatz geprüft
 - Controller, Klang, Spielgefühl durch Menschen, Partien zwischen echten Menschen über das Internet (nur mit simulierten Spielern geprüft), schwächere PCs
 
 ## Bekannte Lücken
 - Tagessicherungen liegen auf demselben Volume wie die Profile: Sie helfen bei beschädigten oder gelöschten Dateien, nicht beim Verlust des ganzen Volumes. Gelöschte Profile bleiben bis zu 14 Tage in den Sicherungen
-- Zwei Spieler am selben Internetanschluss (etwa PC und Handy im selben WLAN) bekommen XP, aber keine Rangpunkte. Das verhindert Punkteschieberei, trifft aber auch ehrliche Mitbewohner
-- Bei wenigen Spielern kommt ein gewertetes 2 gegen 2 selten zustande, weil es vier Menschen braucht. Rangstufen sind Startwerte und müssen mit echten Spielerzahlen überprüft werden
+- Zwei Gegner am selben Internetanschluss (etwa PC und Handy im selben WLAN) bekommen XP, aber keine Rangpunkte. Das verhindert Punkteschieberei, trifft aber auch ehrliche Mitbewohner
+- Gegnersuche noch nicht mit echten Menschen über das Internet geprüft. Bei wenigen Spielern kommt ein gewertetes 2 gegen 2 selten zustande, weil es vier Menschen braucht; „Match gefunden“ meldet sich nur, solange die Seite offen ist. Aufträge und Sperren liegen im Speicher und enden mit einem Neustart des Servers. Regionen gibt es nicht, der Ping fließt nur leicht ein. Rangstufen sind Startwerte und müssen mit echten Spielerzahlen überprüft werden
 - Keine Freundesliste, keine Konten: Wer Browserdaten löscht und weder Sicherungsschlüssel noch Code hat, verliert sein Profil. Absprachen über verschiedene Anschlüsse sind durch Tagesgrenzen begrenzt, aber nicht ausgeschlossen; neue Profile kann jeder anlegen
 - Neue Menüs nur am PC und in der Handy-Nachbildung geprüft, nicht auf einem echten Smartphone
 - Spielerkader nur am PC und in der Handy-Nachbildung geprüft, nicht auf einem echten Smartphone. Vollbärte wirken aus nächster Nähe noch etwas grob, in Spielentfernung nicht. Alle Spieler sind Männer, Körperbau ändert nur das Aussehen, nie die Spielwerte
@@ -119,10 +128,12 @@ Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 95 %** (Schätz
 ## Fahrplan
 1. ~~Fundament~~ 2. ~~Umbau in Module~~ 3. ~~Fairness, Torwart, Ball, Bots (erste Runde)~~ 5. ~~Freistoß-Duell~~
 4. Grafik: Grundlage steht. Halbrealistische Figuren, Torjubel und Zeitlupe fertig. Grafik 1.0 (Licht, Rasen, Stadion, Stoff, Gang) fertig. Visual Polish 1.1 (Kamera, Anzeigen, Schussbewegung) fertig. Character Development 1.0 (neue Figuren und Bewegungen) fertig. Stadium & Atmosphere 1.0 (Stadion, Publikum, Licht) fertig. Match Presentation 1.0 (Regie, Jubel, Wiederholung) fertig. Player Roster 1.0 (zwölf Spieler, Umkleide) fertig. Offen: Mimik, Torwartbewegungen
-6. Multiplayer: Paketverlust und Verzögerungsausgleich fertig. Offen: Partien mit echten Spielern über das Internet
+6. Multiplayer: Paketverlust, Verzögerungsausgleich und Gegnersuche fertig. Offen: Partien mit echten Spielern über das Internet
 7. Ausbau: Tastenbelegung, Trikots, Klänge, Stadien, Touch und wählbares Aussehen fertig
 
 ## Entscheidungen
+- 27.12.2026: Gefundene Matches müssen angenommen werden, und der Gegner wird erst danach gezeigt. So startet kein Match gegen jemanden, der gerade nicht am Gerät ist, und niemand kann sich Gegner aussuchen.
+- 27.12.2026: Aus dem Referenzbild übernommen sind Gegenüberstellung, Ranglistenkarte und Suchleiste, umgesetzt mit den eigenen Figuren und dem blau-weißen Stil.
 - 27.12.2026: Rangpunkte nur in der Schnellsuche. In privaten Lobbys könnten sich Freunde Siege schenken. Die Rangliste entsteht beim Start aus den Profilen und liegt im Speicher, eine Datenbank ist dafür nicht nötig.
 - 27.12.2026: Spielstände und Profile als einzelne JSON-Dateien statt Datenbank: keine Kosten, kein Zusatzdienst. Der Zugriff steckt allein in `server/profiles.js` und lässt sich dort gegen eine Datenbank tauschen.
 - 27.12.2026: Vom Referenzbild des Menüs übernommen sind Stimmung und Aufbau. Weggelassen: „Beenden“ (eine Webseite kann sich nicht selbst schließen) und „Ranglisten“ (gibt es nicht, also kein leerer Knopf).

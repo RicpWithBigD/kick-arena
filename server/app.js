@@ -28,7 +28,7 @@ export function createApp(options = {}) {
   const server = http.createServer((req, res) => {
     if (req.url === '/health?json') {                         // Auslastung für Lasttest und Betrieb, ohne persönliche Daten
       const c = process.cpuUsage(); res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-      res.end(JSON.stringify({ build, up: (performance.now() - born) / 1000, cpu: (c.user + c.system) / 1e6, mb: Math.round(process.memoryUsage().rss / 1048576), players: wss.clients.size, rooms: rooms.rooms.size, matches: rooms.active })); return;
+      res.end(JSON.stringify({ build, up: (performance.now() - born) / 1000, cpu: (c.user + c.system) / 1e6, mb: Math.round(process.memoryUsage().rss / 1048576), players: wss.clients.size, rooms: rooms.rooms.size, matches: rooms.active, suche: rooms.queue.report() })); return;
     }
     serve(req, res);
   });
@@ -50,7 +50,7 @@ export function createApp(options = {}) {
     // Spielstände sind ersetzbar: bei verstopfter Leitung überspringen statt Verzögerung aufzubauen.
     send.raw = (text, force) => { if (ws.readyState !== 1 || (!force && ws.bufferedAmount > BACKLOG)) return false; ws.send(text); return true; };
     send.close = (code, reason) => { ws.close(code, reason); setTimeout(() => ws.terminate(), 1000).unref(); };
-    ws.on('pong', () => { ws.alive = true; });
+    ws.on('pong', () => { ws.alive = true; const ms = performance.now() - ws.asked; if (member && ws.asked) member.ms = member.ms ? Math.round(member.ms * 0.6 + ms * 0.4) : Math.round(ms); });
     ws.on('error', () => ws.terminate());
     ws.on('close', () => { if (member && member.send === send) rooms.detach(member); });
     ws.on('message', (data, binary) => {
@@ -61,14 +61,14 @@ export function createApp(options = {}) {
       try { msg = JSON.parse(data.toString()); } catch { return; }
       if (!msg || typeof msg.k !== 'string') return;
       try {
-        if (msg.k === 'hello') { if (!member) member = rooms.attach(send, msg.d?.token, msg.d?.key, network(ip)); } else if (member?.send === send) rooms.handle(member, msg.k, msg.d);
+        if (msg.k === 'hello') { if (!member) { member = rooms.attach(send, msg.d?.token, msg.d?.key, network(ip)); ws.asked = performance.now(); ws.ping(); } } else if (member?.send === send) rooms.handle(member, msg.k, msg.d);
       } catch (e) { rooms.log('Fehler bei Nachricht', msg.k, e); }
     });
   });
 
   let last = performance.now();
   const loop = setInterval(() => { const now = performance.now(), dt = (now - last) / 1000; last = now; rooms.tick(dt); }, 6);
-  const beat = setInterval(() => { for (const ws of wss.clients) { if (!ws.alive) { ws.terminate(); continue; } ws.alive = false; ws.ping(); } }, 5000);
+  const beat = setInterval(() => { for (const ws of wss.clients) { if (!ws.alive) { ws.terminate(); continue; } ws.alive = false; ws.asked = performance.now(); ws.ping(); } }, 5000);
 
   /** Vor einem Neustart: keine neuen Matches mehr, laufende dürfen höchstens ms lang zu Ende gespielt werden. */
   const drain = async ms => {

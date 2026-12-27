@@ -54,10 +54,10 @@ async function lobby(t) {
   const client = token => new Promise(ok => {
     const ws = new WebSocket('ws://127.0.0.1:' + app.http.address().port), c = { ws, got: {}, ev: [], closed: 0, n: open.push(ws), send: (k, d) => ws.send(JSON.stringify({ k, d })) };
     ws.on('error', () => {}); ws.on('close', code => { c.closed = code; }); ws.on('open', () => c.send('hello', { token }));
-    ws.on('message', d => { const m = JSON.parse(d); c.got[m.k] = m.d; if (m.k === 'st') c.ev.push(...m.d.ev); if (m.k === 'hi') ok(c); });
+    ws.on('message', d => { const m = JSON.parse(d); c.got[m.k] = m.d; if (m.k === 'st') c.ev.push(...m.d.ev); if (m.k === 'hi') ok(c); if (m.k === 'seek' && m.d.st === 'found' && !m.d.me) c.send('accept', { id: m.d.id, yes: 1 }); });
   });
   const until = async (f, what) => { for (let i = 0; i < 200; i++) { if (f()) return; await new Promise(r => setTimeout(r, 20)); } assert.fail('Zeitüberschreitung: ' + what); };
-  const a = await client(), b = await client(); for (const c of [a, b]) c.send('join', { kind: 'quick', mode: '1', name: 'X' });
+  const a = await client(), b = await client(); for (const c of [a, b]) c.send('seek', { mode: '1', name: 'X' });
   await until(() => a.got.st && b.got.st, 'Match'); return { app, a, b, client, until, room: [...app.rooms.rooms.values()][0] };
 }
 
@@ -68,7 +68,7 @@ test('Leitung bricht unbemerkt weg: neue Verbindung übernimmt das laufende Matc
 });
 
 test('Abgelöste Verbindung kann keine Eingaben mehr einschleusen', async t => {
-  const { b, client, until, room } = await lobby(t); room.members[1].send.close = () => {};      // alte Leitung bleibt offen
+  const { b, client, until, room } = await lobby(t); room.members.find(x => x.id === b.got.hi.id).send.close = () => {};      // alte Leitung bleibt offen
   const back = await client(b.got.hi.token); await until(() => back.got.start, 'Wiedereinstieg'); const p = room.match.p[back.got.start.me];
   b.send('in', { list: [{ n: 1e6, x: 1 }] }); await new Promise(r => setTimeout(r, 100)); assert.equal(p.ack, 0);
   back.send('in', { list: [{ n: 5, x: 1 }] }); await until(() => p.ack === 5, 'neue Steuerung zählt');
@@ -83,7 +83,7 @@ test('Tastendruck kürzer als ein Bild geht nicht verloren', t => {
 });
 
 test('Verstopfte Leitung: Spielstände fallen aus, das Torereignis und das Ende kommen trotzdem an', async t => {
-  const { b, until, room } = await lobby(t), p = room.members[1], raw = p.send.raw; let dropped = 0;
+  const { b, until, room } = await lobby(t), p = room.members.find(x => x.id === b.got.hi.id), raw = p.send.raw; let dropped = 0;
   p.send.raw = (text, force) => { if (!force) { dropped++; return false; } return raw(text, true); };
   room.match.emit('goal', 0, 0); await until(() => dropped > 5, 'Ausfälle'); assert.ok(!b.ev.some(e => e[0] === 'goal'));
   p.send.raw = raw; await until(() => b.ev.some(e => e[0] === 'goal'), 'Torereignis'); assert.equal(b.ev.filter(e => e[0] === 'goal').length, 1);

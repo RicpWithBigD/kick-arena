@@ -32,7 +32,7 @@ export async function measure(line, seconds = 15) {
   const join = i => new Promise(ok => {
     const ws = new WebSocket('ws://127.0.0.1:' + link.port), c = { goals: 0 }, send = (k, d) => { if (ws.readyState === 1) ws.send(JSON.stringify({ k, d })); };
     ws.on('open', () => send('hello', {})); ws.on('error', () => {});
-    ws.on('message', d => { const m = JSON.parse(d); if (m.k === 'hi') send('join', { kind: 'quick', mode: '1', name: 'P' + i }); else if (m.k === 'start') { c.game = new Game({ roster: m.d.roster, me: m.d.me, mode: 'match', solo: false, send }); ok(c); } else if (m.k === 'st') c.game?.receive(m.d, m.me); });
+    ws.on('message', d => { const m = JSON.parse(d); if (m.k === 'hi') send('seek', { mode: '1', name: 'P' + i }); else if (m.k === 'seek') { if (m.d.st === 'found' && !m.d.me) send('accept', { id: m.d.id, yes: 1 }); } else if (m.k === 'start') { c.game = new Game({ roster: m.d.roster, me: m.d.me, mode: 'match', solo: false, send }); ok(c); } else if (m.k === 'st') c.game?.receive(m.d, m.me); });
     c.ws = ws; games.push(c);
   });
   await Promise.all([join(0), join(1)]);

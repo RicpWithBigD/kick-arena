@@ -20,9 +20,10 @@ import { L, clamp, wrap } from '../shared/core.js';
 import { SHOTS, POSE } from './stage.js';
 import { logo, icon, badge } from './icons.js';
 import { esc, seats, slots, lobbyLine, levelBar, statsView, report, resultView, rematchLine } from './views.js';
+import { clock, seekTitle, seekLine, offText, foundLine, pips, versusTeam, stakeLine, rankedTag } from './search.js';
 import { MODES, GROUPS, addResult, cleanStats, emptyStats, levelOf } from '../shared/stats.js';
 import { RANKED, emptyProgress, placed, rankCode } from '../shared/progress.js';
-import { boardView, tiersView, rankCard, rankInfo, achieveView, overview, titleOptions, nextReward, gainView } from './ladder.js';
+import { boardView, tiersView, rankCard, achieveView, overview, titleOptions, nextReward, gainView } from './ladder.js';
 
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const store = { get(k, d) { try { return localStorage.getItem('ka_' + k) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('ka_' + k, v); } catch { /* egal */ } } };
@@ -35,7 +36,7 @@ if (!['low', 'mid', 'high', ...(phone ? ['auto'] : [])].includes(opt.quality)) o
 $$('.brand').forEach(e => { e.innerHTML = logo(); }); $$('[data-i]').forEach(e => { e.innerHTML = icon(e.dataset.i); });
 document.body.classList.toggle('phone', phone); if (!phone) $('#quality option[value=auto]').remove();
 
-let world, game = null, screen = 'main', lobby = null, res = null, profile = null, gained = null, soloStats = cleanStats(saved('solo')), lastSolo = null, paused = false, aim = null, resultAt = 0, hudOld = {}, playT = 0;
+let world, game = null, screen = 'main', lobby = null, res = null, profile = null, gained = null, soloStats = cleanStats(saved('solo')), lastSolo = null, paused = false, aim = null, resultAt = 0, hudOld = {}, playT = 0, seek = null, versusAt = 0;      // seek: laufende Gegnersuche, versusAt: Anpfiff
 const input = new Input($('#c'), saved('keys')), director = new Director((kind, j) => world.at(kind, j)), touch = input.touch = new Touch($('#touch'));
 
 const say = t => { const e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(say.t); say.t = setTimeout(() => e.classList.remove('on'), 3200); };
@@ -46,13 +47,13 @@ const banner = (t, ms = 1500, small = '') => { const e = $('#banner'); e.textCon
 const caption = (main, sub = '', color = '#c8ff3d', ms = 2600) => { const e = $('#caption'); e.children[0].textContent = main; e.children[1].textContent = sub; e.style.setProperty('--c', color); e.classList.add('on'); clearTimeout(caption.t); caption.t = setTimeout(() => e.classList.remove('on'), ms); };
 const wipe = () => { if (calm.matches) return; const e = $('#wipe'); e.classList.remove('on'); void e.offsetWidth; e.classList.add('on'); };
 /** Bildschirm wechseln. Alle Menüs außer der Umkleide zeigen einen Auftritt (stage.js) in der freien Fläche ".hole". */
-const PLACE = { kit: 'kit', game: 'game', lobby: 'line', result: 'end' }, place = n => PLACE[n] || 'home';
+const PLACE = { kit: 'kit', game: 'game', lobby: 'line', versus: 'versus', result: 'end' }, place = n => PLACE[n] || 'home';
 function show(name) {
   const old = screen; if (old === 'kit' && name !== 'kit') world?.showcase(null); if (place(old) !== place(name)) veil(); screen = name;
-  for (const s of ['main', 'play', 'friends', 'lobby', 'rank', 'profile', 'options', 'result', 'kit']) $('#' + s).classList.toggle('on', s === name); $('#hud').classList.toggle('on', name === 'game'); input.playing = name === 'game'; if (name !== 'game') pause(false); draw(name); cast();
+  for (const s of ['main', 'play', 'friends', 'lobby', 'versus', 'rank', 'profile', 'options', 'result', 'kit']) $('#' + s).classList.toggle('on', s === name); $('#hud').classList.toggle('on', name === 'game'); input.playing = name === 'game'; if (name !== 'game') pause(false); draw(name); drawSeek(); cast();
 }
 let veilT = 0; const veil = () => { if (calm.matches) return; const e = $('#veil'); e.classList.remove('on'); void e.offsetWidth; e.classList.add('on'); clearTimeout(veilT); veilT = setTimeout(() => e.classList.remove('on'), 900); };
-const draw = name => { ({ main: drawMain, play: drawPlay, friends: drawFriends, lobby: drawLobby, rank: openRank, profile: drawProfile, result: drawResult })[name]?.(); };
+const draw = name => { ({ main: drawMain, play: drawPlay, friends: drawFriends, lobby: drawLobby, versus: drawVersus, rank: openRank, profile: drawProfile, result: drawResult })[name]?.(); };
 /** Trikots in der Lobby. Hat ein Team noch keinen Menschen, steht seine Farbe erst beim Anpfiff fest (null). */
 const lobbyKits = () => { const w = [0, 1].map(t => lobby.players.find(p => p.team === t)?.kit ?? null); return w.includes(null) ? w.map(k => (k === null ? null : k * 2)) : pickKits(...w); };
 /** Wer im Menü zu sehen ist. */
@@ -61,7 +62,8 @@ function cast() {
   if (screen === 'lobby') {
     if (!lobby) return; const kits = lobbyKits();
     world.stage.show('lobby', seats(lobby).map(({ t, p, bot }, i) => (p ? { kit: kits[t], nr: p.nr || PLAYERS[p.look?.[0] ?? 0].nr, name: p.name, look: p.look || defaultLook(0), act: p.ready || p.id === lobby.host ? POSE.hands : 0, fade: !p.on } : { dummy: 1, look: defaultLook((i * 3 + 2) % PLAYERS.length), none: !bot })));
-  } else if (screen === 'result') world.stage.show('result', res.cast.map(r => ({ ...r, act: POSE.win })));
+  } else if (screen === 'versus') { if (!lobby) return; const kits = lobbyKits(); world.stage.show('versus', seats(lobby).filter(s => s.p).map(({ t, p }) => ({ kit: kits[t], nr: p.nr || PLAYERS[p.look?.[0] ?? 0].nr, name: p.name, look: p.look || defaultLook(0), act: POSE.hands, turn: t ? -0.32 : 0.32 }))); }
+  else if (screen === 'result') world.stage.show('result', res.cast.map(r => ({ ...r, act: POSE.win })));
   else world.stage.show(screen, [screen === 'profile' ? { ...own, act: POSE.hands, turn: Math.PI - 0.35 } : { ...own, ball: 1, band: 1 }]);
 }
 /** Kulisse der Menüs: gewähltes Stadion, Fans in den eigenen Farben, leerer Platz. */
@@ -75,7 +77,7 @@ const me = () => game && game.me >= 0 ? game.roster[game.me] : null;
 // ---------- Match ----------
 function ground(i) { i = LOOKS[i] ? i : 0; world.setVenue(i); setVenue(LOOKS[i].sound); }
 function begin(o) {
-  gained = null; res = null;   touch.hide(false);
+  gained = null; res = null; touch.hide(false); if (!o.solo) endSeek();
   game = new Game({ ...o, send: (k, d) => net.send(k, d) }); director.reset(game); clearTimeout(tor.t); for (const e of ['#caption', '#wipe']) $(e).classList.remove('on'); game.kits = o.kits || [0, 2]; input.reset(); hudOld = {}; resultAt = 0; playT = 0;
   ground(o.venue); world.setup(o.roster, o.me, o.mode === 'duel', game.kits); show('game'); $('#duel').style.display = o.mode === 'duel' ? 'flex' : 'none'; $('#role').textContent = ''; $('#big').textContent = ''; $('#banner').classList.remove('on'); $('#cardBox').className = '';
   const duo = o.roster.length === 2; for (const t of [0, 1]) { const e = $('#n' + t), c = getKit(game.kits[t]).jersey; e.textContent = duo ? o.roster.find(r => r.team === t).name : teamName(t); e.style.setProperty('--c', css(c)); }
@@ -88,14 +90,14 @@ function solo(mode) {
   for (let i = 1; i < n * 2; i++) roster.push({ peer: 'b' + i, name: 'Bot ' + i, team: i < n ? 0 : 1, bot: 1 });
   begin({ roster: dressRoster(roster, any(PLAYERS.length)), me: 0, mode: mode === 'duel' ? 'duel' : 'match', solo: true, level: opt.level, venue: pickVenue(opt.venue), kits: pickKits(opt.kit, opt.rival < 0 ? null : opt.rival) });
 }
-function toMenu() { net.send('leave'); lobby = null; idle(); show('main'); }
+function toMenu() { if (!seek || lobby) net.send('leave'); lobby = null; idle(); show('main'); }
 const playerName = () => { const n = $('#name').value.trim().slice(0, 12) || 'Spieler' + Math.floor(Math.random() * 90 + 10); $('#name').value = n; store.set('name', n); return n; };
 
 /** Abpfiff: Ergebnis aus dem Endstand bauen. Online steht es schon im Profil auf dem Server, Solo wird es hier auf dem Gerät gezählt. */
 function finish(s) {
   const { roster, kits, solo: alone, me: own } = game, duo = roster.length === 2, mode = game.mode === 'duel' ? 'duel' : roster.length > 2 ? '2' : '1';
   const teams = [0, 1].map(k => ({ name: duo ? roster.find(r => r.team === k).name : teamName(k), color: tint(kits[k]) })), r = report({ roster, me: own, mode, s, teams });
-  res = { ...r, solo: alone, cast: roster.filter(q => q.team === r.w).map(q => ({ kit: kits[q.team], nr: q.nr || PLAYERS[q.look[0]].nr, name: q.name, look: q.look })) };
+  res = { ...r, solo: alone, mode, ranked: !alone && !!lobby?.ranked, cast: roster.filter(q => q.team === r.w).map(q => ({ kit: kits[q.team], nr: q.nr || PLAYERS[q.look[0]].nr, name: q.name, look: q.look })) };
   if (alone) { const team = roster[own].team; addResult(soloStats, { t: Date.now(), mode, bots: 0, sc: [s.sc[team], s.sc[1 - team]], w: r.won ? 1 : 0, left: 0, st: r.players.find(q => q.me).st, vs: roster.filter(q => q.team !== team).map(q => q.name) }); store.set('solo', JSON.stringify(soloStats)); }
   idle(); show('result'); world.stage.confetti([teams[r.w].color]);
 }
@@ -179,11 +181,12 @@ function frame(now) {
   requestAnimationFrame(frame); if (phone && now - last < 10) return;          // 120-Hz-Handys: gleichmäßige 60 Bilder statt schwankender 120, spart Wärme und Akku
   const t0 = performance.now(), dt = Math.min(0.1, Math.max(0.0005, (now - last) / 1000)); last = now;
   try {
-    let tap = false; const run = screen === 'game' ? game : null, cam = cameraFor(game?.cur), stop = paused && game?.solo;
-    if (game && screen === 'game' && !paused) {
+    let tap = false; const held = !!seek && seek.st === 'found', run = screen === 'game' ? game : null, cam = cameraFor(game?.cur), stop = (paused || held) && game?.solo;
+    if (game && screen === 'game' && !paused && !(held && game.solo)) {
       const ph = game.cur?.ph, r = input.read(dt, cam.fwd, ph === 'play' || ph === 'fk' || ph === 'duel', () => world.pick(input.mouse.x, input.mouse.y, game.cur?.duel ? L : cam.dir * L), along); aim = r.target; tap = r.tap;
-    } else input.menu($$('#pause.on button, .screen.on button:not(:disabled)').filter(b => b.offsetParent), back);
+    } else input.menu($$(held ? '#found.on button' : '#pause.on button, .screen.on button:not(:disabled), #seek.on button').filter(b => b.offsetParent), back);
     const idle = { ...input.state, x: 0, z: 0, s: 0 }, v = stop ? game.cur : run?.update(dt, () => (screen === 'game' && !paused ? input.state : idle));
+    if (seek) tickSeek(now); if (screen === 'versus') tickVersus(now);
     if (v && !stop) for (const e of run.events) onEvent(e, v);
     let shot = null; if (v?.ph === 'cd' && director.ph === 'goal') world.snapCam = true;      // Anstoß: Alle stehen neu, also Schnitt statt Kamerafahrt über den Platz
     if (game && v && !stop) {
@@ -213,8 +216,9 @@ function measure(now, js) {
 // ---------- Netzwerk ----------
 const net = new Net({
   state(on, resumed) {
-    $('#net').classList.toggle('up', on); if (!on) { if (screen === 'lobby') $('#lobbyInfo').textContent = 'Verbindung unterbrochen, verbinde neu …'; return; }
-    if (!resumed && game && !game.solo) { say('Das Match ist nicht mehr verfügbar.'); toMenu(); } else if (!resumed && lobby) { lobby = null; if (screen === 'lobby') { say('Die Lobby gibt es nicht mehr.'); toMenu(); } else drawResult(); }
+    $('#net').classList.toggle('up', on); if (!on) { if (screen === 'lobby') $('#lobbyInfo').textContent = 'Verbindung unterbrochen, verbinde neu …'; drawSeek(); return; }
+    if (!resumed && seek) { endSeek(); say('Die Suche wurde beendet, weil die Verbindung weg war.'); }
+    if (!resumed && game && !game.solo) { say('Das Match ist nicht mehr verfügbar.'); toMenu(); } else if (!resumed && lobby) { lobby = null; if (screen === 'lobby' || screen === 'versus') { say('Die Lobby gibt es nicht mehr.'); toMenu(); } else drawResult(); }
   },
   hi(d) { if (d.key) store.set('key', d.key); },
   me(d) {
@@ -224,7 +228,14 @@ const net = new Net({
   link(d) { $('#linkOut').innerHTML = `<b>${esc(d.code)}</b> gilt 10 Minuten`; },
   key(d) { store.set('key', d.key); store.set('name', ''); $('#name').value = ''; lobby = null; net.renew(); say('Profil übernommen'); },
   lobby(d) {
-    const first = !lobby; lobby = d; if (game) return; if (screen === 'result') { if (d.quick && d.players.length < d.size && d.players.find(p => p.id === net.id)?.again) show('lobby'); else drawResult(); } else if (first && screen !== 'kit') show('lobby'); else if (screen === 'lobby') { drawLobby(); cast(); }
+    const first = !lobby, was = lobby?.ranked; lobby = d; if (d.ranked && d.soon && (!game || game.solo)) { if (game) idle(); endSeek(); versusAt = performance.now() + d.soon; if (screen === 'versus') { drawVersus(); cast(); } else show('versus'); return; }
+    if (screen === 'versus') { versusAt = 0; if (d.ranked) drawVersus(); else show('lobby'); return; } if (game) return; if (screen === 'result' && was && !d.ranked) return show('lobby'); if (screen === 'result') { if (d.quick && !d.ranked && d.players.length < d.size && d.players.find(p => p.id === net.id)?.again) show('lobby'); else drawResult(); } else if (first && screen !== 'kit') show('lobby'); else if (screen === 'lobby') { drawLobby(); cast(); }
+  },
+  seek(d) {
+    if (d.st === 'off') { const t = offText(d.why, d.left); endSeek(); if (t) say(t); if (screen === 'versus' && (!lobby || lobby.ranked)) { lobby = null; show('play'); } else if (screen !== 'game') draw(screen); return; }
+    const fresh = !seek, found = d.st === 'found' && seek?.id !== d.id; seek = { ...seek, ...d, from: d.st === 'search' ? performance.now() - d.sec * 1000 : seek?.from ?? performance.now(), until: d.left === undefined ? 0 : performance.now() + d.left }; if (d.st === 'search') seek.id = 0;
+    if (d.st === 'search' && lobby?.ranked) { lobby = null; if (screen === 'versus') show('play'); } if (d.note === 'again') say('Jemand hat nicht angenommen. Die Suche läuft weiter.');
+    if (found) { sound.found(); if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.([140, 90, 140]); if (document.hidden) document.title = 'Match gefunden!'; } drawSeek(); if (fresh && screen === 'play') drawPlay();
   },
   start(d) { begin({ roster: d.roster, kits: d.kits, venue: d.venue, me: d.me, mode: d.mode, solo: false, rated: d.rated }); },
   st(d, m) { if (game && !game.solo) game.receive(d, m); },
@@ -238,6 +249,28 @@ async function invited() {
 }
 async function join(d) { if (!await net.ready()) { say('Server nicht erreichbar. Solo-Modus funktioniert trotzdem.'); return; } lobby = null; net.send('join', { ...d, name: playerName(), pad: input.pad() ? 1 : 0, kit: opt.kit, nr: opt.nr, look: opt.look }); }
 
+// ---------- Gegnersuche ----------
+/** In die Warteschlange der Rangliste. duo: gemeinsam mit dem Mitspieler aus der Lobby */
+async function search(mode, duo = 0) {
+  if (seek && seek.mode === mode && !duo) return say('Die Suche läuft schon'); if (!await net.ready()) return say('Server nicht erreichbar. Solo-Modus funktioniert trotzdem.');
+  if (!duo) lobby = null; net.send('seek', { mode, duo, name: playerName(), pad: input.pad() ? 1 : 0, kit: opt.kit, nr: opt.nr, look: opt.look }); if (screen === 'result') show('play');
+}
+function endSeek() { if (!seek) return; seek = null; document.title = 'Kick Arena'; drawSeek(); if (screen === 'play') drawPlay(); }
+function drawSeek() {
+  const s = seek, on = !!s && screen !== 'versus', found = on && s.st === 'found', bar = $('#seek'); document.body.classList.toggle('seeking', on); bar.classList.toggle('on', on); bar.classList.toggle('mini', screen === 'game'); $('#found').classList.toggle('on', found); if (!on) return;
+  bar.querySelector('b').textContent = seekTitle(s); $('#practiceBtn').style.display = s.duo || screen === 'game' || lobby ? 'none' : ''; tickSeek(performance.now());
+  if (found) { $('#foundLine').textContent = foundLine(s); $('#pips').innerHTML = pips(s); $('#found .row').style.display = s.me ? 'none' : ''; }
+}
+function tickSeek(now) {
+  const s = seek, sec = (now - s.from) / 1000; text('#seek strong', clock(sec)); text('#seek small', net.online ? (s.st === 'found' ? 'Match gefunden' : seekLine(s, sec)) : 'Verbindung unterbrochen, verbinde neu …');
+  if (s.st === 'found') { const left = Math.max(0, s.until - now); text('#foundN', String(Math.ceil(left / 1000))); $('#found u').style.width = left / (s.total || 1) * 100 + '%'; }
+}
+function drawVersus() {
+  const d = lobby; if (!d) return; const kits = lobbyKits(); $('#vsMode').textContent = d.mode === '2' ? '2 gegen 2' : '1 gegen 1'; for (const t of [0, 1]) { const e = $('#vs' + t); e.innerHTML = versusTeam(d, t, net.id); e.style.setProperty('--c', tint(kits[t] ?? 0)); }
+  $('#vsKits').innerHTML = kits.map(k => shirt(getKit(k ?? 0))).join(''); $('#vsStake').innerHTML = stakeLine(d, net.id); hudOld['#vsN'] = undefined; tickVersus(performance.now());
+}
+function tickVersus(now) { const n = versusAt ? Math.max(1, Math.ceil((versusAt - now) / 1000)) : 0, was = hudOld['#vsN']; text('#vsText', n ? 'Anpfiff in' : 'Warte auf Rückkehr'); text('#vsN', n ? String(n) : '…', 1.6); if (n && n <= 3 && was !== undefined && was !== String(n)) sound.count(); }
+
 const lobbySize = () => { const one = innerHeight > innerWidth && phone && lobby?.size > 2; return one ? 2 : lobby?.size || 2; };
 function drawLobby() {
   const d = lobby; if (!d) return; const mine = d.players.find(p => p.id === net.id), host = d.host === net.id, e = $('#lobby'); e.classList.toggle('four', d.size > 2); e.classList.toggle('guest', !host || !!d.quick); e.classList.toggle('soon', !!d.soon);
@@ -246,6 +279,7 @@ function drawLobby() {
   $('#host').style.display = host && !d.quick ? '' : 'none'; $('#lobbyVenue').value = d.venue; $$('#lobbyMode button').forEach(b => { const m = b.dataset.a.slice(5); b.classList.toggle('on', m === d.mode); b.disabled = d.players.length > (m === '2' ? 4 : 2); });
   $$('#lobbyLevel button').forEach((b, i) => b.classList.toggle('on', i === d.level)); $('#lobbyLevel').style.display = d.fill[0] + d.fill[1] ? '' : 'none';
   const r = $('#readyBtn'); r.style.display = host && !d.quick || d.quick && mine?.ready ? 'none' : ''; r.classList.toggle('on', !!mine?.ready); r.classList.toggle('primary', !mine?.ready); r.textContent = mine?.ready ? 'Bereit, doch nicht?' : 'Bereit';
+  e.classList.toggle('locked', !!d.seek); const duo = $('#duoBtn'); duo.style.display = host && !d.quick && d.mode === '2' && d.players.length === 2 ? '' : 'none'; duo.disabled = !d.players.every(p => p.on && (p.ready || p.id === d.host));
   $('#startBtn').style.display = host && !d.quick ? '' : 'none'; $('#startBtn').disabled = !d.ok; $('#teamBtn').style.display = d.quick ? 'none' : ''; $('#lobbyInfo').textContent = lobbyLine(d, net.id);
 }
 
@@ -258,7 +292,7 @@ function drawMain() {
 }
 function drawPlay() {
   $('#play').dataset.vs = opt.bots; mark('against', opt.bots); drawLevel();
-  for (const m of RANKED) { const b = $(`#play [data-a="pick:${m}"]`), e = profile?.r[m]; b.querySelector('.myrk')?.remove(); if (opt.bots || !e) continue; const r = rankInfo(e), s = document.createElement('span'); s.className = 'myrk'; s.innerHTML = `${badge(r.code, e.n)}<em>${r.code < 0 ? `Einstufung ${e.n}/3` : r.name}</em>`; b.append(s); }
+  for (const m of RANKED) { const b = $(`#play [data-a="pick:${m}"]`), e = profile?.r[m]; b.querySelectorAll('.tagline, .myrk').forEach(q => q.remove()); const on = !opt.bots && !!e; b.classList.toggle('ranked', on); b.classList.toggle('busy', on && seek?.mode === m); if (on) b.insertAdjacentHTML('beforeend', rankedTag(e, seek?.mode === m)); }
 }
 // ---------- Rangliste ----------
 const ladder = { mode: '1', view: 0, data: null };
@@ -280,10 +314,10 @@ function drawProfile() {
 function drawResult() {
   const r = res; if (!r) return; $('#resTeam').textContent = r.note; $('#resTitle').textContent = r.title; $('#resTitle').classList.toggle('won', !!r.won); if (drawResult.of !== r) { drawResult.of = r; $('#resBody').innerHTML = resultView(r); $('#resBody').scrollTop = 0; }
   const g = $('#resGain'); if (r.solo) g.innerHTML = '<p class="hint">Gezählt in deiner Solo-Statistik auf diesem Gerät</p>'; else if (gained && g.of !== gained) { g.of = gained; g.innerHTML = gainView(gained, profile); g.querySelectorAll('u').forEach(u => u.animate([{ width: 0 }, { width: u.style.width }], { duration: calm.matches ? 0 : 900, easing: 'cubic-bezier(.2,.8,.2,1)' })); if (!calm.matches) g.querySelectorAll('.badge, .lvup').forEach(b => b.animate([{ transform: 'scale(1.5)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 420, delay: 250, fill: 'backwards', easing: 'cubic-bezier(.2,.9,.3,1)' })); }
-  const mine = lobby?.players.find(p => p.id === net.id), b = $('#againBtn'); b.textContent = r.solo ? 'Noch einmal' : 'Revanche'; b.style.display = r.solo || lobby ? '' : 'none'; b.disabled = !r.solo && !!mine?.again; $('#toLobby').style.display = lobby ? '' : 'none'; $('#resLive').textContent = r.solo ? '' : lobby ? rematchLine(lobby, net.id) : 'Die Lobby ist geschlossen';
+  const mine = lobby?.players.find(p => p.id === net.id), b = $('#againBtn'); b.textContent = r.solo ? 'Noch einmal' : 'Revanche'; b.style.display = r.solo || lobby ? '' : 'none'; b.disabled = !r.solo && (!!mine?.again || (r.ranked && lobby?.players.length < lobby?.size)); $('#toLobby').style.display = lobby || r.ranked ? '' : 'none'; $('#toLobby').textContent = r.ranked ? (mine?.duo ? 'Zum Team' : 'Neuer Gegner') : 'Zur Lobby'; $('#resLive').textContent = r.solo ? '' : lobby ? rematchLine(lobby, net.id) : 'Die Lobby ist geschlossen';
 }
 /** Zurück mit Esc, der Taste B am Controller oder dem Pfeil oben links. Lobby und Ergebnis verlässt man nur bewusst über die Knöpfe. */
-function back() { if ($('#options').classList.contains('on')) closeOptions(); else if (screen === 'kit') act.kitDone(); else if (['play', 'friends', 'rank', 'profile'].includes(screen)) show('main'); else if (screen === 'lobby' && lobby?.quick) toMenu(); }
+function back() { if (seek?.st === 'found') return; if ($('#options').classList.contains('on')) closeOptions(); else if (screen === 'kit') act.kitDone(); else if (['play', 'friends', 'rank', 'profile'].includes(screen)) show('main'); else if (screen === 'lobby' && lobby?.quick) toMenu(); }
 /** Löschen erst beim zweiten Druck. */
 function sure(id, f, ask = 'Wirklich löschen? Nicht umkehrbar') { const b = $(id); if (b.dataset.sure) { delete b.dataset.sure; b.textContent = b.dataset.was; f(); return; } b.dataset.was = b.textContent; b.dataset.sure = 1; b.textContent = ask; setTimeout(() => { if (b.dataset.sure) { delete b.dataset.sure; b.textContent = b.dataset.was; } }, 5000); }
 
@@ -328,7 +362,7 @@ function openOptions() { before = paused ? 'pause' : screen; drawBinds(); if (be
 function closeOptions() { if (input.capture) input.finish(false); if (before === 'pause') { $('#options').classList.remove('on'); $('#pause').classList.add('on'); } else show(before); }
 const drawLevel = () => $$('#level button').forEach(b => b.classList.toggle('on', +b.dataset.a.slice(6) === opt.level));
 const act = {
-  quick: m => join({ kind: 'quick', mode: m }), create: () => join({ kind: 'create', mode: opt.lobbyMode }), go: show, back, against: v => { opt.bots = +v; store.set('vs', v); if (screen === 'play') drawPlay(); else show('play'); }, pick: m => (opt.bots ? solo(m) : join({ kind: 'quick', mode: m })), newMode: m => { opt.lobbyMode = m; store.set('lobbyMode', m); drawFriends(); },
+  quick: m => (RANKED.includes(m) ? search(m) : join({ kind: 'quick', mode: m })), unseek: () => net.send('unseek'), accept: v => seek?.id && net.send('accept', { id: seek.id, yes: +v }), practice: () => seek && solo(seek.mode), seekDuo: () => search('2', 1), create: () => join({ kind: 'create', mode: opt.lobbyMode }), go: show, back, against: v => { opt.bots = +v; store.set('vs', v); if (screen === 'play') drawPlay(); else show('play'); }, pick: m => (opt.bots ? solo(m) : act.quick(m)), newMode: m => { opt.lobbyMode = m; store.set('lobbyMode', m); drawFriends(); },
   bot: v => net.send('set', { bot: v.split('.').map(Number) }), kick: id => net.send('kick', { id }), lobbyLevel: l => net.send('set', { level: +l }), board: m => { ladder.mode = m; ladder.data = null; ladder.view = 0; if (screen === 'rank') { ask(); drawRank(); } else show('rank'); }, ranks: v => { ladder.view = +v; $('#rankBody').scrollTop = 0; drawRank(); }, page: p => { ask(p === 'me' ? p : +p); $('#rankBody').scrollTop = 0; }, stats: v => { profTab = +v; $('#profBody').scrollTop = 0; drawProfile(); },
   link: () => (net.online ? net.send('link') : say('Server nicht erreichbar')), secret, claim: () => { const c = $('#claimCode').value.trim(), k = /^(?:KA-)?([0-9a-f]{48})$/i.exec(c)?.[1].toLowerCase(); if (c.length === 8 || k) { const go = () => net.send('claim', k ? { key: k } : { code: c }); if (profile?.xp) sure('#claimBtn', go, 'Ersetzt das Profil auf diesem Gerät. Weiter?'); else go(); } else say('Ein Code hat 8 Zeichen, ein Schlüssel beginnt mit KA-'); }, wipe: () => sure('#wipeBtn', () => net.send('wipe')), wipeSolo: () => sure('#wipeSoloBtn', () => { soloStats = emptyStats(); store.set('solo', '{}'); drawProfile(); }),
   code: () => { const c = $('#code').value.trim().toUpperCase(); if (c.length === 6) join({ kind: 'code', code: c }); else say('Der Code hat 6 Zeichen'); },
@@ -340,11 +374,11 @@ const act = {
   tone: async () => { $('#toneText').textContent = 'Probe läuft …'; $('#toneText').textContent = await testSound(); },
   solo, level: l => { opt.level = +l; store.set('level', l); drawLevel(); }, options: openOptions, closeOptions, bind, bindReset: () => { input.binds = defaultBinds(); store.set('keys', JSON.stringify(input.binds)); refreshKeys(); drawBinds(); say('Standardbelegung wiederhergestellt'); }, menu: toMenu, resume: () => pause(false),
   mode: m => net.send('set', { mode: m, bots: lobby?.bots }), team: () => { const p = lobby?.players.find(q => q.id === net.id); if (p) net.send('set', { team: 1 - p.team }); }, ready: () => { const p = lobby?.players.find(q => q.id === net.id); if (p) net.send('set', { ready: p.ready ? 0 : 1 }); }, start: () => net.send('start'),
-  again: () => { if (res.solo) solo(lastSolo); else net.send('back', { ready: 1 }); }, toLobby: () => { net.send('back', { ready: 0 }); show('lobby'); },
+  again: () => { if (res.solo) solo(lastSolo); else net.send('back', { ready: 1 }); }, toLobby: () => { if (!res?.ranked) { net.send('back', { ready: 0 }); show('lobby'); } else if (lobby?.players.find(p => p.id === net.id)?.duo) net.send('back', { ready: 0 }); else search(res.mode); },
 };
 for (const t of ['pointerup', 'touchend', 'keydown']) document.addEventListener(t, unlock, { capture: true, passive: true });      // beim Spielen mit zwei Daumen entsteht kein Klick
 if (phone) document.addEventListener('visibilitychange', () => background(document.hidden));
-let nap = 0; document.addEventListener('visibilitychange', () => { clearTimeout(nap); if (!document.hidden) { if (world) net.wake(); } else nap = setTimeout(() => { if (!lobby && (!game || game.solo)) net.rest(); }, 120000); });
+let nap = 0; document.addEventListener('visibilitychange', () => { clearTimeout(nap); if (!document.hidden) { if (world) net.wake(); } else nap = setTimeout(() => { if (!lobby && !seek && (!game || game.solo)) net.rest(); }, 120000); if (!document.hidden) document.title = 'Kick Arena'; });
 /** Einladung: Adresse mit Code, am Handy über das Teilen-Menü, sonst in die Zwischenablage. */
 async function invite() {
   const url = `${location.origin}/?code=${lobby.code}`;

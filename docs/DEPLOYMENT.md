@@ -35,7 +35,7 @@ Ein einziger Node-Prozess liefert die Spieldateien, hält die WebSocket-Verbindu
 - **Aktualisieren:** Neues auf einem eigenen Branch entwickeln, nach Zustimmung in `develop` übernehmen und `develop` hochladen. Railway baut und startet ihn selbst, die Adresse bleibt gleich. Am besten, wenn niemand spielt.
 - **Neu starten:** im Dienst unter „Deployments“ beim aktiven Eintrag im Menü „Restart“.
 - **Zurück zur alten Fassung:** unter „Deployments“ beim älteren Eintrag „Rollback“ bzw. „Redeploy“.
-- **Fehlersuche:** „Deployments“, „View logs“. Dort stehen Start, Matches und Fehler. `https://ADRESSE/health` muss `ok` zeigen, `/health?json` zeigt die Auslastung ohne persönliche Daten.
+- **Fehlersuche:** „Deployments“, „View logs“. Dort stehen Start, Matches und Fehler. `https://ADRESSE/health` muss `ok` zeigen, `/health?json` zeigt die Auslastung ohne persönliche Daten. `suche` nennt dort Suchende je Modus (1 gegen 1, 2 gegen 2), gebildete Matches seit dem Start und die mittlere Wartezeit und den mittleren Punkteabstand der letzten 200.
 
 ## Einstellungen (alle freiwillig, unter „Variables“)
 | Name | Bedeutung | Standard |

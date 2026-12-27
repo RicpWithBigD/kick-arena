@@ -16,6 +16,7 @@ export const SHOTS = {
   rank: { at: HOME, yaw: NORTH + 0.3, eye: 1.4, y: 1.2, h: 1.56, w: 0.95, fov: 28 },
   options: { at: HOME, yaw: NORTH - 1.5, eye: 1.45, y: 1.22, h: 1.55, w: 0.95, fov: 30 },
   lobby: { at: [-6, 2], yaw: NORTH, eye: 1.3, y: 0.98, h: 2.12, w: 0, fov: 26, row: 1.5 },
+  versus: { at: [-6, 6], yaw: NORTH, eye: 1.2, y: 0.95, h: 2.04, w: 0, fov: 26, row: 1.6, mid: 0.9 },      // mid: freie Mitte in Figurenbreiten für Trikots und Countdown
   result: { at: [-6, -2], yaw: NORTH, eye: 0.95, y: 1.2, h: 2.5, w: 1.1, fov: 30, row: 1.05 },
 };
 export const isShot = name => name in SHOTS;
@@ -63,7 +64,7 @@ export class Stage {
   update(dt) {
     const s = SHOTS[this.name], n = this.cast.length, side = [-Math.cos(s.yaw), Math.sin(s.yaw)], cam = this.w.camera.position; this.t += dt; const heavy = this.w.auto && (n > 2 || this.w.tier > 2);
     this.cast.forEach((f, i) => {
-      const o = this.list[i], off = s.row ? (i + 0.5 - n / 2) * this.gap : 0, x = s.at[0] + side[0] * off, z = s.at[1] + side[1] * off, front = s.row ? wrap(s.yaw + Math.PI - (off * 0.1)) : NORTH + 0.16, to = front + (o.turn || 0), ry = f.ang = f.ang === undefined ? to : f.ang + wrap(to - f.ang) * (1 - Math.exp(-dt * 5));      // dreht sich weich um, wenn der Bildschirm wechselt
+      const o = this.list[i], off = s.row ? (i + 0.5 - n / 2 + (i < n / 2 ? -1 : 1) * (s.mid || 0) / 2) * this.gap : 0, x = s.at[0] + side[0] * off, z = s.at[1] + side[1] * off, front = s.row ? wrap(s.yaw + Math.PI - (off * 0.1)) : NORTH + 0.16, to = front + (o.turn || 0), ry = f.ang = f.ang === undefined ? to : f.ang + wrap(to - f.ang) * (1 - Math.exp(-dt * 5));      // dreht sich weich um, wenn der Bildschirm wechselt
       const look = s.row || this.name === 'profile' ? cam : { x: x + 9, y: 1.9, z: z - 7.5 + Math.sin(this.t * 0.23) * 3 };      // im Hauptmenü blickt er ins Stadion, sonst in die Kamera
       f.root.visible = !o.none; f.full = heavy ? false : this.w.quality !== 'low'; f.update({ x, y: 0, z, ry, vx: 0, vz: 0, act: o.act ?? (o.ball ? CARRY : 0) }, dt, look);
       if (o.ball) { f.root.updateMatrixWorld(true); const h = f.b.fingL.getWorldPosition(V), a = f.root.rotation.y; this.ball.position.set(h.x - Math.cos(a) * 0.055 - Math.sin(a) * 0.035, h.y + 0.105, h.z + Math.sin(a) * 0.055 - Math.cos(a) * 0.035); this.ball.rotation.set(0.5, a + 0.6, 0.25); this.ball.visible = true; }
@@ -72,7 +73,7 @@ export class Stage {
 
   /** Kamera so stellen, dass der Ausschnitt in rect (Bildschirmpixel) liegt. mouse: leichte Bewegung mit dem Mauszeiger. */
   camera(dt, rect, mouse) {
-    const s = SHOTS[this.name], W1 = innerWidth, H1 = innerHeight, r = rect?.width > 20 && rect.height > 20 ? rect : { left: 0, top: 0, width: W1, height: H1 }, n = Math.max(1, this.cast.length), wide = s.row ? Math.max(s.w, n * 0.78) : s.w, size = this.cast[0]?.size ?? 1;
+    const s = SHOTS[this.name], W1 = innerWidth, H1 = innerHeight, r = rect?.width > 20 && rect.height > 20 ? rect : { left: 0, top: 0, width: W1, height: H1 }, n = Math.max(1, this.cast.length) + (s.mid || 0), wide = s.row ? Math.max(s.w, n * 0.78) : s.w, size = this.cast[0]?.size ?? 1;
     const H = Math.max(s.h * (s.row ? 1 : size) * H1 / r.height, wide * H1 / r.width), to = { x: s.at[0], z: s.at[1], yaw: s.yaw, eye: s.eye, y: s.y * (s.row ? 1 : size), H, u: ((r.left + r.width / 2) / W1 - 0.5) * W1 / H1, v: 0.5 - (r.top + r.height / 2) / H1, fov: s.fov };
     if (s.row) { this.gap = Math.min(Math.max(s.row * (n > 2 ? 0.86 : 1), 112 * H / H1), H * r.width / H1 / n); this.px = this.gap / H * H1; }
     const p = this.p ??= { ...to }, k = 1 - Math.exp(-dt * 4.2); for (const a in to) p[a] += (a === 'yaw' ? wrap(to.yaw - p.yaw) : to[a] - p[a]) * k;
