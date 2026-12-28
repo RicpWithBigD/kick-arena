@@ -1,6 +1,7 @@
 // Ablauf der Gegnersuche mit echten Verbindungen: Suche, Annahme, Abbruch, Verbindungsverlust, Duos, Sperren, Wertung. Wer zu wem passt: matchmaker.test.js
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { keyOf, learn } from './keys.js';
 import { WebSocket } from 'ws';
 import { createApp } from '../server/app.js';
 import { Profiles } from '../server/profiles.js';
@@ -13,8 +14,8 @@ async function setup(t, options = {}) {
   /** deaf: nimmt gefundene Matches nicht von selbst an · p: Rangpunkte */
   const client = async ({ key, token, deaf = 0, ip = `7.7.${nr >> 8}.${nr++ & 255}`, name = 'S' + nr, p } = {}) => {
     const ws = new WebSocket('ws://127.0.0.1:' + app.http.address().port, { headers: { 'x-real-ip': ip } }), c = { ws, ip, name, deaf, got: {}, n: {}, seen: [], send: (k, d) => ws.readyState === 1 && ws.send(JSON.stringify({ k, d })) }; ws.on('error', () => {});
-    ws.on('message', d => { const m = JSON.parse(d); c.got[m.k] = m.d; c.n[m.k] = (c.n[m.k] || 0) + 1; if (m.k === 'seek') { c.seen.push(m.d); if (m.d.st === 'found' && !m.d.me && !c.deaf) c.send('accept', { id: m.d.id, yes: 1 }); } });
-    await new Promise(r => ws.on('open', r)); c.send('hello', { key, token }); await until(() => c.got.hi && c.got.me, 'Anmeldung'); c.key = c.got.hi.key || key; c.token = c.got.hi.token; if (c.key) c.pid = Profiles.id(c.key); if (p) { const q = await app.profiles.load(c.pid); for (const m of ['1', '2']) q.r[m].p = p; inner(c).rate = q.r; } return c;
+    ws.on('message', d => { const m = learn(JSON.parse(d)); c.got[m.k] = m.d; c.n[m.k] = (c.n[m.k] || 0) + 1; if (m.k === 'seek') { c.seen.push(m.d); if (m.d.st === 'found' && !m.d.me && !c.deaf) c.send('accept', { id: m.d.id, yes: 1 }); } });
+    await new Promise(r => ws.on('open', r)); c.send('hello', { key: key || keyOf(token), token }); await until(() => c.got.hi && c.got.me, 'Anmeldung'); c.key = c.got.hi.key || key; c.token = c.got.hi.token; if (c.key) c.pid = Profiles.id(c.key); if (p) { const q = await app.profiles.load(c.pid); for (const m of ['1', '2']) q.r[m].p = p; inner(c).rate = q.r; } return c;
   };
   const inner = c => [...app.rooms.tokens.values()].find(x => x.token === c.got.hi.token), many = (n, o) => Promise.all(Array.from({ length: n }, () => client(o))), seek = (l, mode = '1') => l.forEach(c => c.send('seek', { mode, name: c.name })), q = app.rooms.queue, st = c => c.got.seek?.st;
   /** Nichts darf übrig bleiben oder doppelt sein */

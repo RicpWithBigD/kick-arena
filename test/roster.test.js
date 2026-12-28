@@ -25,9 +25,9 @@ test('Besetzung: kein Gesicht doppelt, gleiche Eingabe gibt gleiches Ergebnis, e
 });
 
 test('Online: alle bekommen dieselbe Aufstellung, auch nach Wiedereinstieg, alte Clients ohne Angabe eingeschlossen', () => {
-  const rooms = new Rooms({ log() {} }), client = token => { const got = {}, send = (k, d) => { got[k] = d; }; send.raw = () => true; return { got, c: rooms.attach(send, token) }; };
+  const rooms = new Rooms({ log() {} }), client = (token, key) => { const got = {}, send = (k, d) => { got[k] = d; }; send.raw = () => true; return { got, c: rooms.attach(send, token, key) }; };
   const a = client(), b = client(); rooms.handle(a.c, 'join', { kind: 'create', mode: '2', name: 'A', look: [4, 9, 3, 1, 2] }); rooms.handle(b.c, 'join', { kind: 'code', code: a.got.lobby.code, name: 'B' }); rooms.handle(b.c, 'set', { look: 'kaputt' });
   rooms.handle(a.c, 'set', { bots: 1, look: [4, 1, 3, 1, 2], ready: 1 }); rooms.handle(b.c, 'set', { ready: 1 }); rooms.handle(a.c, 'start');
   const r = a.got.start.roster; assert.deepEqual(r, b.got.start.roster); assert.deepEqual(r.find(p => p.name === 'A').look, [4, 1, 3, 1, 2]); assert.ok(r.every(p => valid(p.look))); assert.equal(new Set(r.map(p => p.look[0])).size, 4);
-  rooms.detach(b.c); const back = client(b.c.token); assert.deepEqual(back.got.start.roster, r);
+  rooms.detach(b.c); const back = client(b.c.token, b.c.key); assert.deepEqual(back.got.start.roster, r);
 });

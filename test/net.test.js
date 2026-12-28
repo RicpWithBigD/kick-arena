@@ -1,6 +1,7 @@
 // Schlechte Verbindungen: Aussetzer, verlorene Leitungen, Zweikämpfe mit Verzögerung.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { keyOf, learn } from './keys.js';
 import { WebSocket } from 'ws';
 import { createApp } from '../server/app.js';
 import { createMatch, stepMatch, queueInput, selfState } from '../shared/match.js';
@@ -53,8 +54,8 @@ async function lobby(t) {
   const app = createApp({ countdownMs: 50, log: () => {} }); await new Promise(r => app.http.listen(0, '127.0.0.1', r)); const open = []; t.after(() => { open.forEach(w => w.terminate()); return app.close(); });
   const client = token => new Promise(ok => {
     const ws = new WebSocket('ws://127.0.0.1:' + app.http.address().port), c = { ws, got: {}, ev: [], closed: 0, n: open.push(ws), send: (k, d) => ws.send(JSON.stringify({ k, d })) };
-    ws.on('error', () => {}); ws.on('close', code => { c.closed = code; }); ws.on('open', () => c.send('hello', { token }));
-    ws.on('message', d => { const m = JSON.parse(d); c.got[m.k] = m.d; if (m.k === 'st') c.ev.push(...m.d.ev); if (m.k === 'hi') ok(c); if (m.k === 'seek' && m.d.st === 'found' && !m.d.me) c.send('accept', { id: m.d.id, yes: 1 }); });
+    ws.on('error', () => {}); ws.on('close', code => { c.closed = code; }); ws.on('open', () => c.send('hello', { token, key: keyOf(token) }));
+    ws.on('message', d => { const m = learn(JSON.parse(d)); c.got[m.k] = m.d; if (m.k === 'st') c.ev.push(...m.d.ev); if (m.k === 'hi') ok(c); if (m.k === 'seek' && m.d.st === 'found' && !m.d.me) c.send('accept', { id: m.d.id, yes: 1 }); });
   });
   const until = async (f, what) => { for (let i = 0; i < 200; i++) { if (f()) return; await new Promise(r => setTimeout(r, 20)); } assert.fail('Zeitüberschreitung: ' + what); };
   const a = await client(), b = await client(); for (const c of [a, b]) c.send('seek', { mode: '1', name: 'X' });

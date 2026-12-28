@@ -1,6 +1,7 @@
 // Fouls, Karten und Platzverweis: Regeln, Ablauf, Solo und online.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { keyOf, learn } from './keys.js';
 import { WebSocket } from 'ws';
 import { createMatch, stepMatch, snapshot, setInput } from '../shared/match.js';
 import { callFoul, judge, REASONS, SECOND } from '../shared/referee.js';
@@ -57,7 +58,7 @@ test('Solo: Bots spielen in Unterzahl zu Ende, auch wenn ein Team keinen Feldspi
 const wait = ms => new Promise(r => setTimeout(r, ms)), eventually = async (f, what) => { for (let i = 0; i < 900; i++) { if (f()) return; await wait(20); } assert.fail('Zeitüberschreitung: ' + what); };
 async function online(t, mode) {
   const app = createApp({ countdownMs: 50, log: () => {} }); await new Promise(r => app.http.listen(0, '127.0.0.1', r)); t.after(() => app.close()); const url = 'ws://127.0.0.1:' + app.http.address().port;
-  const join = async (d, token) => { const ws = new WebSocket(url), c = { ws, ev: [], n: 0 }; c.send = (k, x) => ws.send(JSON.stringify({ k, d: x })); ws.on('open', () => c.send('hello', { token })); ws.on('message', b => { const m = JSON.parse(b); if (m.k === 'hi') { c.token = m.d.token; if (d) c.send('join', d); } else if (m.k === 'st') { c.st = m.d; c.ev.push(...m.d.ev); } else c[m.k] = m.d; }); await eventually(() => (d ? c.lobby : c.start), 'Beitritt'); return c; };
+  const join = async (d, token) => { const ws = new WebSocket(url), c = { ws, ev: [], n: 0 }; c.send = (k, x) => ws.send(JSON.stringify({ k, d: x })); ws.on('open', () => c.send('hello', { token, key: keyOf(token) })); ws.on('message', b => { const m = learn(JSON.parse(b)); if (m.k === 'hi') { c.token = m.d.token; if (d) c.send('join', d); } else if (m.k === 'st') { c.st = m.d; c.ev.push(...m.d.ev); } else c[m.k] = m.d; }); await eventually(() => (d ? c.lobby : c.start), 'Beitritt'); return c; };
   const all = [await join({ kind: 'create', mode, name: 'A' })]; while (all.length < (mode === '2' ? 4 : 2)) all.push(await join({ kind: 'code', code: all[0].lobby.code, name: 'B' }));
   for (const c of all) c.send('set', { ready: 1 }); await eventually(() => all[0].lobby.ok, 'bereit'); all[0].send('start'); await eventually(() => all.every(c => c.st?.ph === 'play'), 'Anpfiff');
   return { all, join, m: [...app.rooms.rooms.values()][0].match };

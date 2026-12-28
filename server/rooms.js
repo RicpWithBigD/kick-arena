@@ -10,6 +10,7 @@ import { RANKED, PLACE, FRESH_PER_DAY, metToday, rankCode, rankWeight, ratingCha
 import { Profiles } from './profiles.js';
 import { Queue } from './queue.js';
 import { Cups } from './cups.js';
+import { Social } from './social.js';
 
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const MODES = ['1', '2', 'duel'];
@@ -17,11 +18,12 @@ const MAX_ROOMS = 500, SNAP = 1 / 30;
 const code = () => Array.from({ length: 6 }, () => ALPHABET[randomInt(32)]).join('');
 const cleanName = n => String(n ?? '').replace(/[\u0000-\u001f\u007f<>&"]/g, '').trim().slice(0, 12) || 'Spieler';
 const short = pid => pid.slice(0, 12), avg = l => l.reduce((a, b) => a + b, 0) / l.length;
+const live = r => !!r?.match && r.match.ph !== 'end';
 const cleanMode = v => MODES.includes(String(v)) ? String(v) : '1';
 
 export class Rooms {
-  constructor({ graceMs = 45000, lobbyGraceMs = 180000, countdownMs = 3000, versusMs = countdownMs * 5 / 3, versusGraceMs = 8000, matchTime = 300, acceptMs, seekGraceMs, seekRules, cups, log = console.error, profiles = new Profiles({ log }) } = {}) {
-    Object.assign(this, { closing: false, graceMs, lobbyGraceMs, countdownMs, versusMs, versusGraceMs, matchTime, log, profiles, rooms: new Map(), tokens: new Map(), nextId: 1 }); this.queue = new Queue(this, { acceptMs, goneMs: seekGraceMs, rules: seekRules }); this.setBot = setBot; this.cups = new Cups(this, { ...cups, log });
+  constructor({ graceMs = 45000, lobbyGraceMs = 180000, countdownMs = 3000, versusMs = countdownMs * 5 / 3, versusGraceMs = 8000, matchTime = 300, acceptMs, seekGraceMs, seekRules, cups, social, log = console.error, profiles = new Profiles({ log }) } = {}) {
+    Object.assign(this, { closing: false, graceMs, lobbyGraceMs, countdownMs, versusMs, versusGraceMs, matchTime, log, profiles, rooms: new Map(), tokens: new Map(), nextId: 1, guesses: [] }); this.queue = new Queue(this, { acceptMs, goneMs: seekGraceMs, rules: seekRules }); this.setBot = setBot; this.cups = new Cups(this, { ...cups, log }); this.social = new Social(this, { ...social, log });
   }
 
   /** Laufende Matches */
@@ -33,7 +35,7 @@ export class Rooms {
   /** Neue Verbindung oder Rückkehr mit bekanntem Token. key: Schlüssel des Profils aus dem Browser; fehlt er, bekommt der Browser einen neuen. */
   attach(send, token, key, net = '') {
     const old = typeof token === 'string' ? this.tokens.get(token) : null;
-    if (old && (old.room || old.ticket)) {
+    if (old && (old.room || old.ticket) && Profiles.id(key) === old.pid) {      // die Marke allein reicht nicht: Zurück auf den Platz darf nur, wer auch den Schlüssel des Profils hat
       old.send?.close?.(4001, 'An anderer Stelle geöffnet');  // Leitung brach unbemerkt weg: die neue Verbindung zählt
       old.send = send; old.gone = 0; old.missed = null; old.net = net;
       send('hi', { id: old.id, token: old.token, resumed: 1 });
@@ -43,8 +45,8 @@ export class Rooms {
       this.tell(old); this.push(r);
       return old;
     }
-    const c = { id: 'p' + this.nextId++, token: randomBytes(16).toString('hex'), send, name: 'Spieler', team: 0, ready: 0, pad: 0, kit: 0, nr: 0, look: null, room: null, j: -1, gone: 0, again: 0, stay: 0, swap: 0, xp: 0, title: '', rate: null, foes: null, net, tries: 0, seen: 0, ask: null, wait: 0, ticket: null, home: '', lead: 9, ms: 0, watch: '' };
-    this.tokens.set(c.token, c); const own = Profiles.id(key) ? key : Profiles.newKey(); c.key = own; c.pid = Profiles.id(own);
+    const c = { id: 'p' + this.nextId++, token: randomBytes(16).toString('hex'), send, name: 'Spieler', team: 0, ready: 0, pad: 0, kit: 0, nr: 0, look: null, room: null, j: -1, gone: 0, again: 0, stay: 0, swap: 0, xp: 0, title: '', rate: null, foes: null, net, seen: 0, ask: null, wait: 0, ticket: null, home: '', lead: 9, ms: 0, watch: '', named: 0, at: 'menu', soc: 0 };
+    this.tokens.set(c.token, c); const own = Profiles.id(key) ? key : Profiles.newKey(); c.key = own; c.pid = Profiles.id(own); this.profiles.tag(c.pid);
     send('hi', { id: c.id, token: c.token, resumed: 0, key: own }); this.tell(c); this.cups.greet(c);
     return c;
   }
@@ -78,6 +80,7 @@ export class Rooms {
     else if (k === 'unseek') this.queue.drop(c);
     else if (k === 'accept') this.queue.accept(c, d);
     else if (k === 'cup') this.cups.handle(c, d);
+    else if (k === 'social') this.social.handle(c, d);
     else if (k === 'start') { if (c.room && this.host(c.room) === c && this.canStart(c.room)) this.start(c.room); else c.send('err', 'Start nicht möglich'); }
     else if (k === 'back') this.back(c, d);
     else if (k === 'set') this.set(c, d);
@@ -85,11 +88,19 @@ export class Rooms {
     else if (k === 'link') { const l = this.profiles.link(c.key); if (l) c.send('link', l); else c.send('err', 'Gerade nicht möglich. Bitte später erneut versuchen.'); }
     else if (k === 'top') this.top(c, d);
     else if (k === 'title') this.profiles.wear(c.pid, String(d.id ?? '').slice(0, 12)).then(p => { this.take(c, p); if (c.room) this.push(c.room); }, () => c.send?.('err', 'Speichern hat nicht geklappt'));
-    else if (k === 'claim' && typeof d.key === 'string') { if (++c.tries > 8) c.send('err', 'Zu viele Versuche. Bitte später erneut probieren.'); else this.profiles.exists(d.key).then(ok => (ok ? c.send?.('key', { key: d.key }) : c.send?.('err', 'Zu diesem Schlüssel gibt es kein Profil')), () => {}); }
-    else if (k === 'claim') { const key = ++c.tries > 8 ? null : this.profiles.claim(d.code); if (key) c.send('key', { key }); else c.send('err', c.tries > 8 ? 'Zu viele Versuche. Bitte später erneut probieren.' : 'Dieser Code ist falsch oder abgelaufen'); }
-    else if (k === 'wipe') { this.cups.wipe(c); this.profiles.remove(c.pid).then(() => this.tell(c), () => c.send?.('err', 'Löschen hat nicht geklappt')); }
+    else if (k === 'claim' && !this.guess(c)) c.send('err', 'Zu viele Versuche. Bitte später erneut probieren.');
+    else if (k === 'claim' && typeof d.key === 'string') { this.profiles.exists(d.key).then(ok => (ok ? this.adopt(c, d.key) : c.send?.('err', 'Zu diesem Schlüssel gibt es kein Profil')), () => {}); }
+    else if (k === 'claim') { const key = this.profiles.claim(d.code); if (key) this.adopt(c, key); else c.send('err', 'Dieser Code ist falsch oder abgelaufen'); }
+    else if (k === 'wipe') { this.cups.wipe(c); this.social.wipe(c); this.profiles.remove(c.pid).then(() => this.tell(c), () => c.send?.('err', 'Löschen hat nicht geklappt')); }
     else if (k === 'ping') c.send('pong', { t: +d.t || 0 });
   }
+
+  /** Gegen das Durchprobieren von Gerätecodes: Neu verbinden hilft nicht, gezählt wird auch je Internetanschluss und insgesamt. */
+  guess(c, now = Date.now()) {
+    this.guesses = this.guesses.filter(g => now - g.t < 6e5); const mine = this.guesses.filter(g => g.c === c.id || (c.net && g.net === c.net)).length; if (mine >= 8 || this.guesses.length >= 500) return false; this.guesses.push({ t: now, c: c.id, net: c.net }); return true;
+  }
+  /** Profil auf ein weiteres Gerät holen. Die anderen Geräte erfahren davon, damit niemand unbemerkt mitbenutzt wird. */
+  adopt(c, key) { const pid = Profiles.id(key); for (const o of this.tokens.values()) if (o !== c && o.pid === pid) o.send?.('note', 'Dein Profil wurde gerade auf einem weiteren Gerät geöffnet'); c.send?.('key', { key }); }
 
   /** Seite der Weltrangliste. Höchstens etwa sieben Antworten in der Sekunde je Spieler; wer schneller blättert, bekommt die zuletzt gewünschte Seite. */
   top(c, d) {
@@ -104,10 +115,13 @@ export class Rooms {
   cast(r, k, d) { for (const p of r.members) p.send?.(k, d); }
   note(r, text, except) { for (const p of r.members) if (p !== except) p.send?.('note', text); }
 
+  /** Warum gerade niemand in diese private Lobby kommt, sonst ''. */
+  shut(r) { return live(r) ? 'Dort läuft gerade ein Match' : r.seek ? 'Dieses Team sucht gerade ein Ranglistenspiel' : r.members.length >= this.size(r) ? 'Lobby ist voll' : ''; }
+
   create(mode, quick, want = '') {
     if (this.full) return null;
     let id = want; while (!id || this.rooms.has(id)) id = code();
-    const r = { code: id, ranked: 0, cup: null, played: 0, seek: null, mode, quick, bots: 0, fill: [0, 0], log: [], final: '', level: 1, venue: -1, members: [], match: null, startAt: 0 };
+    const r = { code: id, ranked: 0, cup: null, played: 0, seek: null, mode, quick, door: 1, bots: 0, fill: [0, 0], log: [], final: '', level: 1, venue: -1, members: [], match: null, startAt: 0 };
     this.rooms.set(id, r);
     return r;
   }
@@ -122,10 +136,8 @@ export class Rooms {
     else {
       r = this.rooms.get(String(d.code ?? '').toUpperCase().replace(/[^A-Z0-9]/g, ''));
       if (!r && this.cups.find(d.code)) return this.cups.handle(c, { a: 'see', code: d.code });      // Turnier- und Team-Codes gelten überall, wo ein Code gefragt ist
-      if (!r || r.quick) return c.send('err', 'Keine Lobby mit diesem Code gefunden');      // in die Gegnersuche kommt man nicht gezielt, sonst könnten sich Freunde Rangpunkte zuspielen
-      if (r.match?.ph === 'end') this.finish(r);
-      if (r.match) return c.send('err', 'Dort läuft gerade ein Match'); if (r.seek) return c.send('err', 'Dieses Team sucht gerade ein Ranglistenspiel');
-      if (r.members.length >= this.size(r)) return c.send('err', 'Lobby ist voll');
+      if (!r || r.quick || this.social.friends.of(this.host(r).pid).b.has(c.pid)) return c.send('err', 'Keine Lobby mit diesem Code gefunden');      // in die Gegnersuche kommt man nicht gezielt, sonst könnten sich Freunde Rangpunkte zuspielen
+      if (r.match?.ph === 'end') this.finish(r); const t = this.shut(r); if (t) return c.send('err', t);
     }
     if (!r) return c.send('err', 'Der Server ist gerade voll. Bitte später erneut versuchen.');
     this.dress(c, d); c.home = ''; this.seat(r, c); this.push(r);
@@ -174,6 +186,7 @@ export class Rooms {
         if ('mode' in d) { const mode = cleanMode(d.mode); if (mode !== r.mode && r.members.length <= (mode === '2' ? 4 : 2)) { r.mode = mode; r.quick = false; this.rebalance(r); r.members.forEach(p => { p.ready = p.again = p.swap = 0; }); } }
         if ('bots' in d) { r.bots = d.bots ? 1 : 0; if (!r.bots) r.fill = [0, 0]; }
         if (Array.isArray(d.bot)) { const t = d.bot[0] ? 1 : 0; this.fit(r); r.bots = 0; r.fill[t] = Math.max(0, r.fill[t] + (d.bot[1] > 0 ? 1 : -1)); }
+        if ('door' in d) r.door = d.door ? 1 : 0;      // dürfen Freunde ohne Einladung dazukommen?
         if ('venue' in d) r.venue = cleanVenue(d.venue);
         if ('level' in d) r.level = [0, 1, 2].includes(d.level) ? d.level : 1;
       }
@@ -247,7 +260,7 @@ export class Rooms {
     if (auto && r.ranked && !r.startAt) this.enlist(r);      // schon im Countdown soll zu sehen sein, falls es keine Punkte gibt
     r.startAt = auto ? r.startAt || Date.now() + (r.ranked || r.cup ? this.versusMs : r.members.length > 1 ? this.countdownMs : 0) : 0;
     const stake = r.ranked && r.startAt && !r.why ? r.log.map(e => [1, 0].map(w => this.worth(r, e, w).d)) : null;
-    this.cast(r, 'lobby', { code: r.code, mode: r.mode, quick: r.quick ? 1 : 0, ranked: r.ranked, cup: r.cup ? { code: r.cup.t.code, name: r.cup.t.name, r: r.cup.r, of: r.cup.t.rounds.length } : null, why: r.ranked && r.startAt ? r.why : '', seek: r.seek ? 1 : 0, bots: r.bots, fill: r.fill, level: r.level, venue: r.venue, host: this.host(r)?.id, playing: r.match ? 1 : 0, size: this.size(r), ok: this.canStart(r) ? 1 : 0,
+    this.cast(r, 'lobby', { code: r.code, mode: r.mode, quick: r.quick ? 1 : 0, ranked: r.ranked, cup: r.cup ? { code: r.cup.t.code, name: r.cup.t.name, r: r.cup.r, of: r.cup.t.rounds.length } : null, why: r.ranked && r.startAt ? r.why : '', seek: r.seek ? 1 : 0, door: r.door, bots: r.bots, fill: r.fill, level: r.level, venue: r.venue, host: this.host(r)?.id, playing: r.match ? 1 : 0, size: this.size(r), ok: this.canStart(r) ? 1 : 0,
       soon: r.startAt ? Math.max(0, r.startAt - Date.now()) : 0, players: r.members.map((p, i) => ({ id: p.id, ...(stake ? { stake: stake[i] } : {}), name: p.name, team: p.team, ready: p.ready, pad: p.pad, kit: p.kit, nr: p.nr, look: fitLook(p.look, levelOf(p.xp).lv), lv: levelOf(p.xp).lv, title: p.title, rk: r.mode === 'duel' ? -1 : rankCode(p.rate?.[r.mode]), ...((r.ranked || r.cup) && p.rate ? { p: p.rate[r.mode].p, n: p.rate[r.mode].n, w: p.rate[r.mode].w, l: p.rate[r.mode].l, duo: p.home ? 1 : 0 } : {}), again: p.again, stay: p.stay, swap: p.swap, on: p.send ? 1 : 0 })) });
   }
 
@@ -261,7 +274,7 @@ export class Rooms {
     r.ground = pickVenue(r.venue);
     r.kits = pickKits(...[0, 1].map(t => r.members.find(p => p.team === t)?.kit ?? null));     // der erste Spieler eines Teams bestimmt das Trikot
     r.match = createMatch({ roster, time: this.matchTime, mode: r.mode === 'duel' ? 'duel' : 'match', level: r.level });
-    r.id = r.cup ? this.cups.matchId(r) : randomBytes(8).toString('hex'); this.enlist(r);
+    r.id = r.cup ? this.cups.matchId(r) : randomBytes(8).toString('hex'); this.enlist(r); this.social.met(r);
     r.acc = 0; r.since = 0; this.log(`Match ${r.code} startet (${r.mode}, ${r.members.length} Spieler), laufend: ${this.active}`);
     for (const p of r.members) this.sendStart(r, p);
     this.push(r);
@@ -272,6 +285,7 @@ export class Rooms {
   /** Vom Server-Takt aufgerufen. Ein Fehler in einem Raum darf nie andere Räume treffen. */
   tick(dt, now = Date.now()) {
     try { this.queue.tick(now); } catch (e) { this.log('Fehler in der Gegnersuche', e); } this.cups.tick(now);
+    try { this.social.tick(now); } catch (e) { this.log('Fehler bei den Freunden', e); }
     if (!this.rooms.size) return;
     for (const r of [...this.rooms.values()]) {
       try { this.tickRoom(r, dt, now); } catch (e) {

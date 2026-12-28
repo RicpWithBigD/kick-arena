@@ -1,6 +1,7 @@
 // Turniere auf dem Server mit echten Verbindungen: Anmeldung, ganzer Ablauf, Ausfälle, Neustart, Belohnung. Der Baum als Rechnung: cup.test.js
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { keyOf, learn } from './keys.js';
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -19,8 +20,8 @@ async function setup(t, { quick = 1, ...options } = {}) {
   /** auto: meldet sich bei jedem Aufruf von selbst bereit */
   h.client = async ({ key, token, auto = 1, name = 'S' + ++nr, ip = `8.${nr >> 8}.${nr & 255}.9` } = {}) => {
     const ws = new WebSocket('ws://127.0.0.1:' + app.http.address().port, { headers: { 'x-real-ip': ip } }), c = { ws, name, auto, got: {}, all: [], send: (k, d) => ws.readyState === 1 && ws.send(JSON.stringify({ k, d })), cup: (a, d) => c.send('cup', { a, name, ...d }) }; ws.on('error', () => {});
-    ws.on('message', x => { const m = JSON.parse(x); c.got[m.k] = m.d; if (m.k === 'start' || m.k === 'err' || (m.k === 'me' && m.d.last)) c.all.push([m.k, m.d]); if (m.k === 'cup' && c.auto && call(c) && !m.d.me.ready) c.cup('ready', { code: m.d.code }); });
-    await new Promise(r => ws.on('open', r)); c.send('hello', { key, token }); await until(() => c.got.hi && c.got.me, 'Anmeldung'); c.key = c.got.hi.key || key; c.token = c.got.hi.token; c.pid = Profiles.id(c.key); return c;
+    ws.on('message', x => { const m = learn(JSON.parse(x)); c.got[m.k] = m.d; if (m.k === 'start' || m.k === 'err' || (m.k === 'me' && m.d.last)) c.all.push([m.k, m.d]); if (m.k === 'cup' && c.auto && call(c) && !m.d.me.ready) c.cup('ready', { code: m.d.code }); });
+    await new Promise(r => ws.on('open', r)); c.send('hello', { key: key || keyOf(token), token }); await until(() => c.got.hi && c.got.me, 'Anmeldung'); c.key = c.got.hi.key || key; c.token = c.got.hi.token; c.pid = Profiles.id(c.key); return c;
   };
   h.many = (n, o) => Promise.all(Array.from({ length: n }, () => h.client(o)));
   /** Turnier eröffnen und füllen. l: Spieler der Reihe nach, im 2 gegen 2 bilden je zwei ein Team. */

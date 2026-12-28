@@ -1,6 +1,7 @@
 // Leistungsdaten, Spielerprofile und Lobby: Vorlagen, Speicherung, Wertung nur durch den Server, Bots, Tausch, Revanche.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { keyOf, learn } from './keys.js';
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -19,7 +20,7 @@ async function setup(t, options = {}) {
   const app = createApp({ countdownMs: 50, log: () => {}, ...options }); await new Promise(r => app.http.listen(0, '127.0.0.1', r)); t.after(() => app.close()); const url = 'ws://127.0.0.1:' + app.http.address().port;
   const client = async ({ token, key } = {}) => {
     const ws = new WebSocket(url), c = { ws, got: {}, n: {}, send: (k, d) => ws.readyState === 1 && ws.send(JSON.stringify({ k, d })) }; ws.on('error', () => {});
-    ws.on('message', d => { const m = JSON.parse(d); c.got[m.k] = m.d; c.n[m.k] = (c.n[m.k] || 0) + 1; if (m.k === 'seek' && m.d.st === 'found' && !m.d.me) c.send('accept', { id: m.d.id, yes: 1 }); }); await new Promise(r => ws.on('open', r)); c.send('hello', { token, key }); await until(() => c.got.hi && c.got.me, 'Anmeldung'); return c;
+    ws.on('message', d => { const m = learn(JSON.parse(d)); c.got[m.k] = m.d; c.n[m.k] = (c.n[m.k] || 0) + 1; if (m.k === 'seek' && m.d.st === 'found' && !m.d.me) c.send('accept', { id: m.d.id, yes: 1 }); }); await new Promise(r => ws.on('open', r)); c.send('hello', { token, key: key || keyOf(token) }); await until(() => c.got.hi && c.got.me, 'Anmeldung'); return c;
   };
   return { app, client, match: () => [...app.rooms.rooms.values()][0].match, room: () => [...app.rooms.rooms.values()][0] };
 }

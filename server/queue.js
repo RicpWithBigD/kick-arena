@@ -22,6 +22,7 @@ export class Queue {
   enter(c, d, now = Date.now(), again = false) {
     const mode = RANKED.includes(String(d.mode)) ? String(d.mode) : '1', r = c.room, no = t => { c.send?.('err', t); this.off(c, ''); };
     if (this.rooms.closing) return no('Der Server startet gleich neu. Bitte in einer Minute erneut versuchen.');
+    const s = this.rooms.social; if (!d.duo && s.size(c.pid) > 1) return s.search(c, mode);      // wer in einer Gruppe ist, sucht nur gemeinsam
     if (c.ticket) { if (c.ticket.hit || (c.ticket.mode === mode && !d.duo === !c.ticket.party)) return this.tell(c.ticket, now); this.cancel(c.ticket); }      // doppelter Druck: Es bleibt bei einem Auftrag
     if (r && ((r.match && r.match.ph !== 'end') || ((r.ranked || r.cup) && !r.played))) return no('Dein Match läuft noch');
     let party = null, l = [c];
@@ -29,6 +30,7 @@ export class Queue {
       if (!r || r.quick || r.match || r.mode !== '2' || mode !== '2' || r.members.length !== 2) return no('Zu zweit suchen geht in einer 2-gegen-2-Lobby mit genau zwei Spielern');
       if (this.rooms.host(r) !== c) return no('Die Suche startet, wer die Lobby eröffnet hat'); l = [...r.members]; party = r;
       if (l.some(p => !p.send || (p !== c && !p.ready))) return no('Dein Mitspieler ist noch nicht bereit'); if (l[0].pid === l[1].pid) return no('Ihr benutzt dasselbe Profil');
+      if (l.some(p => s.size(p.pid) > 1) && (s.group.get(l[0].pid) !== s.group.get(l[1].pid) || s.size(c.pid) !== 2)) return no('Deine Gruppe passt nicht zu dieser Lobby. Verlasse sie oder sucht genau zu zweit.');
     }
     if (l.some(p => !p.rate)) { if (again) return no('Dein Profil konnte nicht geladen werden. Bitte erneut versuchen.'); Promise.all(l.map(p => this.rooms.profiles.card(p.pid).then(q => this.rooms.take(p, q)))).then(() => c.send && !c.ticket && c.room === r && this.enter(c, d, Date.now(), true), () => no('Dein Profil konnte nicht geladen werden. Bitte erneut versuchen.')); return; }
     if (party && Math.abs(l[0].rate['2'].p - l[1].rate['2'].p) > RULES.duoGap) return no(`Ihr liegt mehr als ${RULES.duoGap} Punkte auseinander. Gegen Fremde wäre das kein faires Team, in der privaten Lobby geht es.`);

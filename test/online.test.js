@@ -1,6 +1,7 @@
 // Öffentlicher Betrieb: Lobby mit Aussetzern, Schutz vor Missbrauch, sauberes Beenden, vollständiges 2 gegen 2.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { keyOf, learn } from './keys.js';
 import { readdirSync, readFileSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { WebSocket } from 'ws';
@@ -12,8 +13,8 @@ const until = async (f, what) => { for (let i = 0; i < 300; i++) { if (await f()
 function connect(url, { token, hello = true, headers } = {}) {
   const ws = new WebSocket(url, { headers }), c = { ws, got: {}, n: {}, closed: 0, status: 0 };
   c.send = (k, d) => ws.readyState === 1 && ws.send(JSON.stringify({ k, d }));
-  ws.on('open', () => { c.open = 1; if (hello) c.send('hello', { token }); }); ws.on('error', () => {}); ws.on('close', code => { c.closed = code; }); ws.on('unexpected-response', (_, r) => { c.status = r.statusCode; });
-  ws.on('message', d => { const m = JSON.parse(d); c.got[m.k] = m.d; c.n[m.k] = (c.n[m.k] || 0) + 1; if (m.k === 'seek' && m.d.st === 'found' && !m.d.me) c.send('accept', { id: m.d.id, yes: 1 }); }); return c;
+  ws.on('open', () => { c.open = 1; if (hello) c.send('hello', { token, key: keyOf(token) }); }); ws.on('error', () => {}); ws.on('close', code => { c.closed = code; }); ws.on('unexpected-response', (_, r) => { c.status = r.statusCode; });
+  ws.on('message', d => { const m = learn(JSON.parse(d)); c.got[m.k] = m.d; c.n[m.k] = (c.n[m.k] || 0) + 1; if (m.k === 'seek' && m.d.st === 'found' && !m.d.me) c.send('accept', { id: m.d.id, yes: 1 }); }); return c;
 }
 async function setup(t, options = {}) {
   const app = createApp({ countdownMs: 50, log: () => {}, ...options }); await new Promise(r => app.http.listen(0, '127.0.0.1', r)); t.after(() => app.close());

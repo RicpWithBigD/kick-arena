@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { keyOf, learn } from './keys.js';
 import { WebSocket } from 'ws';
 import { createApp } from '../server/app.js';
 import { VENUES, cleanVenue } from '../shared/venues.js';
@@ -16,11 +17,11 @@ async function setup(t, options = {}) {
   const client = async token => {
     const ws = new WebSocket('ws://' + url), c = { ws, got: {}, n: {}, me: null };
     ws.on('error', () => {});
-    ws.on('message', d => { const m = JSON.parse(d); c.got[m.k] = m.d; c.n[m.k] = (c.n[m.k] || 0) + 1; if (m.me) c.me = m.me; if (m.k === 'seek' && m.d.st === 'found' && !m.d.me) c.send('accept', { id: m.d.id, yes: 1 }); });
+    ws.on('message', d => { const m = learn(JSON.parse(d)); c.got[m.k] = m.d; c.n[m.k] = (c.n[m.k] || 0) + 1; if (m.me) c.me = m.me; if (m.k === 'seek' && m.d.st === 'found' && !m.d.me) c.send('accept', { id: m.d.id, yes: 1 }); });
     await new Promise(r => ws.on('open', r));
     c.send = (k, d) => ws.send(JSON.stringify({ k, d }));
     c.until = async (f, what) => { for (let i = 0; i < 200; i++) { if (f(c)) return; await wait(20); } assert.fail('Zeitüberschreitung: ' + what); };
-    c.send('hello', { token }); await c.until(x => x.got.hi, 'hi');
+    c.send('hello', { token, key: keyOf(token) }); await c.until(x => x.got.hi, 'hi');
     return c;
   };
   return { app, url, client };

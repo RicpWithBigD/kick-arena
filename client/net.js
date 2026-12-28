@@ -4,7 +4,7 @@ export class Net {
 
   url() { const q = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) && new URLSearchParams(location.search).get('server'); return q && /^wss?:\/\//.test(q) ? q : `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}`; }
   /** Schlüssel des Profils: liegt nur in diesem Browser, der Server kennt nur einen Fingerabdruck davon. */
-  key() { try { return localStorage.getItem('ka_key') || ''; } catch { return ''; } }
+  key() { try { return localStorage.getItem('ka_key') || this.own || ''; } catch { return this.own || ''; } }
   /** Neu anmelden, z. B. nachdem ein anderes Profil übernommen wurde. */
   renew() { this.token = ''; try { sessionStorage.removeItem('ka_token'); } catch { /* egal */ } this.send('leave'); this.rest(); this.wake(); }
   get online() { return this.ws?.readyState === 1 && !!this.id; }
@@ -17,7 +17,7 @@ export class Net {
     ws.onmessage = e => {
       if (this.ws !== ws) return; this.rx = performance.now();
       let m; try { m = JSON.parse(e.data); } catch { return; }
-      if (m.k === 'hi') { this.id = m.d.id; this.token = m.d.token; this.tries = 0; try { sessionStorage.setItem('ka_token', this.token); } catch { /* privater Modus */ } this.on.hi?.(m.d); this.on.state?.(true, m.d.resumed); this.beat(); this.waiting.splice(0).forEach(f => f(true)); }
+      if (m.k === 'hi') { if (m.d.key) this.own = m.d.key; this.id = m.d.id; this.token = m.d.token; this.tries = 0; try { sessionStorage.setItem('ka_token', this.token); } catch { /* privater Modus */ } this.on.hi?.(m.d); this.on.state?.(true, m.d.resumed); this.beat(); this.waiting.splice(0).forEach(f => f(true)); }
       else if (m.k === 'pong') this.ping = Math.round(performance.now() - m.d.t);
       else this.on[m.k]?.(m.d, m.me);
     };

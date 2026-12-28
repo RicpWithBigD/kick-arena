@@ -7,7 +7,8 @@ import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promise
 import { gunzip, gzip } from 'node:zlib';
 import { promisify } from 'node:util';
 import path from 'node:path';
-import { cleanProgress, applyCup, applyResult, titleOpen } from '../shared/progress.js';
+import { RANKED, cleanProgress, applyCup, applyResult, titleOpen } from '../shared/progress.js';
+import { GROUPS, levelOf, total } from '../shared/stats.js';
 import { cleanLook } from '../shared/roster.js';
 import { Board } from './board.js';
 
@@ -22,10 +23,21 @@ export async function save(f, data) {
 
 export class Profiles {
   /** dir: Ordner für die Dateien, ohne Angabe nur im Arbeitsspeicher (Tests). keep: Überstehen die Dateien ein Update des Servers? Der Browser zeigt sonst einen Hinweis. */
-  constructor({ dir = null, keep = false, linkMs = 600000, log = console.error } = {}) { Object.assign(this, { dir, keep, linkMs, log, cache: new Map(), jobs: new Map(), links: new Map(), busy: new Set(), board: new Board(), ready: Promise.resolve() }); }
+  constructor({ dir = null, keep = false, linkMs = 600000, log = console.error } = {}) { Object.assign(this, { dir, keep, linkMs, log, cache: new Map(), jobs: new Map(), links: new Map(), tags: new Map(), owners: new Map(), faces: new Map(), busy: new Set(), board: new Board(id => this.tag(id)), ready: Promise.resolve() }); }
 
   static newKey() { return randomBytes(24).toString('hex'); }
   static id(key) { return KEY.test(key) ? createHash('sha256').update(key).digest('hex').slice(0, 32) : null; }
+  /** Öffentliche Spieler-ID, z. B. "K7M-2QX-9RT": eindeutig, bleibt gleich und verrät weder Schlüssel noch interne Kennung. Nur diese ID verlässt den Server. */
+  tag(id) {
+    let t = this.tags.get(id); if (t) return t; const h = createHash('sha256').update('spieler:' + id).digest(); t = Array.from({ length: 9 }, (_, i) => LETTERS[h[i] & 31]).join('').replace(/(...)(?!$)/g, '$1-');
+    this.tags.set(id, t); if (!this.owners.has(t)) this.owners.set(t, id); return t;
+  }
+  /** Besucher ohne Profil und ohne Freunde wieder vergessen */
+  untag(id) { const t = this.tags.get(id); this.tags.delete(id); if (this.owners.get(t) === id) this.owners.delete(t); }
+  /** Interne Kennung zu einer eingetippten ID, auch ohne Striche und in kleinen Buchstaben. */
+  whois(tag) { const t = String(tag ?? '').slice(0, 20).toUpperCase().replace(/[^A-Z0-9]/g, ''); return t.length === 9 ? this.owners.get(t.replace(/(...)(?!$)/g, '$1-')) || null : null; }
+  /** Öffentliches Gesicht eines Profils für Rangliste, Suche und Freundesliste. Nach jeder Änderung am Profil aufrufen. */
+  note(id, p) { this.board.put(id, p); this.tag(id); const t = total(p, GROUPS); this.faces.set(id, { name: p.name, look: p.look, lv: levelOf(p.xp).lv, title: p.title, r: Object.fromEntries(RANKED.map(m => [m, { p: p.r[m].p, n: p.r[m].n, w: p.r[m].w, l: p.r[m].l }])), n: t.n, w: t.w, g: t.g, cups: p.cup.w, at: p.hist[0]?.t || p.since }); }
   file(id) { return path.join(this.dir, id.slice(0, 2), id + '.json'); }
 
   // ---------- Start, Sicherung ----------
@@ -36,7 +48,7 @@ export class Profiles {
   }
   async ids() { const l = []; for (const d of await names(this.dir)) if (/^[0-9a-f]{2}$/.test(d)) for (const f of await names(path.join(this.dir, d))) { const m = FILE.exec(f); if (m) l.push(m[1]); } return l; }
   async each(list, f) { for (let i = 0; i < list.length; i += 32) await Promise.all(list.slice(i, i + 32).map(f)); }
-  async scan() { const l = await this.ids(); await this.each(l, id => (this.board.known.has(id) ? 0 : this.queue(id, async () => { if (!this.board.known.has(id)) this.board.put(id, this.cache.get(id) || await this.fetch(id)); }).catch(() => {}))); if (l.length) this.log(`Profile geladen: ${l.length}`); }
+  async scan() { const l = await this.ids(); await this.each(l, id => (this.board.known.has(id) ? 0 : this.queue(id, async () => { if (!this.board.known.has(id)) this.note(id, this.cache.get(id) || await this.fetch(id)); }).catch(() => {}))); if (l.length) this.log(`Profile geladen: ${l.length}`); }
   async replay() {
     const dir = path.join(this.dir, '.journal');
     for (const f of await names(dir)) if (/\.json(\.neu)?$/.test(f)) try { const j = JSON.parse(await readFile(path.join(dir, f), 'utf8')); await this.post(j.id, j.list); if (f.endsWith('.neu')) await rm(path.join(dir, f), { force: true }); this.log('Match nachgebucht', j.id); } catch (e) {      // .neu: beim Absturz schon geschrieben, aber noch nicht umbenannt
@@ -72,7 +84,7 @@ export class Profiles {
   async write(id, p) { if (this.dir) await save(this.file(id), JSON.stringify(p)); }
 
   /** Das eigene Profil, wie es der Browser bekommt. */
-  view(id, p) { return { name: p.name, since: p.since, tag: id.slice(-4).toUpperCase(), xp: p.xp, m: p.m, best: p.best, r: p.r, ach: p.ach, title: p.title, cup: p.cup, hist: p.hist, keep: this.keep ? 1 : 0 }; }
+  view(id, p) { return { name: p.name, since: p.since, tag: this.tag(id), xp: p.xp, m: p.m, best: p.best, r: p.r, ach: p.ach, title: p.title, cup: p.cup, hist: p.hist, keep: this.keep ? 1 : 0 }; }
   /** Für den Server: Ansicht fürs Senden und die Werte, mit denen gewertet wird. */
   card(id) { return this.queue(id, async () => { const p = await this.read(id); return this.pair(id, p); }); }
   pair(id, p) { return { view: this.view(id, p), info: { xp: p.xp, title: p.title, r: structuredClone(p.r), foes: structuredClone(p.foes) } }; }
@@ -85,7 +97,7 @@ export class Profiles {
   record(id, name, result, look = null) {
     return this.queue(id, async () => {
       const p = await this.read(id), last = (result.cup === 1 && result.wins !== undefined ? applyCup : applyResult)(p, result); let ok = true;
-      if (last) { p.name = name; p.since ||= result.t; if (look) p.look = look; this.board.put(id, p); try { await this.write(id, p); } catch (e) { ok = false; this.log('Profil nicht gespeichert', id.slice(0, 6), e.message); } }
+      if (last) { p.name = name; p.since ||= result.t; if (look) p.look = look; this.note(id, p); try { await this.write(id, p); } catch (e) { ok = false; this.log('Profil nicht gespeichert', id.slice(0, 6), e.message); } }
       const c = this.pair(id, p); if (last) Object.assign(c.view, { gain: last.xp, last }); return { ...c, ...c.view, ok };
     });
   }
@@ -97,8 +109,8 @@ export class Profiles {
     const job = (async () => { if (this.dir) try { await save(path.join(this.dir, '.journal', id + '.json'), JSON.stringify({ id, list })); } catch (e) { this.log('Journal', e.message); } return this.post(id, list); })(); this.busy.add(job); job.finally(() => this.busy.delete(job)).catch(() => {}); return job;
   }
   /** Titel tragen, sofern freigespielt; leer = keiner. */
-  wear(id, title) { return this.queue(id, async () => { const p = await this.read(id); if (p.since && (title === '' || titleOpen(p, title))) { p.title = title; this.board.put(id, p); await this.write(id, p); } return this.pair(id, p); }); }
-  remove(id) { return this.queue(id, async () => { this.cache.delete(id); this.board.remove(id); if (this.dir) await rm(this.file(id), { force: true }); }); }
+  wear(id, title) { return this.queue(id, async () => { const p = await this.read(id); if (p.since && (title === '' || titleOpen(p, title))) { p.title = title; this.note(id, p); await this.write(id, p); } return this.pair(id, p); }); }
+  remove(id) { return this.queue(id, async () => { this.cache.delete(id); this.board.remove(id); this.faces.delete(id); if (this.dir) await rm(this.file(id), { force: true }); }); }
 
   /** Einmaliger Code, mit dem ein zweites Gerät dasselbe Profil übernimmt. */
   link(key) { const now = Date.now(); for (const [c, l] of this.links) if (l.until < now || l.key === key) this.links.delete(c); if (this.links.size > 2000) return null; const code = Array.from({ length: 8 }, () => LETTERS[randomInt(32)]).join(''); this.links.set(code, { key, until: now + this.linkMs }); return { code, ms: this.linkMs }; }
