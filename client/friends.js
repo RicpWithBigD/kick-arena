@@ -3,7 +3,7 @@
 import { asksView, cardView, foundView, inviteView, metView, navNote, palsView, partyView, pickView, stripView } from './social.js';
 
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
-/** app: Zugriff auf main.js { net, say, sure, put, sound, phone, who, name, look(), screen(), show, cast, lobby(), seek(), solo(): übt gerade, busy(): Online-Match, enter(): Lobby gewünscht, group(): Gruppe geändert } */
+/** app: Zugriff auf main.js { net, say, sure, put, sound, phone, who, name, kept(): Browser merkt sich den Schlüssel, look(), screen(), show, cast, lobby(), seek(), solo(): übt gerade, busy(): Online-Match, enter(): Lobby gewünscht, group(): Gruppe geändert } */
 export function createFriends(app) {
   const { net, say, put } = app, tall = matchMedia('(orientation: portrait)'), wide = matchMedia('(min-width: 1181px)'), send = (a, d) => net.send('social', { a, ...d });
   let data = null, group = null, inv = { in: [], out: [] }, found = null, card = null, sel = '', tab = 0, pick = '', fresh = false, told = '', at = '', seen = new Set();
@@ -12,8 +12,9 @@ export function createFriends(app) {
   const split = () => !(app.phone && tall.matches), view = () => (tab === 4 && split() ? 0 : tab);
 
   function draw() {
-    const n = view(), e = $('#friends'), off = !net.online; e.dataset.tab = n; $$('#palTabs button').forEach((b, i) => b.classList.toggle('on', i === n)); const c = data?.in.length || 0, dot = $('#palTabs em'); dot.textContent = c || ''; $('#palNote').textContent = off ? 'Keine Verbindung zum Server. Die Liste ist nicht aktuell.' : !app.name() ? 'Gib dir im Profil einen Namen, damit dich andere finden.' : ''; e.classList.toggle('stale', off);
-    $('#palId b').textContent = data?.id || '–'; $('#palId').disabled = !data; $('#palFind').style.display = n === 2 ? '' : 'none';
+    const n = view(), e = $('#friends'), off = !net.online; e.dataset.tab = n; $$('#palTabs button').forEach((b, i) => b.classList.toggle('on', i === n)); const c = data?.in.length || 0, dot = $('#palTabs em'); dot.textContent = c || ''; $('#palNote').textContent = off ? 'Keine Verbindung zum Server. Die Liste ist nicht aktuell.' : !app.name() ? 'Gib dir im Profil einen Namen. Danach bekommst du deine Spieler-ID, und Freunde finden dich auch, wenn du offline bist.' : data && !data.reg ? 'Deine Spieler-ID wird eingerichtet …' : !app.kept() ? 'Dieser Browser speichert nichts (privater Modus?). Deine Spieler-ID gilt nur, bis du die Seite schließt.' : ''; e.classList.toggle('stale', off);
+    $('#palId b').textContent = data?.reg ? data.id : '–'; $('#palId').disabled = !data;      // eine ID erscheint erst, wenn der Server sie gespeichert hat
+    $('#palFind').style.display = n === 2 ? '' : 'none';
     if (n < 4) { const l = $('#palBody'), top = l.dataset.n === String(n) ? l.scrollTop : 0; l.dataset.n = n; put('#palBody', [() => palsView(data, x()), () => asksView(data, x()), () => foundView(data, found, x()), () => metView(data, x())][n]()); l.scrollTop = top; }
     put('#partyBox', partyView(group, !!app.seek())); put('#palStrip', stripView(group)); drawCard();
   }
@@ -45,7 +46,7 @@ export function createFriends(app) {
   const act = {
     palTab: v => { tab = +v; sel = ''; pick = ''; drawPick(); if (app.screen() !== 'friends') app.show('friends'); else { draw(); app.cast(); } if (tab === 2 && !app.phone) $('#palQ').focus(); }, pal: select, palFind: () => { const q = $('#palQ').value.trim(); if (q.length < 2) return say('Mindestens zwei Zeichen eingeben'); if (!net.online) return say('Server nicht erreichbar'); send('find', { q }); },
     palAsk: id => named() && send('ask', { id }), palYes: id => send('yes', { id }), palNo: id => send('no', { id }), palDrop: id => send('drop', { id }), palFree: id => send('free', { id }), palEnd: id => app.sure('#palEndBtn', () => { send('end', { id }); select(id); }, 'Wirklich beenden?'), palBlock: id => app.sure('#palBlockBtn', () => { send('block', { id }); select(id); }, 'Wirklich blockieren?'),
-    palInv: v => { const [kind, id] = v.split('.'); if (named()) send('inv', { kind, id }); }, palUndo: id => send('undo', { inv: id }), palJoin: id => { app.enter(); send('join', { id, ...app.who() }); }, palCopy: id => copy(id), palMine: () => data && copy(data.id), palPick: v => { pick = v; drawPick(); }, door: v => net.send('set', { door: +v }),
+    palInv: v => { const [kind, id] = v.split('.'); if (named()) send('inv', { kind, id }); }, palUndo: id => send('undo', { inv: id }), palJoin: id => { app.enter(); send('join', { id, ...app.who() }); }, palCopy: id => copy(id), palMine: () => named() && data?.reg && copy(data.id), palPick: v => { pick = v; drawPick(); }, door: v => net.send('set', { door: +v }),
     invYes: id => { app.enter(); send('take', { inv: id, ...app.who() }); }, invNo: id => { inv.in = inv.in.filter(v => v.inv !== id); send('pass', { inv: id }); drawInv(); },
     grp: v => { const [a, id] = v.split('.'); if (a === 'leave') return send('group', { do: 'leave' }); if (a === 'rank') return send('group', { do: 'go', what: 'rank', mode: '2', ...app.who() }); if (a === 'lobby') return send('group', { do: 'go', what: 'lobby', mode: '1', ...app.who() }); send('group', { do: a, id }); },
   };

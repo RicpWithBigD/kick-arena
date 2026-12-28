@@ -3,11 +3,12 @@
 // Nach außen gehen nur öffentliche Spieler-IDs (profiles.tag). Einladungen und Gruppen leben im Arbeitsspeicher, Freundschaften auf der Platte.
 import { randomBytes } from 'node:crypto';
 import { Friends, MAX } from './friends.js';
+import { Profiles } from './profiles.js';
 import { RANKED, rankCode } from '../shared/progress.js';
 
 const GROUP = 4, DOWN = 'Freunde sind gerade nicht verfügbar. Bitte später erneut versuchen.', GONE = 'Diese Einladung ist nicht mehr gültig', NOBODY = 'Spieler nicht gefunden';
 /** Höchstens so viele Aktionen je Zeitraum und Profil. Für einen Internetanschluss gilt das Vierfache, dort spielen vielleicht mehrere. */
-const LIMIT = { find: [30, 6e4], ask: [20, 36e5], inv: [20, 6e4], card: [60, 6e4], any: [120, 6e4] };
+const LIMIT = { find: [30, 6e4], ask: [20, 36e5], inv: [20, 6e4], card: [60, 6e4], any: [120, 6e4], miss: [20, 6e5], name: [12, 6e4], reg: [60, 36e5] }, NEW = 600;      // miss: unbekannte Spieler-IDs, gegen Durchprobieren · reg, NEW: neue Spieler je Stunde, je Anschluss (das Vierfache, viele Handys teilen sich eine Adresse) und insgesamt
 const plain = s => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 const live = r => !!r?.match && r.match.ph !== 'end', busy = c => !!c.room && (live(c.room) || ((c.room.ranked || !!c.room.cup) && !c.room.played)), own = r => !!r && !r.quick;      // own: private Lobby
 
@@ -28,7 +29,7 @@ export class Social {
     const p = this.profiles.faces.get(pid), f = this.friends.of(pid), c = l?.find(x => x.named) || l?.[0]; const rk = Math.max(-1, ...RANKED.map(m => rankCode(p?.r[m])));
     return { id: this.profiles.tag(pid), name: (c?.named && c.name) || f.name || p?.name || 'Spieler', look: (c?.named && c.look) || f.look || p?.look || null, lv: p?.lv || 1, title: p?.title || '', rk };
   }
-  known(pid) { return this.profiles.faces.has(pid) || this.friends.people.has(pid) || this.conns(pid).some(c => c.named); }
+  known(pid) { return this.profiles.faces.has(pid) || this.friends.people.has(pid) || this.conns(pid).length > 0; }
 
   /** Was jemand gerade tut. Bei mehreren Fenstern zählt das Wichtigste. */
   status(l) {
@@ -42,17 +43,25 @@ export class Social {
   stat(pid) { return this.last.get(pid)?.v || { s: 'off', t: this.friends.of(pid).seen }; }
 
   /** Bremse gegen Massenanfragen */
-  allow(c, kind, now = Date.now()) {
-    const [n, ms] = LIMIT[kind], keys = [[`${kind}|${c.pid}`, n], ...(c.net ? [[`${kind}|n${c.net}`, n * 4]] : [])], l = keys.map(([k]) => (this.rate.get(k) || []).filter(t => now - t < ms)); if (l.some((q, i) => q.length >= keys[i][1])) return false;
-    keys.forEach(([k], i) => this.rate.set(k, [...l[i], now])); return true;
+  allow(c, kind, now = Date.now(), look = false) {
+    const [n, ms] = LIMIT[kind], keys = [[`${kind}|${c.pid}`, n], ...(c.net ? [[`${kind}|n${c.net}`, n * 4]] : []), ...(kind === 'reg' ? [['reg|', NEW]] : [])], l = keys.map(([k]) => (this.rate.get(k) || []).filter(t => now - t < ms)); if (l.some((q, i) => q.length >= keys[i][1])) return false;
+    if (!look) keys.forEach(([k], i) => this.rate.set(k, [...l[i], now])); return true;      // look: nur nachsehen, nicht zählen
+  }
+
+  /** Wer einen Namen hat, wird dauerhaft angemeldet und ist ab dann über seine Spieler-ID zu finden, egal ob online. Vorher zeigt der Browser keine ID an. */
+  async enroll(c) {
+    await this.profiles.ready; if (!c.named) return; const pid = c.pid, p = this.profiles.faces.get(pid); if (p && p.name === c.name && (!c.look || String(p.look) === String(c.look))) return;
+    if (!this.allow(c, p ? 'name' : 'reg')) return p ? undefined : c.send?.('err', 'Gerade melden sich sehr viele neue Spieler an. Deine Spieler-ID bekommst du beim nächsten Öffnen.');
+    if (await this.profiles.register(pid, c.name, c.look)) { this.full.add(pid); this.due = 0; } else c.send?.('err', 'Deine Spieler-ID konnte nicht gespeichert werden. Bitte lade die Seite später neu.');
   }
 
   // ---------- Nachrichten ----------
   handle(c, d, now = Date.now()) {
     const no = t => { if (t) c.send?.('err', t); }, f = this.friends;
     if (!f.loaded) { if (d.a !== 'hello' && d.a !== 'at') return no(DOWN); if (!f.fault) f.ready.then(() => c.send && f.loaded && this.handle(c, d)); return; }
-    if (d.a === 'hello') { const name = String(d.name ?? '').trim(); if (!c.room && !c.ticket) this.rooms.dress(c, d); c.named = name && (c.named || !c.room && !c.ticket || name.slice(0, 12) === c.name) ? 1 : 0; c.soc = 1; if (c.named) f.face(c.pid, c.name, c.look); this.full.add(c.pid); this.shown.delete(c); this.due = 0; return; }
+    if (d.a === 'hello') { const name = String(d.name ?? '').trim(); if (!c.room && !c.ticket) this.rooms.dress(c, d); c.named = name && (c.named || !c.room && !c.ticket || name.slice(0, 12) === c.name) ? 1 : 0; c.soc = 1; if (c.named) { f.face(c.pid, c.name, c.look); this.enroll(c).catch(e => this.log('Anmeldung', e.message)); } this.full.add(c.pid); this.shown.delete(c); this.due = 0; return; }
     if (d.a === 'at') { c.at = ['menu', 'solo', 'back'].includes(d.v) ? d.v : 'menu'; return; }
+    if (this.profiles.opening) return void this.profiles.ready.then(() => c.send && this.handle(c, d)).catch(e => this.log('Fehler nach dem Laden', e));      // gleich nach einem Neustart: erst wenn alle Profile im Verzeichnis stehen
     if (!this.allow(c, 'any', now)) return no('Das ging etwas zu schnell. Bitte kurz warten.'); this.due = 0;
     if (d.a === 'find') return this.find(c, d, now); if (d.a === 'take' || d.a === 'pass' || d.a === 'undo') return this.answer(c, d, now); if (d.a === 'group') return this.lead(c, d);
     const pid = this.profiles.whois(d.id); if (!pid || !this.known(pid)) return no(NOBODY);
@@ -72,10 +81,12 @@ export class Social {
   // ---------- Suche und Spielerkarte ----------
   /** Nach Name oder Spieler-ID. Wer blockiert ist oder blockiert hat, taucht nicht auf. Der Online-Status bleibt Freunden vorbehalten. */
   find(c, d, now) {
-    if (!this.allow(c, 'find', now)) return c.send?.('err', 'Bitte kurz warten und dann weitersuchen'); const raw = String(d.q ?? '').slice(0, 24), q = plain(raw), here = this.here(), out = [], id = this.profiles.whois(raw), done = new Set([c.pid]);
+    if (!this.allow(c, 'find', now)) return c.send?.('err', 'Bitte kurz warten und dann weitersuchen'); const raw = String(d.q ?? '').slice(0, 60), q = plain(raw), { tag, like } = Profiles.parse(raw); if (tag && like && !this.allow(c, 'miss', now, true)) return c.send?.('err', 'Zu viele unbekannte Spieler-IDs. Bitte warte ein paar Minuten.');
+    const here = this.here(), out = [], id = this.profiles.whois(raw), done = new Set([c.pid]);
     const add = (pid, w) => { if (done.has(pid)) return; done.add(pid); if (!this.friends.barred(c.pid, pid)) out.push([w, pid]); }; if (id && this.known(id)) add(id, 0);
     if (q.length > 1) { const look = (pid, name) => { const n = plain(name); if (n.includes(q)) add(pid, n === q ? 1 : n.startsWith(q) ? 2 : 3); }; for (const [pid, l] of here) { const x = l.find(o => o.named); if (x) look(pid, x.name); } for (const [pid, p] of this.profiles.faces) if (!here.get(pid)?.some(o => o.named)) look(pid, p.name); for (const [pid, p] of this.friends.people) if (p.name && !this.profiles.faces.has(pid) && !here.get(pid)?.some(o => o.named)) look(pid, p.name); }
-    const l = out.map(([w, pid]) => [w, this.face(pid, here.get(pid))]).sort((a, b) => a[0] - b[0] || b[1].lv - a[1].lv || (a[1].name + a[1].id < b[1].name + b[1].id ? -1 : 1)); c.send?.('found', { q: raw, more: Math.max(0, l.length - 20), list: l.slice(0, 20).map(e => e[1]) });
+    const l = out.map(([w, pid]) => [w, this.face(pid, here.get(pid))]).sort((a, b) => a[0] - b[0] || b[1].lv - a[1].lv || (a[1].name + a[1].id < b[1].name + b[1].id ? -1 : 1)); const why = l.length ? '' : id === c.pid ? 'own' : id && this.friends.of(c.pid).b.has(id) ? 'block' : tag && like ? 'id' : like ? 'form' : 'name'; if (why === 'id') this.allow(c, 'miss', now);      // Wer mich blockiert hat, sieht für mich aus wie nicht vorhanden
+    c.send?.('found', { q: raw, why, more: Math.max(0, l.length - 20), list: l.slice(0, 20).map(e => e[1]) });
   }
   /** Spielerkarte. Ränge und Titel stehen ohnehin in der Weltrangliste, alles Weitere sehen nur Freunde. */
   card(c, pid) {
@@ -182,7 +193,7 @@ export class Social {
   // ---------- Anzeige ----------
   view(pid, here) {
     const f = this.friends, p = f.of(pid), face = b => this.face(b, here.get(b));
-    return { id: this.profiles.tag(pid), max: MAX.friends, friends: [...p.f].map(([b, t]) => ({ ...face(b), since: t, ...this.stat(b) })), in: f.inbox(pid).map(([b, t]) => ({ ...face(b), t })), out: [...p.o].map(([b, t]) => ({ ...face(b), t })), blocks: [...p.b.keys()].map(b => ({ id: this.profiles.tag(b), name: face(b).name })),
+    return { id: this.profiles.tag(pid), reg: this.profiles.faces.has(pid) ? 1 : 0, max: MAX.friends, friends: [...p.f].map(([b, t]) => ({ ...face(b), since: t, ...this.stat(b) })), in: f.inbox(pid).map(([b, t]) => ({ ...face(b), t })), out: [...p.o].map(([b, t]) => ({ ...face(b), t })), blocks: [...p.b.keys()].map(b => ({ id: this.profiles.tag(b), name: face(b).name })),
       met: p.met.filter(m => !f.barred(pid, m[0])).map(([b, t, mode, kind, same]) => ({ ...face(b), t, mode, kind, same })) };
   }
   brief(v, pid, here) { const r = v.kind === 'lobby' ? this.rooms.rooms.get(v.code) : null; return { inv: v.id, kind: v.kind, ...this.face(pid, here.get(pid)), mode: r?.mode || '', n: r ? r.members.length : v.g?.m.length || 0, size: r ? this.rooms.size(r) : GROUP, shut: r ? this.rooms.shut(r) : v.g?.m.length >= GROUP ? 'Die Gruppe ist voll' : '' }; }

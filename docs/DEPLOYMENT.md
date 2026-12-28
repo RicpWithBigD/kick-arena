@@ -56,7 +56,7 @@ Auf Railway ist ein Volume eingerichtet und aktiv (der Server meldet dem Browser
 Kosten laut Railway (Stand 27.12.2026): 0,15 $ je GB und Monat für belegten Platz, verrechnet mit dem Guthaben. Probe und kostenloser Tarif erlauben 0,5 GB; ein Profil belegt wenige KB. Quellen: https://docs.railway.com/volumes und https://docs.railway.com/pricing/plans
 
 ### Was im Datenordner liegt
-- `ab/<Kennung>.json`: ein Profil je Datei
+- `ab/<Kennung>.json`: ein Profil je Datei. Es entsteht, sobald ein Spieler einen Namen hat, auch ohne Match. Darin steht auch seine Spieler-ID; aus diesen Dateien baut der Server beim Start das Verzeichnis für die Freundessuche auf. Neue Profile sind begrenzt (240 je Anschluss und 600 insgesamt pro Stunde), damit niemand den Speicher füllt
 - `.journal/`: Matches, die gerade gebucht werden. Nach einem Absturz holt der Server sie beim Start nach. Normalerweise leer
 - `.sicherung/JJJJ-MM-TT.json.gz`: tägliche Sicherung aller Profile, 14 Tage. Sie liegt auf demselben Volume, schützt also nicht vor dessen Verlust
 - `.freunde/`: Freundschaften, Anfragen und Blockierungen. `stand.json` ist der Gesamtstand, `log.jsonl` jede Änderung seitdem, `sicherung/` je Tag eine Kopie (14 Tage). Einen beschädigten Stand ersetzt der Server selbst aus der letzten Sicherung

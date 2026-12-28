@@ -1,4 +1,6 @@
 // Spielerprofile: Name, Statistik, XP, Bewertung und Verlauf der Online-Matches, dauerhaft auf der Festplatte (je Profil eine Datei).
+// Angemeldet ist, wer einen Namen hat (register): Ab dann liegt das Profil auf der Platte und ist über die Spieler-ID zu finden, auch offline und ohne ein einziges Match.
+// Drei Kennungen: Spieler-ID (tag, öffentlich, dauerhaft), interne Kennung (id, Fingerabdruck des Schlüssels, Dateiname) und die Marke einer Verbindung (token in rooms.js, nur für den Wiedereinstieg).
 // Es gibt kein Konto und kein Passwort. Der Browser besitzt einen zufälligen Schlüssel, gespeichert wird davon nur der Fingerabdruck:
 // Wer die Dateien liest, kann sich damit nicht als jemand anderes ausgeben. Ergebnisse schreibt allein rooms.js aus dem eigenen Match, nie der Browser.
 // Ein Match steht vor dem Buchen im Journal (Ordner .journal). Stürzt der Server mittendrin ab, wird es beim Start nachgeholt; die Matchnummer im Profil verhindert, dass es doppelt zählt.
@@ -12,7 +14,7 @@ import { GROUPS, levelOf, total } from '../shared/stats.js';
 import { cleanLook } from '../shared/roster.js';
 import { Board } from './board.js';
 
-const KEY = /^[0-9a-f]{48}$/, FILE = /^([0-9a-f]{32})\.json$/, LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', CACHE = 3000, BACKUPS = 14;
+const TAG = /^[A-HJ-NP-Z2-9]{3}(-[A-HJ-NP-Z2-9]{3}){2}$/, KEY = /^[0-9a-f]{48}$/, FILE = /^([0-9a-f]{32})\.json$/, LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', CACHE = 3000, BACKUPS = 14;
 const wait = ms => new Promise(r => setTimeout(r, ms)), pack = promisify(gzip), unpack = promisify(gunzip), names = d => readdir(d).catch(() => []);
 
 /** Erst vollständig daneben schreiben, dann umbenennen: Ein Absturz hinterlässt nie eine halbe Datei. */
@@ -23,32 +25,47 @@ export async function save(f, data) {
 
 export class Profiles {
   /** dir: Ordner für die Dateien, ohne Angabe nur im Arbeitsspeicher (Tests). keep: Überstehen die Dateien ein Update des Servers? Der Browser zeigt sonst einen Hinweis. */
-  constructor({ dir = null, keep = false, linkMs = 600000, log = console.error } = {}) { Object.assign(this, { dir, keep, linkMs, log, cache: new Map(), jobs: new Map(), links: new Map(), tags: new Map(), owners: new Map(), faces: new Map(), busy: new Set(), board: new Board(id => this.tag(id)), ready: Promise.resolve() }); }
+  constructor({ dir = null, keep = false, linkMs = 600000, log = console.error } = {}) { Object.assign(this, { dir, keep, linkMs, log, cache: new Map(), jobs: new Map(), links: new Map(), tags: new Map(), owners: new Map(), faces: new Map(), want: new Map(), opening: false, busy: new Set(), board: new Board(id => this.tag(id)), ready: Promise.resolve() }); }
 
   static newKey() { return randomBytes(24).toString('hex'); }
   static id(key) { return KEY.test(key) ? createHash('sha256').update(key).digest('hex').slice(0, 32) : null; }
   /** Öffentliche Spieler-ID, z. B. "K7M-2QX-9RT": eindeutig, bleibt gleich und verrät weder Schlüssel noch interne Kennung. Nur diese ID verlässt den Server. */
   tag(id) {
-    let t = this.tags.get(id); if (t) return t; const h = createHash('sha256').update('spieler:' + id).digest(); t = Array.from({ length: 9 }, (_, i) => LETTERS[h[i] & 31]).join('').replace(/(...)(?!$)/g, '$1-');
-    this.tags.set(id, t); if (!this.owners.has(t)) this.owners.set(t, id); return t;
+    let t = this.tags.get(id); if (t) return t; for (let n = 0, o; ; n++) { t = this.derive(id, n); o = this.owners.get(t); if (!o || o === id) break; }      // schon vergeben (praktisch nie): die nächste nehmen
+    this.tags.set(id, t); this.owners.set(t, id); return t;
+  }
+  derive(id, n) { const h = createHash('sha256').update('spieler:' + id + (n ? ':' + n : '')).digest(); return Array.from({ length: 9 }, (_, i) => LETTERS[h[i] & 31]).join('').replace(/(...)(?!$)/g, '$1-'); }
+  /** Die im Profil gespeicherte ID gilt. Ein Besucher ohne Profil, der zufällig dieselbe hätte, bekommt eine andere. */
+  pin(id, t) {
+    const o = this.owners.get(t), old = this.tags.get(id); if (!TAG.test(t) || (o === id && old === t)) return this.tag(id); if (o && o !== id) { if (this.faces.has(o)) { this.log('Spieler-ID doppelt gespeichert, neue vergeben', id.slice(0, 6)); return this.tag(id); } this.tags.delete(o); }
+    if (old && this.owners.get(old) === id) this.owners.delete(old); this.tags.set(id, t); this.owners.set(t, id); return t;
   }
   /** Besucher ohne Profil und ohne Freunde wieder vergessen */
   untag(id) { const t = this.tags.get(id); this.tags.delete(id); if (this.owners.get(t) === id) this.owners.delete(t); }
-  /** Interne Kennung zu einer eingetippten ID, auch ohne Striche und in kleinen Buchstaben. */
-  whois(tag) { const t = String(tag ?? '').slice(0, 20).toUpperCase().replace(/[^A-Z0-9]/g, ''); return t.length === 9 ? this.owners.get(t.replace(/(...)(?!$)/g, '$1-')) || null : null; }
+  /** Eingetippte oder eingefügte Spieler-ID lesen: Groß- und Kleinschreibung, Striche und Leerzeichen sind egal, Text davor stört nicht. tag: gültige Schreibweise oder '' · like: sieht wie eine ID aus */
+  static parse(text) {
+    const s = String(text ?? '').slice(0, 60).normalize('NFKC').trim(), up = s.toUpperCase(), P = '([A-HJ-NP-Z2-9]{3})', D = '\\s?[-\u2010-\u2015\u2212]\\s?', split = new RegExp(`(?:^|[^A-Z0-9])${P}${D}${P}${D}${P}(?![A-Z0-9])`).exec(up), m = split || new RegExp(`^${P}${P}${P}$`).exec(up.replace(/[^A-Z0-9]/g, ''));
+    return { tag: m ? m.slice(1).join('-') : '', like: m ? !!split || /\d/.test(m[0]) : /^[A-Z0-9]{2,4}([-\u2010-\u2015\u2212][A-Z0-9]{2,4}){2}$/.test(up) || (/^[A-Z0-9]{8,10}$/.test(s) && /\d/.test(s)) };
+  }
+  /** Interne Kennung zu einer Spieler-ID */
+  whois(text) { return this.owners.get(Profiles.parse(text).tag) || null; }
   /** Öffentliches Gesicht eines Profils für Rangliste, Suche und Freundesliste. Nach jeder Änderung am Profil aufrufen. */
-  note(id, p) { this.board.put(id, p); this.tag(id); const t = total(p, GROUPS); this.faces.set(id, { name: p.name, look: p.look, lv: levelOf(p.xp).lv, title: p.title, r: Object.fromEntries(RANKED.map(m => [m, { p: p.r[m].p, n: p.r[m].n, w: p.r[m].w, l: p.r[m].l }])), n: t.n, w: t.w, g: t.g, cups: p.cup.w, at: p.hist[0]?.t || p.since }); }
+  note(id, p) { this.board.put(id, p); this.pin(id, p.tag); const t = total(p, GROUPS); this.faces.set(id, { name: p.name, look: p.look, lv: levelOf(p.xp).lv, title: p.title, r: Object.fromEntries(RANKED.map(m => [m, { p: p.r[m].p, n: p.r[m].n, w: p.r[m].w, l: p.r[m].l }])), n: t.n, w: t.w, g: t.g, cups: p.cup.w, at: p.hist[0]?.t || p.since || p.reg }); }
   file(id) { return path.join(this.dir, id.slice(0, 2), id + '.json'); }
 
   // ---------- Start, Sicherung ----------
   /** Beim Serverstart: angefangene Buchungen nachholen, Rangliste aus den Profilen aufbauen, Tagessicherung anlegen. */
   open() {
-    if (!this.dir) return this.ready; this.timer = setInterval(() => this.backup().catch(e => this.log('Sicherung', e.message)), 3600000); this.timer.unref();
-    return this.ready = (async () => { await this.replay(); await this.scan(); await this.backup(); })().catch(e => this.log('Profile laden', e.message));
+    if (!this.dir) return this.ready; this.timer = setInterval(() => this.backup().catch(e => this.log('Sicherung', e.message)), 3600000); this.timer.unref(); this.opening = true;
+    return this.ready = (async () => { await this.replay(); await this.scan(); this.opening = false; await this.backup(); })().catch(e => this.log('Profile laden', e.message)).finally(() => { this.opening = false; });
   }
   async ids() { const l = []; for (const d of await names(this.dir)) if (/^[0-9a-f]{2}$/.test(d)) for (const f of await names(path.join(this.dir, d))) { const m = FILE.exec(f); if (m) l.push(m[1]); } return l; }
   async each(list, f) { for (let i = 0; i < list.length; i += 32) await Promise.all(list.slice(i, i + 32).map(f)); }
-  async scan() { const l = await this.ids(); await this.each(l, id => (this.board.known.has(id) ? 0 : this.queue(id, async () => { if (!this.board.known.has(id)) this.note(id, this.cache.get(id) || await this.fetch(id)); }).catch(() => {}))); if (l.length) this.log(`Profile geladen: ${l.length}`); }
+  /** Verzeichnis aller Profile aufbauen: Nur was hier steht, findet die Suche. Klappt das Lesen einer Datei nicht, wird es noch zweimal versucht. */
+  async scan() {
+    const l = await this.ids(); let open = l; for (let n = 0; open.length && n < 3; n++) { if (n) await wait(200 * n); const bad = []; await this.each(open, id => (this.board.known.has(id) ? 0 : this.queue(id, async () => { if (!this.board.known.has(id)) this.note(id, this.cache.get(id) || await this.fetch(id)); }).catch(() => bad.push(id)))); open = bad; }
+    if (l.length) this.log(`Profile geladen: ${l.length - open.length}${open.length ? `, nicht lesbar: ${open.length}` : ''}`);
+  }
   async replay() {
     const dir = path.join(this.dir, '.journal');
     for (const f of await names(dir)) if (/\.json(\.neu)?$/.test(f)) try { const j = JSON.parse(await readFile(path.join(dir, f), 'utf8')); await this.post(j.id, j.list); if (f.endsWith('.neu')) await rm(path.join(dir, f), { force: true }); this.log('Match nachgebucht', j.id); } catch (e) {      // .neu: beim Absturz schon geschrieben, aber noch nicht umbenannt
@@ -74,14 +91,14 @@ export class Profiles {
     if (this.dir) try { raw = JSON.parse(await readFile(this.file(id), 'utf8')); } catch (e) {
       if (e instanceof SyntaxError) { this.log('Profil beschädigt, wird beiseitegelegt:', id.slice(0, 6)); await rename(this.file(id), this.file(id) + '.defekt').catch(() => {}); raw = await this.rescue(id); if (raw) await save(this.file(id), JSON.stringify(raw)).catch(() => {}); } else if (e.code !== 'ENOENT') throw e;      // Lesefehler: lieber nichts anzeigen, als mit leeren Werten zu überschreiben
     }
-    return { name: typeof raw?.name === 'string' ? raw.name.replace(/[\u0000-\u001f\u007f<>&"]/g, '').slice(0, 12) : '', since: Number(raw?.since) || 0, look: cleanLook(raw?.look), ...cleanProgress(raw) };
+    if (TAG.test(raw?.tag)) this.pin(id, raw.tag); return { reg: Number(raw?.reg) || 0, tag: TAG.test(raw?.tag) ? raw.tag : '', name: typeof raw?.name === 'string' ? raw.name.replace(/[\u0000-\u001f\u007f<>&"]/g, '').slice(0, 12) : '', since: Number(raw?.since) || 0, look: cleanLook(raw?.look), ...cleanProgress(raw) };
   }
   async read(id) {
     let p = this.cache.get(id); if (p) { this.cache.delete(id); this.cache.set(id, p); return p; } p = await this.fetch(id); this.cache.set(id, p);
     if (this.cache.size > CACHE) for (const k of this.cache.keys()) if (k !== id && !this.jobs.has(k)) { this.cache.delete(k); break; }
     return p;
   }
-  async write(id, p) { if (this.dir) await save(this.file(id), JSON.stringify(p)); }
+  async write(id, p) { p.tag = this.tag(id); if (this.dir) await save(this.file(id), JSON.stringify(p)); }
 
   /** Das eigene Profil, wie es der Browser bekommt. */
   view(id, p) { return { name: p.name, since: p.since, tag: this.tag(id), xp: p.xp, m: p.m, best: p.best, r: p.r, ach: p.ach, title: p.title, cup: p.cup, hist: p.hist, keep: this.keep ? 1 : 0 }; }
@@ -89,11 +106,22 @@ export class Profiles {
   card(id) { return this.queue(id, async () => { const p = await this.read(id); return this.pair(id, p); }); }
   pair(id, p) { return { view: this.view(id, p), info: { xp: p.xp, title: p.title, r: structuredClone(p.r), foes: structuredClone(p.foes) } }; }
   load(id) { return this.card(id).then(c => c.view); }
-  /** Gibt es dieses Profil schon (mindestens ein Ergebnis)? */
-  exists(key) { const id = Profiles.id(key); return id ? this.queue(id, async () => (this.cache.get(id) || await this.fetch(id)).since > 0) : Promise.resolve(false); }
+  /** Gibt es dieses Profil schon? */
+  exists(key) { const id = Profiles.id(key); return id ? this.queue(id, async () => (this.cache.get(id) || await this.fetch(id))).then(p => p.since > 0 || p.reg > 0) : Promise.resolve(false); }
+
+  // ---------- Anmelden ----------
+  /** Spieler anlegen oder Name und Aussehen übernehmen. Ergebnisse bleiben unberührt, ein vorhandenes Profil wird nie neu angelegt. Liefert erst dann wahr, wenn es gespeichert ist.
+   *  Viele Änderungen kurz hintereinander werden zu einer. */
+  register(id, name, look) {
+    const w = this.want.get(id); if (w) { Object.assign(w, { name, look }); return w.job; } const e = { name, look }; this.want.set(id, e);
+    return e.job = this.queue(id, async () => {
+      const p = await this.read(id); this.want.delete(id); const old = [p.name, p.look, p.reg], next = [e.name, e.look || p.look, p.reg || p.since || Date.now()]; if (this.faces.has(id) && p.reg && p.name === next[0] && String(p.look) === String(next[1])) return true;
+      [p.name, p.look, p.reg] = next; try { await this.write(id, p); } catch (x) { [p.name, p.look, p.reg] = old; this.log('Spieler nicht gespeichert', id.slice(0, 6), x.message); return false; } this.note(id, p); return true;
+    }).finally(() => { if (this.want.get(id) === e) this.want.delete(id); });
+  }
 
   // ---------- Buchen ----------
-  /** Ergebnis eines Spielers eintragen (Aufbau: applyResult in shared/progress.js) oder die Belohnung eines Turniers (applyCup). Ein Profil entsteht erst mit dem ersten Ergebnis. Steht das Match schon drin, ändert sich nichts. */
+  /** Ergebnis eines Spielers eintragen (Aufbau: applyResult in shared/progress.js) oder die Belohnung eines Turniers (applyCup). since: erstes Ergebnis. Steht das Match schon drin, ändert sich nichts. */
   record(id, name, result, look = null) {
     return this.queue(id, async () => {
       const p = await this.read(id), last = (result.cup === 1 && result.wins !== undefined ? applyCup : applyResult)(p, result); let ok = true;

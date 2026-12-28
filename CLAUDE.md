@@ -11,7 +11,7 @@ Aktueller Stand, offene Punkte und Fahrplan: `docs/STATUS.md` (nach jeder Phase 
 
 ## Git
 - `develop` ist der Produktiv-Branch: Railway veröffentlicht jeden Stand, der auf GitHub dorthin gelangt. Neues auf eigenem Branch (`feature/…`) entwickeln, Zusammenführen und Hochladen nur mit Zustimmung des Besitzers. `main` nie verändern (Push-Adresse ist absichtlich ungültig gesetzt).
-- Git ist nicht systemweit installiert: portable Version unter `.tools/git/cmd/git.exe` (nicht eingecheckt).
+- Git ist systemweit installiert, dieselbe Version liegt portabel unter `.tools/git/cmd/git.exe` (nicht eingecheckt).
 - Autor ist die GitHub-noreply-Adresse, damit keine private Mail veröffentlicht wird.
 
 ## Befehle
@@ -93,6 +93,7 @@ Aktueller Stand, offene Punkte und Fahrplan: `docs/STATUS.md` (nach jeder Phase 
 - Freunde: Beziehungen ändern nur die Regeln in `server/friends.js`, jede Änderung ist genau eine Zeile (`put()`), auch wenn sie zwei Spieler betrifft. Neue Zeilenarten in `apply()` müssen doppelt ausgeführt dasselbe ergeben.
 - Den Online-Status meldet nie der Browser: `status()` (`server/social.js`) liest ihn aus Verbindung, Raum und Suchauftrag. Vom Browser kommen nur „übt“ und „Hintergrund“ (`at`). Neue Zustände dort, in `statusLine()` (`client/social.js`) und als Farbe `s-…` in `client/social.css` eintragen.
 - Nach außen geht nur die öffentliche Spieler-ID (`profiles.tag()`), nie `pid`, Schlüssel oder Adresse. Status und Statistik nur an Freunde.
+- Angemeldet wird ein Spieler nur über `enroll()` (`server/social.js`) und `register()` (`server/profiles.js`), sobald er einen Namen hat, nicht erst mit dem ersten Match. Eine Spieler-ID zeigt der Browser erst, wenn der Server sie gespeichert hat (`reg`), sonst findet sie später niemand. `since` heißt weiterhin „erstes Ergebnis“, `reg` „angemeldet“. IDs liest nur `Profiles.parse()`; doppelte verhindern `tag()` und `pin()` (`test/identity.test.js`).
 - Gruppen suchen nur über `search()` (`server/social.js`), das beide in eine Lobby setzt und dann `queue.enter()` benutzt. Ändert sich eine Gruppe, muss `stop()` die Suche beenden. Verschickt wird nur in `tick()`.
 - XP und Rangpunkte bleiben getrennt. Ob ein Match Punkte bringt, entscheidet allein `rate()` (`server/rooms.js`); neue Gründe brauchen einen Text in `WHY`.
 - Kennungen in `ACHIEVEMENTS` und `TITLES` nie ändern oder wiederverwenden (gespeichert). Belohnungen nur kosmetisch; Schuhe mit Stufe prüft der Server über `fitLook()`.

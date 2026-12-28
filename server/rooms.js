@@ -91,7 +91,7 @@ export class Rooms {
     else if (k === 'claim' && !this.guess(c)) c.send('err', 'Zu viele Versuche. Bitte später erneut probieren.');
     else if (k === 'claim' && typeof d.key === 'string') { this.profiles.exists(d.key).then(ok => (ok ? this.adopt(c, d.key) : c.send?.('err', 'Zu diesem Schlüssel gibt es kein Profil')), () => {}); }
     else if (k === 'claim') { const key = this.profiles.claim(d.code); if (key) this.adopt(c, key); else c.send('err', 'Dieser Code ist falsch oder abgelaufen'); }
-    else if (k === 'wipe') { this.cups.wipe(c); this.social.wipe(c); this.profiles.remove(c.pid).then(() => this.tell(c), () => c.send?.('err', 'Löschen hat nicht geklappt')); }
+    else if (k === 'wipe') { this.cups.wipe(c); this.social.wipe(c); this.profiles.remove(c.pid).then(() => { this.social.full.add(c.pid); this.tell(c); }, () => c.send?.('err', 'Löschen hat nicht geklappt')); }
     else if (k === 'ping') c.send('pong', { t: +d.t || 0 });
   }
 

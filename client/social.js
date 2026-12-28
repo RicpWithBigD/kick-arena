@@ -47,9 +47,17 @@ export function asksView(d, x) {
 }
 /** Knopf für jemanden, der noch kein Freund ist */
 export function askBtn(d, p) { const b = bond(d, p.id), id = esc(p.id); return b === 'friend' ? '<em class="ok">Befreundet</em>' : b === 'out' ? '<em>Angefragt</em>' : b === 'block' ? '<em>Blockiert</em>' : b === 'in' ? btn(`palYes:${id}`, 'Annehmen', 'go', `Anfrage von ${p.name} annehmen`) : btn(`palAsk:${id}`, `${icon('plus')}<span>Anfragen</span>`, '', `${p.name} eine Freundschaftsanfrage senden`); }
+/** Warum eine Suche nichts ergab. q ist schon entschärft. */
+const MISS = {
+  name: q => ['Niemand gefunden', `Zu „${q}“ gibt es keinen Spieler. Prüfe die Schreibweise oder frage nach der Spieler-ID.`],
+  id: q => ['ID nicht vergeben', `Zu „${q}“ gibt es keinen Spieler. Vergleiche jedes Zeichen. Die ID gilt, sobald der andere das Spiel geöffnet und sich einen Namen gegeben hat.`],
+  form: () => ['Das ist keine Spieler-ID', 'Eine Spieler-ID hat neun Zeichen, zum Beispiel ABC-DEF-234. Die Ziffern 0 und 1 und die Buchstaben I und O kommen darin nicht vor.'],
+  own: () => ['Das ist deine eigene ID', 'Schicke sie deinen Freunden und gib hier die ID ein, die sie dir schicken.'],
+  block: () => ['Diesen Spieler hast du blockiert', 'Unter „Anfragen“ kannst du ihn wieder freigeben.'],
+};
 /** Tab „Suchen“. r: Antwort des Servers oder null */
 export function foundView(d, r, x) {
-  if (!r) return '<p class="quietline">Namen gibt es mehrfach, die Spieler-ID nur einmal. Am sichersten schickt ihr euch gegenseitig eure ID.</p>'; if (!r.list.length) return none('Niemand gefunden', `Zu „${esc(r.q)}“ gibt es keinen Spieler. Prüfe die Schreibweise oder frage nach der Spieler-ID.`);
+  if (!r) return '<p class="quietline">Namen gibt es mehrfach, die Spieler-ID nur einmal. Am sichersten schickt ihr euch gegenseitig eure ID.</p>'; if (!r.list.length) return none(...(MISS[r.why] || MISS.name)(esc(r.q)));
   return head('Treffer', r.list.length) + `<ul class="pals">${r.list.map(p => row(p, `${under(p)} · ${esc(p.id)}`, askBtn(d, p), x)).join('')}</ul>` + (r.more ? `<p class="quietline">${many(r.more, 'weiterer Spieler', 'weitere Spieler')}. Gib mehr vom Namen oder die Spieler-ID ein.</p>` : '');
 }
 /** Tab „Zuletzt“: Gegner und Mitspieler der letzten Matches */
