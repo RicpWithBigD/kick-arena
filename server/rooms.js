@@ -11,6 +11,7 @@ import { Profiles } from './profiles.js';
 import { Queue } from './queue.js';
 import { Cups } from './cups.js';
 import { Social } from './social.js';
+import { Chat } from './chat.js';
 
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const MODES = ['1', '2', 'duel'];
@@ -22,8 +23,8 @@ const live = r => !!r?.match && r.match.ph !== 'end';
 const cleanMode = v => MODES.includes(String(v)) ? String(v) : '1';
 
 export class Rooms {
-  constructor({ graceMs = 45000, lobbyGraceMs = 180000, countdownMs = 3000, versusMs = countdownMs * 5 / 3, versusGraceMs = 8000, matchTime = 300, acceptMs, seekGraceMs, seekRules, cups, social, log = console.error, profiles = new Profiles({ log }) } = {}) {
-    Object.assign(this, { closing: false, graceMs, lobbyGraceMs, countdownMs, versusMs, versusGraceMs, matchTime, log, profiles, rooms: new Map(), tokens: new Map(), nextId: 1, guesses: [] }); this.queue = new Queue(this, { acceptMs, goneMs: seekGraceMs, rules: seekRules }); this.setBot = setBot; this.cups = new Cups(this, { ...cups, log }); this.social = new Social(this, { ...social, log });
+  constructor({ graceMs = 45000, lobbyGraceMs = 180000, countdownMs = 3000, versusMs = countdownMs * 5 / 3, versusGraceMs = 8000, matchTime = 300, acceptMs, seekGraceMs, seekRules, cups, social, chat, log = console.error, profiles = new Profiles({ log }) } = {}) {
+    Object.assign(this, { closing: false, graceMs, lobbyGraceMs, countdownMs, versusMs, versusGraceMs, matchTime, log, profiles, rooms: new Map(), tokens: new Map(), nextId: 1, guesses: [] }); this.queue = new Queue(this, { acceptMs, goneMs: seekGraceMs, rules: seekRules }); this.setBot = setBot; this.cups = new Cups(this, { ...cups, log }); this.social = new Social(this, { ...social, log }); this.chat = new Chat(this, { ...chat, log });
   }
 
   /** Laufende Matches */
@@ -45,7 +46,7 @@ export class Rooms {
       this.tell(old); this.push(r);
       return old;
     }
-    const c = { id: 'p' + this.nextId++, token: randomBytes(16).toString('hex'), send, name: 'Spieler', team: 0, ready: 0, pad: 0, kit: 0, nr: 0, look: null, room: null, j: -1, gone: 0, again: 0, stay: 0, swap: 0, xp: 0, title: '', rate: null, foes: null, net, seen: 0, ask: null, wait: 0, ticket: null, home: '', lead: 9, ms: 0, watch: '', named: 0, at: 'menu', soc: 0 };
+    const c = { id: 'p' + this.nextId++, token: randomBytes(16).toString('hex'), send, name: 'Spieler', team: 0, ready: 0, pad: 0, kit: 0, nr: 0, look: null, room: null, j: -1, gone: 0, again: 0, stay: 0, swap: 0, xp: 0, title: '', rate: null, foes: null, net, seen: 0, ask: null, wait: 0, ticket: null, home: '', lead: 9, ms: 0, watch: '', named: 0, at: 'menu', soc: 0, chat: 0 };
     this.tokens.set(c.token, c); const own = Profiles.id(key) ? key : Profiles.newKey(); c.key = own; c.pid = Profiles.id(own); this.profiles.tag(c.pid);
     send('hi', { id: c.id, token: c.token, resumed: 0, key: own }); this.tell(c); this.cups.greet(c);
     return c;
@@ -81,6 +82,7 @@ export class Rooms {
     else if (k === 'accept') this.queue.accept(c, d);
     else if (k === 'cup') this.cups.handle(c, d);
     else if (k === 'social') this.social.handle(c, d);
+    else if (k === 'chat') this.chat.handle(c, d);
     else if (k === 'start') { if (c.room && this.host(c.room) === c && this.canStart(c.room)) this.start(c.room); else c.send('err', 'Start nicht möglich'); }
     else if (k === 'back') this.back(c, d);
     else if (k === 'set') this.set(c, d);
@@ -91,7 +93,7 @@ export class Rooms {
     else if (k === 'claim' && !this.guess(c)) c.send('err', 'Zu viele Versuche. Bitte später erneut probieren.');
     else if (k === 'claim' && typeof d.key === 'string') { this.profiles.exists(d.key).then(ok => (ok ? this.adopt(c, d.key) : c.send?.('err', 'Zu diesem Schlüssel gibt es kein Profil')), () => {}); }
     else if (k === 'claim') { const key = this.profiles.claim(d.code); if (key) this.adopt(c, key); else c.send('err', 'Dieser Code ist falsch oder abgelaufen'); }
-    else if (k === 'wipe') { this.cups.wipe(c); this.social.wipe(c); this.profiles.remove(c.pid).then(() => { this.social.full.add(c.pid); this.tell(c); }, () => c.send?.('err', 'Löschen hat nicht geklappt')); }
+    else if (k === 'wipe') { this.cups.wipe(c); this.social.wipe(c); this.chat.wipe(c); this.profiles.remove(c.pid).then(() => { this.social.full.add(c.pid); this.tell(c); }, () => c.send?.('err', 'Löschen hat nicht geklappt')); }
     else if (k === 'ping') c.send('pong', { t: +d.t || 0 });
   }
 
@@ -286,6 +288,7 @@ export class Rooms {
   tick(dt, now = Date.now()) {
     try { this.queue.tick(now); } catch (e) { this.log('Fehler in der Gegnersuche', e); } this.cups.tick(now);
     try { this.social.tick(now); } catch (e) { this.log('Fehler bei den Freunden', e); }
+    try { this.chat.tick(now); } catch (e) { this.log('Fehler im Chat', e); }
     if (!this.rooms.size) return;
     for (const r of [...this.rooms.values()]) {
       try { this.tickRoom(r, dt, now); } catch (e) {

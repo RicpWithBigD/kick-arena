@@ -1,6 +1,6 @@
 // Freunde, Online-Status, Einladungen und Gruppen. Beziehungen speichert friends.js, gespielt und gesucht wird in den vorhandenen Lobbys (rooms.js) und der vorhandenen Warteschlange (queue.js).
 // Der Status wird nie gemeldet, sondern mehrmals in der Sekunde aus den Verbindungen, Räumen und Suchaufträgen abgelesen und nur bei Änderungen verschickt. Kein Ablauf kann deshalb vergessen, ihn zu setzen.
-// Nach außen gehen nur öffentliche Spieler-IDs (profiles.tag). Einladungen und Gruppen leben im Arbeitsspeicher, Freundschaften auf der Platte.
+// Nach außen gehen nur öffentliche Spieler-IDs (profiles.tag). Einladungen leben im Arbeitsspeicher, Freundschaften auf der Platte. Gruppen stellt chat.js nach einem Neustart aus ihrem Verlauf wieder her.
 import { randomBytes } from 'node:crypto';
 import { Friends, MAX } from './friends.js';
 import { Profiles } from './profiles.js';
@@ -8,7 +8,7 @@ import { RANKED, rankCode } from '../shared/progress.js';
 
 const GROUP = 4, DOWN = 'Freunde sind gerade nicht verfügbar. Bitte später erneut versuchen.', GONE = 'Diese Einladung ist nicht mehr gültig', NOBODY = 'Spieler nicht gefunden';
 /** Höchstens so viele Aktionen je Zeitraum und Profil. Für einen Internetanschluss gilt das Vierfache, dort spielen vielleicht mehrere. */
-const LIMIT = { find: [30, 6e4], ask: [20, 36e5], inv: [20, 6e4], card: [60, 6e4], any: [120, 6e4], miss: [20, 6e5], name: [12, 6e4], reg: [60, 36e5] }, NEW = 600;      // miss: unbekannte Spieler-IDs, gegen Durchprobieren · reg, NEW: neue Spieler je Stunde, je Anschluss (das Vierfache, viele Handys teilen sich eine Adresse) und insgesamt
+const LIMIT = { find: [30, 6e4], ask: [20, 36e5], inv: [20, 6e4], card: [60, 6e4], any: [120, 6e4], miss: [20, 6e5], name: [12, 6e4], reg: [60, 36e5], say: [8, 1e4], talk: [1000, 864e5], at: [240, 6e4], see: [90, 6e4], report: [6, 36e5] }, NEW = 600;      // miss: unbekannte Spieler-IDs, gegen Durchprobieren · reg, NEW: neue Spieler je Stunde, je Anschluss (das Vierfache, viele Handys teilen sich eine Adresse) und insgesamt · say, talk: Chatnachrichten in zehn Sekunden und am Tag
 const plain = s => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 const live = r => !!r?.match && r.match.ph !== 'end', busy = c => !!c.room && (live(c.room) || ((c.room.ranked || !!c.room.cup) && !c.room.played)), own = r => !!r && !r.quick;      // own: private Lobby
 
@@ -72,7 +72,7 @@ export class Social {
     } else if (d.a === 'yes') { const t = f.accept(c.pid, pid); if (t) return no(t); this.keep(c.pid); this.keep(pid); this.tell(pid, `${this.face(c.pid, [c]).name} hat deine Anfrage angenommen`); }
     else if (d.a === 'no') f.decline(c.pid, pid); else if (d.a === 'drop') f.withdraw(c.pid, pid); else if (d.a === 'free') f.unblock(c.pid, pid);
     else if (d.a === 'end' || d.a === 'block') { if (d.a === 'end') f.part(c.pid, pid); else { const t = f.block(c.pid, pid); if (t) return no(t); this.keep(pid); const g = this.group.get(c.pid); if (g && this.group.get(pid) === g) this.leave(c.pid); } for (const v of [...this.invites.values()]) if ((v.from === c.pid && v.to === pid) || (v.from === pid && v.to === c.pid)) this.invites.delete(v.id); }
-    else return; this.full.add(c.pid); this.full.add(pid);
+    else return; for (const p of [c.pid, pid]) { this.full.add(p); this.rooms.chat.dirty.add(p); }      // blockiert oder entfernt: Auch die Chatliste ändert sich
   }
   /** Name und Aussehen dauerhaft merken, damit die Liste auch stimmt, wenn der andere offline ist. */
   keep(pid) { const e = this.face(pid, this.conns(pid)); this.friends.face(pid, e.name, e.look); }
@@ -180,7 +180,7 @@ export class Social {
       const i = inv.get(pid), g = this.group.get(pid), old = this.shown.get(c) || { i: '', g: '' }, iv = i ? { in: i.in.map(v => this.brief(v, v.from, here)), out: i.out.map(v => ({ inv: v.id, kind: v.kind, id: this.profiles.tag(v.to) })) } : { in: [], out: [] }, gv = g ? this.party(g, pid, here) : null, it = JSON.stringify(iv), gt = JSON.stringify(gv);
       if (it !== old.i && (old.i || i)) c.send('invites', { ...iv, in: iv.in.map(v => ({ ...v, left: Math.max(0, this.invites.get(v.inv).until - now), total: this.inviteMs })) }); if (gt !== old.g && (old.g || g)) c.send('group', gv); this.shown.set(c, { i: it, g: gt });
     }
-    this.pals.clear(); this.full.clear(); if (this.rate.size > 4000) for (const [k, l] of this.rate) if (now - l.at(-1) > 36e5) this.rate.delete(k); if (this.no.size > 2000) for (const [k, t] of this.no) if (t < now) this.no.delete(k);
+    this.pals.clear(); this.full.clear(); if (this.rate.size > 4000) for (const [k, l] of this.rate) if (now - l.at(-1) > (k.startsWith('talk') ? 864e5 : 36e5)) this.rate.delete(k); if (this.no.size > 2000) for (const [k, t] of this.no) if (t < now) this.no.delete(k);
   }
   /** Status geändert: alle Freunde vormerken */
   news(pid) { for (const b of this.friends.of(pid).f.keys()) { const q = this.pals.get(b); if (q) q.add(pid); else this.pals.set(b, new Set([pid])); } }

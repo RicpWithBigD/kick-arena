@@ -25,11 +25,11 @@ function sameSite(req, extra) {
 
 export function createApp(options = {}) {
   const { maxPerIp = 1000, origins = [], proxy = false, build = 'lokal', helloMs = 10000, dataDir = null, keepData = false } = options, perIp = new Map();
-  const profiles = new Profiles({ dir: dataDir, keep: keepData, log: options.log }), rooms = new Rooms({ ...options, cups: { dir: dataDir && path.join(dataDir, '.turniere'), ...options.cups }, social: { dir: dataDir && path.join(dataDir, '.freunde'), ...options.social }, profiles }), born = performance.now(); profiles.open(); rooms.cups.open(); rooms.social.open();
+  const profiles = new Profiles({ dir: dataDir, keep: keepData, log: options.log }), rooms = new Rooms({ ...options, cups: { dir: dataDir && path.join(dataDir, '.turniere'), ...options.cups }, social: { dir: dataDir && path.join(dataDir, '.freunde'), ...options.social }, chat: { dir: dataDir && path.join(dataDir, '.chat'), ...options.chat }, profiles }), born = performance.now(); profiles.open(); rooms.cups.open(); rooms.social.open(); rooms.chat.open();
   const server = http.createServer((req, res) => {
     if (req.url === '/health?json') {                         // Auslastung für Lasttest und Betrieb, ohne persönliche Daten
       const c = process.cpuUsage(); res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-      res.end(JSON.stringify({ build, up: (performance.now() - born) / 1000, cpu: (c.user + c.system) / 1e6, mb: Math.round(process.memoryUsage().rss / 1048576), players: wss.clients.size, rooms: rooms.rooms.size, matches: rooms.active, suche: rooms.queue.report(), turniere: rooms.cups.report(), freunde: rooms.social.report() })); return;
+      res.end(JSON.stringify({ build, up: (performance.now() - born) / 1000, cpu: (c.user + c.system) / 1e6, mb: Math.round(process.memoryUsage().rss / 1048576), players: wss.clients.size, rooms: rooms.rooms.size, matches: rooms.active, suche: rooms.queue.report(), turniere: rooms.cups.report(), freunde: rooms.social.report(), chat: rooms.chat.stats() })); return;
     }
     serve(req, res);
   });
@@ -79,7 +79,7 @@ export function createApp(options = {}) {
   };
 
   return { http: server, rooms, profiles, wss, drain, close: async () => {
-    clearInterval(loop); clearInterval(beat); await rooms.cups.flush(); await profiles.flush(); await rooms.cups.flush(); await rooms.social.flush();
+    clearInterval(loop); clearInterval(beat); await rooms.cups.flush(); await profiles.flush(); await rooms.cups.flush(); await rooms.social.flush(); await rooms.chat.flush();
     await new Promise(done => { for (const ws of wss.clients) ws.terminate(); wss.close(() => { server.closeAllConnections(); server.close(() => done()); }); });
   } };
 }
