@@ -5,10 +5,10 @@
 <title>Kick Arena</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚽</text></svg>">
-<link rel="stylesheet" href="/client/style.css"><link rel="stylesheet" href="/client/menu.css"><link rel="stylesheet" href="/client/cup.css">
+<link rel="stylesheet" href="/client/style.css"><link rel="stylesheet" href="/client/menu.css"><link rel="stylesheet" href="/client/cup.css"><link rel="stylesheet" href="/client/social.css">
 <link rel="preload" as="font" type="font/woff2" crossorigin href="/client/assets/fonts/display800i.woff2"><link rel="preload" as="font" type="font/woff2" crossorigin href="/client/assets/fonts/display700.woff2">
 <script type="importmap">{ "imports": { "three": "/vendor/three/build/three.module.js", "three/addons/": "/vendor/three/addons/" } }</script>
-<link rel="modulepreload" href="/vendor/three/build/three.module.js"><link rel="modulepreload" href="/vendor/three/build/three.core.js"><link rel="modulepreload" href="/vendor/three/addons/loaders/GLTFLoader.js"><link rel="modulepreload" href="/vendor/three/addons/libs/meshopt_decoder.module.js"><link rel="modulepreload" href="/client/arena.js"><link rel="modulepreload" href="/client/audio.js"><link rel="modulepreload" href="/client/camera.js"><link rel="modulepreload" href="/client/crowd.js"><link rel="modulepreload" href="/client/cup.js"><link rel="modulepreload" href="/client/director.js"><link rel="modulepreload" href="/client/figure.js"><link rel="modulepreload" href="/client/game.js"><link rel="modulepreload" href="/client/icons.js"><link rel="modulepreload" href="/client/input.js"><link rel="modulepreload" href="/client/ladder.js"><link rel="modulepreload" href="/client/moves.js"><link rel="modulepreload" href="/client/net.js"><link rel="modulepreload" href="/client/replay.js"><link rel="modulepreload" href="/client/search.js"><link rel="modulepreload" href="/client/stage.js"><link rel="modulepreload" href="/client/stadium.js"><link rel="modulepreload" href="/client/touch.js"><link rel="modulepreload" href="/client/venues.js"><link rel="modulepreload" href="/client/views.js"><link rel="modulepreload" href="/client/world.js"><link rel="modulepreload" href="/shared/ball.js"><link rel="modulepreload" href="/shared/bot.js"><link rel="modulepreload" href="/shared/core.js"><link rel="modulepreload" href="/shared/cup.js"><link rel="modulepreload" href="/shared/duel.js"><link rel="modulepreload" href="/shared/keeper.js"><link rel="modulepreload" href="/shared/kick.js"><link rel="modulepreload" href="/shared/kits.js"><link rel="modulepreload" href="/shared/match.js"><link rel="modulepreload" href="/shared/party.js"><link rel="modulepreload" href="/shared/player.js"><link rel="modulepreload" href="/shared/progress.js"><link rel="modulepreload" href="/shared/referee.js"><link rel="modulepreload" href="/shared/roster.js"><link rel="modulepreload" href="/shared/stats.js"><link rel="modulepreload" href="/shared/venues.js">
+<link rel="modulepreload" href="/vendor/three/build/three.module.js"><link rel="modulepreload" href="/vendor/three/build/three.core.js"><link rel="modulepreload" href="/vendor/three/addons/loaders/GLTFLoader.js"><link rel="modulepreload" href="/vendor/three/addons/libs/meshopt_decoder.module.js"><link rel="modulepreload" href="/client/arena.js"><link rel="modulepreload" href="/client/audio.js"><link rel="modulepreload" href="/client/camera.js"><link rel="modulepreload" href="/client/crowd.js"><link rel="modulepreload" href="/client/cup.js"><link rel="modulepreload" href="/client/director.js"><link rel="modulepreload" href="/client/figure.js"><link rel="modulepreload" href="/client/friends.js"><link rel="modulepreload" href="/client/game.js"><link rel="modulepreload" href="/client/icons.js"><link rel="modulepreload" href="/client/input.js"><link rel="modulepreload" href="/client/ladder.js"><link rel="modulepreload" href="/client/moves.js"><link rel="modulepreload" href="/client/net.js"><link rel="modulepreload" href="/client/replay.js"><link rel="modulepreload" href="/client/search.js"><link rel="modulepreload" href="/client/social.js"><link rel="modulepreload" href="/client/stage.js"><link rel="modulepreload" href="/client/stadium.js"><link rel="modulepreload" href="/client/touch.js"><link rel="modulepreload" href="/client/venues.js"><link rel="modulepreload" href="/client/views.js"><link rel="modulepreload" href="/client/world.js"><link rel="modulepreload" href="/shared/ball.js"><link rel="modulepreload" href="/shared/bot.js"><link rel="modulepreload" href="/shared/core.js"><link rel="modulepreload" href="/shared/cup.js"><link rel="modulepreload" href="/shared/duel.js"><link rel="modulepreload" href="/shared/keeper.js"><link rel="modulepreload" href="/shared/kick.js"><link rel="modulepreload" href="/shared/kits.js"><link rel="modulepreload" href="/shared/match.js"><link rel="modulepreload" href="/shared/party.js"><link rel="modulepreload" href="/shared/player.js"><link rel="modulepreload" href="/shared/progress.js"><link rel="modulepreload" href="/shared/referee.js"><link rel="modulepreload" href="/shared/roster.js"><link rel="modulepreload" href="/shared/stats.js"><link rel="modulepreload" href="/shared/venues.js">
 <script type="module" src="/client/main.js"></script>
 </head>
 <body>
@@ -20,7 +20,7 @@
   <button id="chip" data-a="go:profile" aria-label="Dein Profil"></button>
   <nav id="nav">
     <button class="nav big" style="--i:0" data-a="go:play"><i data-i="ball"></i><span><b>Spielen</b><small>Online oder gegen Bots</small></span><i data-i="next"></i></button>
-    <button class="nav" style="--i:1" data-a="go:friends"><i data-i="friends"></i><span><b>Freunde</b><small>Private Lobby mit Code</small></span><i data-i="next"></i></button>
+    <button class="nav" id="palNav" style="--i:1" data-a="go:friends"><i data-i="friends"></i><span><b>Freunde</b><small>Einladen und zusammen spielen</small></span><em class="count"></em><i data-i="next"></i></button>
     <button class="nav" id="cupNav" style="--i:2" data-a="go:cups"><i data-i="tree"></i><span><b>Turniere</b><small>K.-o.-Cups für Freunde und alle</small></span><i data-i="next"></i></button>
     <button class="nav" style="--i:3" data-a="kits"><i data-i="shirt"></i><span><b>Umkleide</b><small>Spieler, Trikot und Schuhe</small></span><i data-i="next"></i></button>
     <button class="nav" style="--i:4" data-a="go:rank"><i data-i="cup"></i><span><b>Rangliste</b><small>Die besten Spieler weltweit</small></span><i data-i="next"></i></button>
@@ -29,6 +29,7 @@
   </nav>
   <div class="hole"></div>
   <aside id="form"></aside>
+  <button id="groupChip" data-a="go:friends"></button>
   <div id="fast"><button class="mode" data-a="quick:1"><span class="pic"><img src="/client/assets/menu/m1.webp" alt="" loading="lazy" decoding="async"></span><b>1 gegen 1</b><small>Rangliste, Gegner suchen</small></button><button class="mode" data-a="quick:2"><span class="pic"><img src="/client/assets/menu/m2.webp" alt="" loading="lazy" decoding="async"></span><b>2 gegen 2</b><small>Rangliste, allein oder im Team</small></button><button class="mode" data-a="quick:duel"><span class="pic"><img src="/client/assets/menu/duel.webp" alt="" loading="lazy" decoding="async"></span><b>Freistoß-Duell</b><small>Online, 5 Schüsse</small></button><button class="mode" data-a="against:1"><span class="pic"><img src="/client/assets/menu/bots.webp" alt="" loading="lazy" decoding="async"></span><b>Gegen Bots</b><small>Allein üben, auch ohne Internet</small></button></div>
   <footer id="foot"><div class="deskonly"><span><kbd>Klick</kbd>Auswählen</span><span><kbd>Esc</kbd>Zurück</span></div><span id="net">Verbinde …</span></footer>
 </main>
@@ -42,13 +43,17 @@
   <div class="hole"></div>
 </main>
 
-<main id="friends" class="screen page">
-  <header class="bar"><button class="back" data-a="back" aria-label="Zurück"><i data-i="back"></i></button><h1>Freunde</h1></header>
-  <div class="pair">
-    <section class="sheet"><h2>Lobby eröffnen</h2><p>Du bekommst einen Code zum Weitergeben. Freie Plätze können Bots übernehmen.</p><div class="seg" id="newMode"><button data-a="newMode:1">1 gegen 1</button><button data-a="newMode:2">2 gegen 2</button><button data-a="newMode:duel">Freistoß</button></div><button data-a="create" class="primary">Lobby eröffnen</button></section>
-    <section class="sheet"><h2>Mit Code beitreten</h2><p>Gib den Code ein, den du bekommen hast.</p><input id="code" maxlength="6" placeholder="ABC234" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Lobby-Code"><button data-a="code" class="primary">Beitreten</button></section>
-  </div>
+<main id="friends" class="screen">
+  <header class="bar"><button class="back" data-a="back" aria-label="Zurück"><i data-i="back"></i></button><h1>Freunde</h1><button id="palId" data-a="palMine" aria-label="Deine Spieler-ID kopieren"><span>Deine Spieler-ID</span><b>–</b><i data-i="copy"></i></button></header>
   <div class="hole"></div>
+  <div class="seg" id="palTabs"><button data-a="palTab:0">Freunde</button><button data-a="palTab:1">Anfragen<em class="count"></em></button><button data-a="palTab:2">Suchen</button><button data-a="palTab:3">Zuletzt</button></div>
+  <div id="palMain"><p id="palNote" role="status"></p><div class="row" id="palFind"><input id="palQ" maxlength="24" placeholder="Name oder Spieler-ID" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" aria-label="Name oder Spieler-ID"><button data-a="palFind" class="primary">Suchen</button></div><div id="palBody"></div></div>
+  <div id="palCard"><div></div></div>
+  <aside id="palSide">
+    <section class="sheet" id="partyBox"></section>
+    <section class="sheet" id="codeBox"><h2>Private Lobby</h2><div class="seg" id="newMode"><button data-a="newMode:1">1 gegen 1</button><button data-a="newMode:2">2 gegen 2</button><button data-a="newMode:duel">Freistoß</button></div><button data-a="create">Lobby eröffnen</button><div class="row"><input id="code" maxlength="6" placeholder="ABC234" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Lobby-Code"><button data-a="code">Beitreten</button></div></section>
+  </aside>
+  <button id="palStrip" data-a="palTab:4"></button>
 </main>
 
 <main id="cups" class="screen page">
@@ -82,7 +87,7 @@
 </main>
 
 <main id="lobby" class="screen">
-  <header class="bar"><button class="back" data-a="menu" aria-label="Lobby verlassen"><i data-i="back"></i></button><h1 id="lobbyTitle">Lobby</h1><div id="lobbyCode"><span>Code</span><b></b><button data-a="invite" id="inviteBtn"><i data-i="share"></i>Einladen</button></div></header>
+  <header class="bar"><button class="back" data-a="menu" aria-label="Lobby verlassen"><i data-i="back"></i></button><h1 id="lobbyTitle">Lobby</h1><div id="lobbyCode"><span>Code</span><b></b><button data-a="palPick:lobby" id="inviteBtn"><i data-i="share"></i>Einladen</button></div></header>
   <div class="hole"></div>
   <div id="slots"></div>
   <p id="lobbyInfo" role="status"></p>
@@ -178,6 +183,8 @@
 <div id="pause"><div class="panel"><h1>Pause</h1><p id="pauseText"></p><button data-a="resume" class="primary">Weiterspielen</button><button data-a="options">Einstellungen</button><button data-a="menu" id="quitBtn">Match verlassen</button></div></div>
 <div id="seek" role="status"><i class="spin"></i><div><b></b><small></small></div><strong></strong><button data-a="practice" id="practiceBtn">Üben</button><button data-a="unseek" aria-label="Suche abbrechen"><span>Abbrechen</span><i data-i="close"></i></button></div>
 <div id="cupCall" role="status"><i class="spin"></i><div><b></b><small></small></div><strong data-due="me"></strong><button data-a="cupMine" class="ctree" aria-label="Turnierbaum öffnen"><i data-i="tree"></i></button><button data-a="cupReady" id="cupReadyBtn" class="primary">Bereit</button></div>
+<div id="inv" role="status"></div>
+<div id="palPick" role="dialog" aria-modal="true"><div></div></div>
 <div id="cupPick" role="dialog" aria-modal="true"><div></div></div>
 <div id="found" role="alertdialog" aria-labelledby="foundTitle"><div><h1 id="foundTitle">Match gefunden</h1><p id="foundLine"></p><b id="foundN"></b><i class="gauge"><u></u></i><div id="pips"></div><div class="row"><button data-a="accept:1" class="primary">Annehmen</button><button data-a="accept:0">Ablehnen</button></div></div></div>
 <div id="veil" aria-hidden="true"><i></i><i></i><i></i></div>

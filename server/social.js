@@ -51,7 +51,7 @@ export class Social {
   handle(c, d, now = Date.now()) {
     const no = t => { if (t) c.send?.('err', t); }, f = this.friends;
     if (!f.loaded) { if (d.a !== 'hello' && d.a !== 'at') return no(DOWN); if (!f.fault) f.ready.then(() => c.send && f.loaded && this.handle(c, d)); return; }
-    if (d.a === 'hello') { if (!c.room && !c.ticket) { this.rooms.dress(c, d); c.named = String(d.name ?? '').trim() ? 1 : 0; } c.soc = 1; if (c.named) f.face(c.pid, c.name, c.look); this.full.add(c.pid); this.shown.delete(c); this.due = 0; return; }
+    if (d.a === 'hello') { const name = String(d.name ?? '').trim(); if (!c.room && !c.ticket) this.rooms.dress(c, d); c.named = name && (c.named || !c.room && !c.ticket || name.slice(0, 12) === c.name) ? 1 : 0; c.soc = 1; if (c.named) f.face(c.pid, c.name, c.look); this.full.add(c.pid); this.shown.delete(c); this.due = 0; return; }
     if (d.a === 'at') { c.at = ['menu', 'solo', 'back'].includes(d.v) ? d.v : 'menu'; return; }
     if (!this.allow(c, 'any', now)) return no('Das ging etwas zu schnell. Bitte kurz warten.'); this.due = 0;
     if (d.a === 'find') return this.find(c, d, now); if (d.a === 'take' || d.a === 'pass' || d.a === 'undo') return this.answer(c, d, now); if (d.a === 'group') return this.lead(c, d);

@@ -15,7 +15,7 @@ export function seekLine(s, sec) {
 }
 /** Warum die Suche zu Ende ist. left: Sperre in Sekunden */
 export function offText(why, left = 0) {
-  const t = { missed: 'Match nicht rechtzeitig angenommen.', declined: 'Match abgelehnt.', left: 'Du hast das Match vor dem Anpfiff verlassen.', gone: 'Suche beendet: Verbindung war zu lange weg.', twin: 'Dieses Profil sucht jetzt in einem anderen Fenster.', closing: 'Der Server startet neu. Bitte gleich noch einmal suchen.', mate: 'Suche beendet: Dein Mitspieler hat abgebrochen oder nicht angenommen.' }[why] || '';
+  const t = { missed: 'Match nicht rechtzeitig angenommen.', declined: 'Match abgelehnt.', left: 'Du hast das Match vor dem Anpfiff verlassen.', gone: 'Suche beendet: Verbindung war zu lange weg.', twin: 'Dieses Profil sucht jetzt in einem anderen Fenster.', closing: 'Der Server startet neu. Bitte gleich noch einmal suchen.', group: 'Suche beendet: Eure Gruppe hat sich geändert.', mate: 'Suche beendet: Dein Mitspieler hat abgebrochen oder nicht angenommen.' }[why] || '';
   return why === 'lock' || left > 0 ? `${t} Neue Suche in ${left < 90 ? `${left} Sekunden` : `${Math.ceil(left / 60)} Minuten`} möglich.`.trim() : t;
 }
 export const foundLine = s => (s.me ? (s.need - s.yes > 1 ? `Dabei. Warte auf ${s.need - s.yes} Spieler …` : 'Dabei. Warte auf den letzten Spieler …') : `Rangliste ${NAME[s.mode] || ''}`);
