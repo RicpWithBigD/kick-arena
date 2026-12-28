@@ -20,7 +20,7 @@ Stand 28.12.2026 (Fair Play 1.0). Grundsatz: Der Server rechnet das Spiel, der B
 | Verbindungsflut, auch über viele IPv6-Adressen | Grenze je Anschluss (IPv6 je /64-Netz), je Minute und je Nachrichtenzahl | `server/app.js` | Test, Angriff über Verbindung |
 | Speicher füllen | feste Obergrenzen und Fristen für jede Datei (`KEEP`) | `server/cases.js`, `messages.js` | Test |
 
-„Test“ heißt automatischer Test, „Angriff über Verbindung“ heißt: `npm run angriff` hat es an einem eigenen, frisch gestarteten Server auf diesem Rechner versucht. **Am öffentlichen Server ist davon nichts angegriffen worden.**
+„Test“ heißt automatischer Test, „Angriff über Verbindung“ heißt: `npm run angriff` hat es an einem eigenen, frisch gestarteten Server auf diesem Rechner versucht. Am öffentlichen Server gab es nur einzelne Anfragen mit eigenen Testprofilen (gefälschtes Ergebnis, Moderation ohne Zugang, Name „Admin“, interne Dateien, eine kurze Nachrichtenflut im Chat), keine Verbindungsfluten und keine Codeversuche.
 
 ## Auffälligkeiten
 Der Server merkt sich nur, was ein unverändertes Spiel nie tut. Ein Hinweis entsteht erst bei zwei unabhängigen Anzeichen oder einem sehr deutlichen. Schlechte Leitungen (bis 100 Bilder Aussetzer, 9 bis 144 Bilder je Sekunde) lösen im Test keinen Hinweis aus. Hinweise landen bei der Moderation und haben sonst keine Wirkung.
