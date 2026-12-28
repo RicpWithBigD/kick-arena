@@ -18,9 +18,11 @@ export const sorted = l => { const by = (a, b) => (a.name + a.id < b.name + b.id
 /** Wie jemand zu mir steht: 'friend' | 'in' (hat angefragt) | 'out' (angefragt) | 'block' | '' */
 export const bond = (d, id) => (['friends', 'in', 'out', 'blocks'].find(k => d?.[k].some(p => p.id === id)) || '').replace('friends', 'friend').replace('blocks', 'block');
 
-const face = p => `<span class="hex tier${p.rk >= 0 ? Math.floor(p.rk / 3) : -1}"><img alt="" data-look="${esc((p.look || [0, 0, 0, 0, 0]).join('.'))}"></span>`;
+export const face = p => `<span class="hex tier${p.rk >= 0 ? Math.floor(p.rk / 3) : -1}"><img alt="" data-look="${esc((p.look || [0, 0, 0, 0, 0]).join('.'))}"></span>`;
 const under = p => [p.rk >= 0 ? rankByCode(p.rk | 0).name : `Stufe ${p.lv | 0}`, titleName(p.title)].filter(Boolean).join(' · ');
 const btn = (a, text, cls = '', label = '') => `<button data-a="${a}"${cls ? ` class="${cls}"` : ''}${label ? ` aria-label="${esc(label)}"` : ''}>${text}</button>`;
+/** Knopf „Nachricht“ mit der Zahl der ungelesenen. n: Zahl */
+export const sayBtn = (p, n = 0, word = 0) => btn(`talk:${esc(p.id)}`, `${icon('chat')}${word ? '<span>Nachricht</span>' : ''}${n ? `<em class="count">${n > 99 ? '99+' : n | 0}</em>` : ''}`, word ? 'say' : 'x say', `${p.name} schreiben${n ? `, ${n | 0} ungelesen` : ''}`);
 /** Eine Zeile. line: zweite Zeile (fertiges HTML) · acts: Knöpfe rechts */
 const row = (p, line, acts, x) => `<li class="pal s-${x.st || 'none'}${x.sel === p.id ? ' sel' : ''}"><button class="pmain" data-a="pal:${esc(p.id)}" aria-label="${esc(p.name)}, Einzelheiten">${face(p)}<span><b>${esc(p.name)}</b><small>${line}</small></span></button>${acts ? `<span class="pacts">${acts}</span>` : ''}</li>`;
 
@@ -36,7 +38,7 @@ const none = (title, text, acts = '') => `<div class="none">${icon('friends')}<b
 export function palsView(d, x) {
   if (!d) return '<p class="empty">Freunde werden geladen …</p>'; const { on, off } = sorted(d.friends), l = (a, f) => `<ul class="pals">${a.map(f).join('')}</ul>`;
   if (!d.friends.length) return none('Noch keine Freunde', 'Suche Mitspieler über ihren Namen oder ihre Spieler-ID. Wer zuletzt mit dir gespielt hat, steht unter „Zuletzt“.', btn('palTab:2', 'Spieler suchen', 'primary') + btn('palTab:3', 'Zuletzt gespielt'));
-  return head('Online', on.length) + (on.length ? l(on, p => row(p, status(p), joinBtn(p, 'group', x), { ...x, st: kind(p) })) : '<p class="quietline">Gerade ist niemand online. Lade Freunde über einen Lobby-Code ein.</p>') + (off.length ? head('Offline', off.length) + l(off, p => row(p, esc(statusLine(p)), '', { ...x, st: 'off' })) : '');
+  return head('Online', on.length) + (on.length ? l(on, p => row(p, status(p), sayBtn(p, x.un?.(p.id)) + joinBtn(p, 'group', x), { ...x, st: kind(p) })) : '<p class="quietline">Gerade ist niemand online. Lade Freunde über einen Lobby-Code ein.</p>') + (off.length ? head('Offline', off.length) + l(off, p => row(p, esc(statusLine(p)), sayBtn(p, x.un?.(p.id)), { ...x, st: 'off' })) : '');
 }
 /** Tab „Anfragen“ */
 export function asksView(d, x) {
@@ -71,17 +73,17 @@ export function cardView(c, d, x) {
   const p = { ...c, ...d?.friends.find(q => q.id === c.id) }, b = bond(d, c.id), id = esc(c.id), pal = b === 'friend', r = m => { const e = c.r?.[m]; if (!e) return ''; const i = rankInfo(e); return `<div class="tier${i.tier}">${badge(i.code, e.n)}<span><small>${MODE[m]}</small><b>${i.name}</b></span></div>`; }, cell = (v, t) => `<div><b>${v | 0}</b><span>${t}</span></div>`;
   return `<header>${face(p)}<div><b>${esc(p.name)}</b><small>${[`Stufe ${p.lv | 0}`, titleName(p.title)].filter(Boolean).join(' · ')}</small><button class="pid" data-a="palCopy:${id}" aria-label="Spieler-ID ${id} kopieren">${id}</button></div>${btn('pal:', icon('close'), 'x', 'Karte schließen')}</header>
     ${pal ? `<p class="pstat s-${kind(p)}">${status(p)}</p>` : c.met ? `<p class="pstat">${c.met.same ? 'Zusammen gespielt' : 'Gegeneinander gespielt'} ${ago(c.met.t)}</p>` : ''}<div class="pranks">${r('1')}${r('2')}</div>${pal || c.me ? `<div class="pnums">${cell(c.n, 'Spiele')}${cell(c.w, 'Siege')}${cell(c.g, 'Tore')}${cell(c.cups, 'Turniere')}</div>` : ''}
-    ${c.me ? '' : `<div class="pdo">${pal ? joinBtn(p, 'group', x) : askBtn(d, p)}${pal ? btn(`palEnd:${id}`, 'Freundschaft beenden', 'quiet').replace('<button', '<button id="palEndBtn"') : ''}${b === 'block' ? btn(`palFree:${id}`, 'Freigeben') : btn(`palBlock:${id}`, 'Blockieren', 'quiet danger').replace('<button', '<button id="palBlockBtn"')}</div>`}`;
+    ${c.me ? '' : `<div class="pdo">${pal ? joinBtn(p, 'group', x) + sayBtn(p, x.un?.(p.id), 1) : askBtn(d, p)}${pal ? btn(`palEnd:${id}`, 'Freundschaft beenden', 'quiet').replace('<button', '<button id="palEndBtn"') : ''}${b === 'block' ? btn(`palFree:${id}`, 'Freigeben') : btn(`palBlock:${id}`, 'Blockieren', 'quiet danger').replace('<button', '<button id="palBlockBtn"')}${btn(`chatReport:${id}`, 'Melden', 'quiet')}</div>`}`;
 }
 
 // ---------- Gruppe ----------
 /** Vier Plätze der Gruppe mit allem, was man dort tun darf. g: null oder Nachricht des Servers · seek: läuft gerade eine Suche */
-export function partyView(g, seek = 0) {
+export function partyView(g, seek = 0, un = 0) {
   const boss = !g || g.lead === g.me, l = g?.m || [], n = l.length, free = Math.max(0, (g?.max || 4) - n), wait = g?.out || [];
   const cards = l.map(p => `<li class="${p.id === g.me ? 'mine ' : ''}${p.on ? '' : 'gone'}">${face(p)}<span><b>${esc(p.name)}</b><small>${p.on ? p.id === g.me ? 'Du' : esc(statusLine(p).split(' · ')[0]) : 'Verbindung weg'}</small></span>${p.id === g.lead ? `<i class="lead" title="Leitet die Gruppe">${icon('crown')}</i>` : boss ? `<span class="pacts">${p.on ? btn(`grp:lead.${esc(p.id)}`, icon('crown'), 'x', `${p.name} die Leitung geben`) : ''}${btn(`grp:kick.${esc(p.id)}`, icon('close'), 'x', `${p.name} aus der Gruppe entfernen`)}</span>` : ''}</li>`).join('');
   const open = Array.from({ length: free }, (_, i) => (wait[i] ? `<li class="wait"><span><b>${esc(wait[i].name)}</b><small>Eingeladen, wartet auf Antwort</small></span>${wait[i].inv ? btn(`palUndo:${esc(wait[i].inv)}`, icon('close'), 'x', `Einladung an ${wait[i].name} zurücknehmen`) : ''}</li>` : `<li class="free">${btn('palPick:group', `${icon('plus')}<span>Einladen</span>`)}</li>`)).join('');
   const line = n < 2 ? 'Zu zweit geht es gemeinsam in die Rangliste, bis zu viert in eine private Lobby.' : seek ? 'Eure Gruppe sucht gerade ein Match.' : !boss ? `${esc(l.find(p => p.id === g.lead)?.name)} leitet die Gruppe und startet.` : n > 2 ? 'Zu dritt oder viert spielt ihr in einer privaten Lobby.' : 'Bereit für 2 gegen 2.';
-  return `<h2>Gruppe <small>${n} von ${g?.max || 4}</small></h2><ul class="party">${cards}${open}</ul><p class="quietline">${line}</p>${n > 1 && boss && !seek ? `<div class="pgo">${n === 2 ? btn('grp:rank', 'Rangliste 2 gegen 2', 'primary') : ''}${btn('grp:lobby', 'Lobby für alle', n > 2 ? 'primary' : '')}</div>` : ''}${g ? btn('grp:leave', n > 1 ? 'Gruppe verlassen' : 'Gruppe auflösen', 'quiet') : ''}`;
+  return `<h2>Gruppe <small>${n} von ${g?.max || 4}</small></h2><ul class="party">${cards}${open}</ul><p class="quietline">${line}</p>${n > 1 ? btn('chat:g', `${icon('chat')}<span>Gruppenchat</span>${un ? `<em class="count">${un | 0}</em>` : ''}`, 'gchat') : ''}${n > 1 && boss && !seek ? `<div class="pgo">${n === 2 ? btn('grp:rank', 'Rangliste 2 gegen 2', 'primary') : ''}${btn('grp:lobby', 'Lobby für alle', n > 2 ? 'primary' : '')}</div>` : ''}${g ? btn('grp:leave', n > 1 ? 'Gruppe verlassen' : 'Gruppe auflösen', 'quiet') : ''}`;
 }
 /** Kurzfassung für Hauptmenü und Handy */
 export function stripView(g, full = 1) { const n = g?.m.length || 0; return n > 1 ? `<span class="heads">${g.m.map(face).join('')}</span><span><b>Gruppe ${n} von ${g.max}</b><small>${g.m.filter(p => p.id !== g.me).map(p => esc(p.name)).join(', ')}</small></span>${icon('next')}` : full ? `${icon('friends')}<span><b>Gruppe und Lobby</b><small>Zusammen spielen, Code eingeben</small></span>${icon('next')}` : ''; }

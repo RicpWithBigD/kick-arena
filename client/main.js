@@ -26,6 +26,7 @@ import { RANKED, emptyProgress, placed, rankCode } from '../shared/progress.js';
 import { cupsView, cupMeta, cupState, entrants, joinBar, treeView, honours, roundsView, roundTabs, roundNow, gamesView, matchView, callLine, cupStake, cupAfter, prizeView, inCup, myMatch } from './cup.js';
 import { champion, roundName } from '../shared/cup.js';
 import { createFriends } from './friends.js';
+import { createChat } from './chat.js';
 import { boardView, tiersView, rankCard, achieveView, overview, titleOptions, nextReward, gainView } from './ladder.js';
 
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -53,7 +54,7 @@ const wipe = () => { if (calm.matches) return; const e = $('#wipe'); e.classList
 const PLACE = { kit: 'kit', game: 'game', lobby: 'line', versus: 'versus', result: 'end', cup: 'cup' }, place = n => PLACE[n] || 'home';
 function show(name) {
   const old = screen; if (old === 'kit' && name !== 'kit') world?.showcase(null); if (place(old) !== place(name)) veil(); screen = name;
-  if (old === 'cup' && name !== 'cup') { cupSend('away'); pickCup(''); } for (const s of ['main', 'play', 'friends', 'cups', 'cupnew', 'cup', 'lobby', 'versus', 'rank', 'profile', 'options', 'result', 'kit']) $('#' + s).classList.toggle('on', s === name); $('#hud').classList.toggle('on', name === 'game'); input.playing = name === 'game'; if (name !== 'game') pause(false); draw(name); drawSeek(); drawCall(); pals.tellAt(); pals.drawInv(); pals.drawPick(); cast();
+  if (old === 'cup' && name !== 'cup') { cupSend('away'); pickCup(''); } for (const s of ['main', 'play', 'friends', 'cups', 'cupnew', 'cup', 'lobby', 'versus', 'rank', 'profile', 'options', 'result', 'kit']) $('#' + s).classList.toggle('on', s === name); $('#hud').classList.toggle('on', name === 'game'); input.playing = name === 'game'; if (name !== 'game') pause(false); draw(name); drawSeek(); drawCall(); pals.tellAt(); pals.drawInv(); pals.drawPick(); chat.moved(); cast();
 }
 let veilT = 0; const veil = () => { if (calm.matches) return; const e = $('#veil'); e.classList.remove('on'); void e.offsetWidth; e.classList.add('on'); clearTimeout(veilT); veilT = setTimeout(() => e.classList.remove('on'), 900); };
 const draw = name => { ({ main: drawMain, play: drawPlay, friends: drawFriends, cups: openCups, cupnew: drawCupNew, cup: drawCup, lobby: drawLobby, versus: drawVersus, rank: openRank, profile: drawProfile, result: drawResult })[name]?.(); };
@@ -73,7 +74,7 @@ function cast() {
 }
 /** Kulisse der Menüs: gewähltes Stadion, Fans in den eigenen Farben, leerer Platz. */
 function idle() { game = null; director.reset(null); world.stadium.board(null); ground(opt.venue < 0 ? world.venue : opt.venue); world.colors(pickKits(opt.kit, opt.rival < 0 ? null : opt.rival)); }
-function pause(on) { paused = on && screen === 'game'; $('#pause').classList.toggle('on', paused); $('#pauseText').textContent = game && !game.solo ? 'Online läuft das Match weiter.' + (lobby?.cup ? ' Verlassen bedeutet Aufgeben: Dein Gegner kommt weiter.' : '') : ''; if (paused) $('#pause button').focus(); }
+function pause(on) { paused = on && screen === 'game'; $('#pause').classList.toggle('on', paused); $('#pauseText').textContent = game && !game.solo ? 'Online läuft das Match weiter.' + (lobby?.cup ? ' Verlassen bedeutet Aufgeben: Dein Gegner kommt weiter.' : '') : ''; if (paused) $('#pause button').focus(); else chat.moved(); }
 const teamName = t => getKit(game.kits[t]).name + (t && game.kits[0] >> 1 === game.kits[1] >> 1 ? ' 2' : '');
 /** Teamfarbe für Flächen auf dunklem Grund: Sehr dunkle Trikots zeigen ihre Zweitfarbe. */
 const tint = k => { const lum = c => ((c >> 16) * 0.3 + (c >> 8 & 255) * 0.59 + (c & 255) * 0.11), q = getKit(k); return css([q.jersey, q.second, q.trim, 0x8fb6ff].find(c => lum(c) > 48)); };
@@ -189,9 +190,9 @@ function frame(now) {
     let tap = false; const held = !!seek && seek.st === 'found', run = screen === 'game' ? game : null, cam = cameraFor(game?.cur), stop = (paused || held) && game?.solo;
     if (game && screen === 'game' && !paused && !(held && game.solo)) {
       const ph = game.cur?.ph, r = input.read(dt, cam.fwd, ph === 'play' || ph === 'fk' || ph === 'duel', () => world.pick(input.mouse.x, input.mouse.y, game.cur?.duel ? L : cam.dir * L), along); aim = r.target; tap = r.tap;
-    } else input.menu($$(held ? '#found.on button' : $('#cupPick').classList.contains('on') ? '#cupPick button' : $('#palPick').classList.contains('on') ? '#palPick button' : '#pause.on button, .screen.on button:not(:disabled), #inv.on button:not(:disabled), #seek.on button, #cupCall.on button').filter(b => b.offsetParent), back);
+    } else input.menu($$(held ? '#found.on button' : chat.open === 'full' ? '#chat.on button:not(:disabled)' : $('#cupPick').classList.contains('on') ? '#cupPick button' : $('#palPick').classList.contains('on') ? '#palPick button' : '#pause.on button, .screen.on button:not(:disabled), #inv.on button:not(:disabled), #seek.on button, #cupCall.on button').filter(b => b.offsetParent), back);
     const idle = { ...input.state, x: 0, z: 0, s: 0 }, v = stop ? game.cur : run?.update(dt, () => (screen === 'game' && !paused ? input.state : idle));
-    if (seek) tickSeek(now); if (now > cupTick) { cupTick = now + 200; tickCup(now); pals.tick(now); } if (screen === 'versus') tickVersus(now);
+    if (seek) tickSeek(now); if (now > cupTick) { cupTick = now + 200; tickCup(now); pals.tick(now); chat.tick(now); } if (screen === 'versus') tickVersus(now);
     if (v && !stop) for (const e of run.events) onEvent(e, v);
     let shot = null; if (v?.ph === 'cd' && director.ph === 'goal') world.snapCam = true;      // Anstoß: Alle stehen neu, also Schnitt statt Kamerafahrt über den Platz
     if (game && v && !stop) {
@@ -221,14 +222,14 @@ function measure(now, js) {
 // ---------- Netzwerk ----------
 const net = new Net({
   state(on, resumed) {
-    $('#net').classList.toggle('up', on); if (on) pals.redraw(); else pals.lost(); if (!on) { if (screen === 'lobby') $('#lobbyInfo').textContent = 'Verbindung unterbrochen, verbinde neu …'; drawSeek(); return; }
+    $('#net').classList.toggle('up', on); if (on) pals.redraw(); else pals.lost(); chat.redraw(); if (!on) { if (screen === 'lobby') $('#lobbyInfo').textContent = 'Verbindung unterbrochen, verbinde neu …'; drawSeek(); return; }
     if (!resumed && seek) { endSeek(); say('Die Suche wurde beendet, weil die Verbindung weg war.'); }
     if (!resumed && lobby?.cup && (game || screen === 'versus' || screen === 'result')) { say('Der Server hat neu gestartet. Dein Turnier geht weiter.'); toCup(lobby.cup.code); return; }
     if (!on || resumed || !cup) { /* nichts zu tun */ } else if (screen === 'cup') cupSend('see', { code: cup.code });
     if (!resumed && game && !game.solo) { say('Das Match ist nicht mehr verfügbar.'); toMenu(); } else if (!resumed && lobby) { lobby = null; if (screen === 'lobby' || screen === 'versus') { say('Die Lobby gibt es nicht mehr.'); toMenu(); } else drawResult(); }
   },
   hi(d) { const have = store.get('key', ''); if (d.key && have !== d.key && /^[0-9a-f]{48}$/.test(have)) return void setTimeout(() => net.renew());      // zwei Tabs beim ersten Besuch: Der zuerst gespeicherte Schlüssel gilt, sonst hätte dieser Tab eine ID, die morgen niemand mehr hat.
-    if (d.key) store.set('key', d.key); pals.hello(); }, social: d => pals.on.social(d), pals: d => pals.on.pals(d), invites: d => pals.on.invites(d), group: d => pals.on.group(d), found: d => pals.on.found(d), card: d => pals.on.card(d),
+    if (d.key) store.set('key', d.key); pals.hello(); chat.hello(); }, chats: d => chat.on.chats(d), msg: d => chat.on.msg(d), sent: d => chat.on.sent(d), chatno: d => chat.on.chatno(d), thread: d => chat.on.thread(d), chatat: d => chat.on.chatat(d), social: d => pals.on.social(d), pals: d => pals.on.pals(d), invites: d => pals.on.invites(d), group: d => pals.on.group(d), found: d => pals.on.found(d), card: d => pals.on.card(d),
   me(d) {
     profile = d; if (d.last?.cup) { prize = d.last; if (screen === 'cup') drawCup(); } else if (d.last) gained = d.last; myLv = levelOf(d.xp).lv; store.set('xp', d.xp); const fit = fitLook(opt.look, myLv); if (fit !== opt.look) { opt.look = fit; store.set('look', JSON.stringify(fit)); }
     if (!$('#name').value && d.name) { $('#name').value = d.name; store.set('name', d.name); pals.hello(); } if (screen !== 'game') draw(screen); },
@@ -377,7 +378,7 @@ function drawResult() {
   const mine = lobby?.players.find(p => p.id === net.id), b = $('#againBtn'); b.textContent = r.solo ? 'Noch einmal' : 'Revanche'; b.style.display = r.solo || lobby ? '' : 'none'; b.disabled = !r.solo && (!!mine?.again || (r.ranked && lobby?.players.length < lobby?.size)); $('#toLobby').style.display = lobby || r.ranked ? '' : 'none'; $('#toLobby').textContent = r.ranked ? (mine?.duo ? 'Zum Team' : 'Neuer Gegner') : 'Zur Lobby'; $('#resLive').textContent = r.solo ? '' : lobby ? rematchLine(lobby, net.id) : 'Die Lobby ist geschlossen';
 }
 /** Zurück mit Esc, der Taste B am Controller oder dem Pfeil oben links. Lobby und Ergebnis verlässt man nur bewusst über die Knöpfe. */
-function back() { if (seek?.st === 'found') return; if (cupPick) return pickCup(''); if (pals.back()) return; if (['cup', 'cupnew'].includes(screen)) return show('cups'); if ($('#options').classList.contains('on')) closeOptions(); else if (screen === 'kit') act.kitDone(); else if (['play', 'friends', 'cups', 'rank', 'profile'].includes(screen)) show('main'); else if (screen === 'lobby' && lobby?.quick) toMenu(); }
+function back() { if (seek?.st === 'found') return; if (chat.back()) return; if (cupPick) return pickCup(''); if (pals.back()) return; if (['cup', 'cupnew'].includes(screen)) return show('cups'); if ($('#options').classList.contains('on')) closeOptions(); else if (screen === 'kit') act.kitDone(); else if (['play', 'friends', 'cups', 'rank', 'profile'].includes(screen)) show('main'); else if (screen === 'lobby' && lobby?.quick) toMenu(); }
 /** Löschen erst beim zweiten Druck. */
 function sure(id, f, ask = 'Wirklich löschen? Nicht umkehrbar') { const b = $(id); if (b.dataset.sure) { delete b.dataset.sure; b.textContent = b.dataset.was; f(); return; } b.dataset.was = b.textContent; b.dataset.sure = 1; b.textContent = ask; setTimeout(() => { if (b.dataset.sure) { delete b.dataset.sure; b.textContent = b.dataset.was; } }, 5000); }
 
@@ -417,17 +418,19 @@ function bind(v) {
   const [a, s] = v.split('.'); if (s === 'pad' && !input.pad()) return say('Kein Controller verbunden. Einmal eine Taste am Controller drücken.');
   input.listen(a, s === 'pad' ? s : +s, (ok, note) => { if (ok) { store.set('keys', JSON.stringify(input.binds)); refreshKeys(); } if (note) say(note); drawBinds(); }); drawBinds();
 }
-const refreshKeys = () => { if (game && game.mode !== 'duel') $('#keys').innerHTML = input.help().map(([k, v]) => `<span><b>${esc(k)}</b>${v}</span>`).join(''); };
+const refreshKeys = () => { if (game && game.mode !== 'duel') $('#keys').innerHTML = [...input.help(), ...(!game.solo && chat.can ? [['Enter', 'Chat']] : [])].map(([k, v]) => `<span><b>${esc(k)}</b>${v}</span>`).join(''); };
 function openOptions() { before = paused ? 'pause' : screen; drawBinds(); if (before === 'pause') { $('#options').classList.add('on'); $('#pause').classList.remove('on'); } else show('options'); }
 function closeOptions() { if (input.capture) input.finish(false); if (before === 'pause') { $('#options').classList.remove('on'); $('#pause').classList.add('on'); } else show(before); }
 const drawLevel = () => $$('#level button').forEach(b => b.classList.toggle('on', +b.dataset.a.slice(6) === opt.level));
 /** Freunde, Gruppe und Einladungen (friends.js) */
 const pals = createFriends({ kept: () => !!store.get('key', ''),
   net, say, sure, put, sound, phone, who, show, cast, name: () => $('#name').value.trim(), look: () => ({ pad: input.pad() ? 1 : 0, kit: opt.kit, nr: opt.nr, look: opt.look }), screen: () => screen, seek: () => seek, solo: () => !!game?.solo && screen === 'game',
-  lobby: () => (lobby && !lobby.quick && !lobby.ranked && !lobby.cup ? lobby : null), busy: () => (!!game && !game.solo) || screen === 'versus' || seek?.st === 'found', enter: () => { enterT = performance.now() + 6000; }, group: () => { if (screen === 'play') drawPlay(); },
+  lobby: () => (lobby && !lobby.quick && !lobby.ranked && !lobby.cup ? lobby : null), busy: () => (!!game && !game.solo) || screen === 'versus' || seek?.st === 'found', enter: () => { enterT = performance.now() + 6000; }, group: () => { if (screen === 'play') drawPlay(); chat.redraw(); }, unread: id => chat.unread(id), unreadGroup: () => chat.count('g'),
 });
+/** Chat (chat.js) */
+const chat = createChat({ net, say, sure, put, sound, phone, show, pals, screen: () => screen, online: () => !!game && screen === 'game' && net.online, paused: () => paused, lobby: () => (lobby && !lobby.quick && !lobby.ranked && !lobby.cup ? lobby : null), still: () => { input.keys = {}; input.hits = {}; input.charge = 0; }, taken: c => Object.values(input.binds.keys).some(l => l.includes(c)) });
 const act = {
-  ...pals.act, quick: m => (RANKED.includes(m) ? search(m) : join({ kind: 'quick', mode: m })), unseek: () => net.send('unseek'), accept: v => seek?.id && net.send('accept', { id: seek.id, yes: +v }), practice: () => seek && solo(seek.mode), seekDuo: () => search('2', 1), create: () => join({ kind: 'create', mode: opt.lobbyMode }), go: show, back, against: v => { opt.bots = +v; store.set('vs', v); if (screen === 'play') drawPlay(); else show('play'); }, pick: m => (opt.bots ? solo(m) : act.quick(m)), newMode: m => { opt.lobbyMode = m; store.set('lobbyMode', m); drawFriends(); },
+  ...pals.act, ...chat.act, quick: m => (RANKED.includes(m) ? search(m) : join({ kind: 'quick', mode: m })), unseek: () => net.send('unseek'), accept: v => seek?.id && net.send('accept', { id: seek.id, yes: +v }), practice: () => seek && solo(seek.mode), seekDuo: () => search('2', 1), create: () => join({ kind: 'create', mode: opt.lobbyMode }), go: show, back, against: v => { opt.bots = +v; store.set('vs', v); if (screen === 'play') drawPlay(); else show('play'); }, pick: m => (opt.bots ? solo(m) : act.quick(m)), newMode: m => { opt.lobbyMode = m; store.set('lobbyMode', m); drawFriends(); },
   bot: v => net.send('set', { bot: v.split('.').map(Number) }), kick: id => net.send('kick', { id }), lobbyLevel: l => net.send('set', { level: +l }), board: m => { ladder.mode = m; ladder.data = null; ladder.view = 0; if (screen === 'rank') { ask(); drawRank(); } else show('rank'); }, ranks: v => { ladder.view = +v; $('#rankBody').scrollTop = 0; drawRank(); }, page: p => { ask(p === 'me' ? p : +p); $('#rankBody').scrollTop = 0; }, stats: v => { profTab = +v; $('#profBody').scrollTop = 0; drawProfile(); },
   link: () => (net.online ? net.send('link') : say('Server nicht erreichbar')), secret, claim: () => { const c = $('#claimCode').value.trim(), k = /^(?:KA-)?([0-9a-f]{48})$/i.exec(c)?.[1].toLowerCase(); if (c.length === 8 || k) { const go = () => net.send('claim', k ? { key: k } : { code: c }); if (profile?.xp) sure('#claimBtn', go, 'Ersetzt das Profil auf diesem Gerät. Weiter?'); else go(); } else say('Ein Code hat 8 Zeichen, ein Schlüssel beginnt mit KA-'); }, wipe: () => sure('#wipeBtn', () => { if (!net.online) return say('Server nicht erreichbar'); net.send('wipe'); $('#name').value = ''; store.set('name', ''); pals.hello(); }), wipeSolo: () => sure('#wipeSoloBtn', () => { soloStats = emptyStats(); store.set('solo', '{}'); drawProfile(); }),
   code: () => { const c = $('#code').value.trim().toUpperCase(); cupWant = c; cupGo = 1; if (c.length === 6) join({ kind: 'code', code: c }); else say('Der Code hat 6 Zeichen'); },
@@ -471,7 +474,7 @@ $('#nr').onchange = e => { opt.nr = cleanNumber(Math.round(+e.target.value)) || 
 $('#camera').onchange = e => { opt.camera = e.target.value; store.set('camera', opt.camera); };
 $('#showPerf').checked = opt.perf; $('#showPerf').onchange = e => { opt.perf = e.target.checked; store.set('perf', opt.perf ? 1 : 0); $('#perf').textContent = ''; };
 $('#quality').onchange = e => { store.set(phone ? 'quality_m' : 'quality', e.target.value); if (game) say('Grafik wird nach dem Match umgestellt'); else location.reload(); };
-input.onMenu = () => { if (screen === 'game' && !$('#options').classList.contains('on')) pause(!paused); else back(); };
+input.onMenu = () => { if (chat.back()) return; if (screen === 'game' && !$('#options').classList.contains('on')) pause(!paused); else back(); };
 touch.onMenu = input.onMenu;
 { const s = $('#stage'); let x = null;                                    // Umkleide am Handy: Figur mit dem Finger drehen
   s.onpointerdown = e => { x = e.clientX; world.held = true; s.setPointerCapture(e.pointerId); }; s.onpointermove = e => { if (x === null) return; world.turn += (e.clientX - x) * 0.012; x = e.clientX; };

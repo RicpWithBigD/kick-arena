@@ -3,11 +3,11 @@
 import { asksView, cardView, foundView, inviteView, metView, navNote, palsView, partyView, pickView, stripView } from './social.js';
 
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
-/** app: Zugriff auf main.js { net, say, sure, put, sound, phone, who, name, kept(): Browser merkt sich den Schlüssel, look(), screen(), show, cast, lobby(), seek(), solo(): übt gerade, busy(): Online-Match, enter(): Lobby gewünscht, group(): Gruppe geändert } */
+/** app: Zugriff auf main.js { net, say, sure, put, sound, phone, who, name, kept(): Browser merkt sich den Schlüssel, look(), screen(), show, cast, lobby(), seek(), solo(): übt gerade, busy(): Online-Match, unread(id): ungelesene Direktnachrichten, unreadGroup(), enter(): Lobby gewünscht, group(): Gruppe geändert } */
 export function createFriends(app) {
   const { net, say, put } = app, tall = matchMedia('(orientation: portrait)'), wide = matchMedia('(min-width: 1181px)'), send = (a, d) => net.send('social', { a, ...d });
   let data = null, group = null, inv = { in: [], out: [] }, found = null, card = null, sel = '', tab = 0, pick = '', fresh = false, told = '', at = '', seen = new Set();
-  const x = () => ({ sel, group, out: inv.out, door: app.lobby()?.host === net.id ? app.lobby().door : null, code: app.lobby()?.code, here: app.lobby()?.players.map(p => p.tag) });
+  const x = () => ({ sel, group, un: app.unread, out: inv.out, door: app.lobby()?.host === net.id ? app.lobby().door : null, code: app.lobby()?.code, here: app.lobby()?.players.map(p => p.tag) });
   /** Hochkant am Handy ist die Gruppe eine eigene Ansicht (4), sonst steht sie immer daneben. */
   const split = () => !(app.phone && tall.matches), view = () => (tab === 4 && split() ? 0 : tab);
 
@@ -16,7 +16,7 @@ export function createFriends(app) {
     $('#palId b').textContent = data?.reg ? data.id : '–'; $('#palId').disabled = !data;      // eine ID erscheint erst, wenn der Server sie gespeichert hat
     $('#palFind').style.display = n === 2 ? '' : 'none';
     if (n < 4) { const l = $('#palBody'), top = l.dataset.n === String(n) ? l.scrollTop : 0; l.dataset.n = n; put('#palBody', [() => palsView(data, x()), () => asksView(data, x()), () => foundView(data, found, x()), () => metView(data, x())][n]()); l.scrollTop = top; }
-    put('#partyBox', partyView(group, !!app.seek())); put('#palStrip', stripView(group)); drawCard();
+    put('#partyBox', partyView(group, !!app.seek(), app.unreadGroup())); put('#palStrip', stripView(group)); drawCard();
   }
   function drawCard() { const c = card?.id === sel && sel ? cardView(card, data, x()) : ''; put('#palCard > div', c); $('#palCard').classList.toggle('on', !!c); }
   /** Hauptmenü: Zahl der Anfragen und die Gruppe */
@@ -57,6 +57,8 @@ export function createFriends(app) {
     get group() { return group; }, get size() { return group?.m.length || 0; }, get leads() { return !group || group.lead === group.me; },
     /** Wen die Freundesseite zeigt: den gewählten Freund, sonst niemanden (dann steht dort die eigene Figur) */
     get face() { return wide.matches && !app.phone && sel && card?.id === sel && !card.me ? card : null; },
+    /** Für den Chat (chat.js) */
+    get data() { return data; }, inv: x, friend: id => data?.friends.find(p => p.id === id), block: id => send('block', { id }), anyone: id => [...data?.friends || [], ...group?.m || [], ...data?.in || [], ...data?.out || [], ...data?.met || [], ...found?.list || [], ...(card ? [card] : [])].find(p => p.id === id),
     /** Offline-Hinweise beim Verbindungsverlust */
     lost() { inv = { in: [], out: [] }; redraw(); },
     back() { if (pick) { act.palPick(''); return true; } if (app.screen() === 'friends' && sel) { select(sel); return true; } if (app.screen() === 'friends' && view() === 4) { act.palTab(0); return true; } return false; },

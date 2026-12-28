@@ -32,7 +32,7 @@ export class Input {
     this.keys = {}; this.hits = {}; this.was = {}; this.state = emptyInput(); this.charge = 0; this.mouse = { x: 0, y: 0, used: 0 }; this.pan = { x: 0, y: 0 }; this.onMenu = null; this.pads = {}; this.focus = 0; this.lock = null;
     addEventListener('keydown', e => {
       if (this.capture) { e.preventDefault(); if (!e.repeat) this.caught(e.code); return; }
-      if (/^(INPUT|SELECT)$/.test(e.target.tagName)) return;
+      if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
       if (!e.repeat) this.keys[e.code] = this.hits[e.code] = 1;
       if (this.playing && !e.ctrlKey && !e.metaKey && !e.altKey && NAMES.some(a => this.binds.keys[a].includes(e.code))) e.preventDefault();
       if (e.code === 'Escape') this.onMenu?.();
