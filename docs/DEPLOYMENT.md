@@ -45,7 +45,9 @@ Ein einziger Node-Prozess liefert die Spieldateien, hält die WebSocket-Verbindu
 | `MAX_PER_IP` | Verbindungen je Internetanschluss | 24 |
 | `TRUST_PROXY` | `1`/`0`: Spieleradresse aus den Kopfzeilen des Anbieters lesen | bei Railway, Render, Fly automatisch an |
 | `ALLOWED_ORIGINS` | weitere erlaubte Webseiten, mit Komma getrennt | nur die eigene |
-| `DATA_DIR` | Ordner für Spielerprofile, Turniere (`.turniere/`), Freunde (`.freunde/`) und Nachrichten (`.chat/`) | Volume des Anbieters, sonst `data/` |
+| `DATA_DIR` | Ordner für Spielerprofile, Turniere (`.turniere/`), Freunde (`.freunde/`), Nachrichten (`.chat/`) und Fair Play (`.schutz/`) | Volume des Anbieters, sonst `data/` |
+| `MODERATORS` | Spieler-IDs mit Zugang zur Moderation, mit Komma getrennt | leer, Moderation aus |
+| `MODERATOR_CODE` | Zugangscode der Moderation, mindestens 12 Zeichen | leer, Moderation aus |
 | `DRAIN_SECONDS` | Wartezeit für laufende Matches beim Beenden. Unter `drainingSeconds` in `railway.json` (10) bleiben | 0 |
 
 ## Profile dauerhaft speichern
@@ -69,11 +71,23 @@ Aufbau wie `.freunde/`, Sicherungen 3 Tage. Damit der Speicher nicht voll läuft
 | Direktnachrichten | die neuesten 200 je Gespräch, höchstens 180 Tage |
 | Gruppen- und Lobby-Chat | die neuesten 200, nach dem Ende noch 7 Tage lesbar |
 | alles zusammen | höchstens 40.000 Nachrichten, die ältesten fallen zuerst weg |
-| Meldungen | 90 Tage, höchstens 1.000 |
 
 Ganz voll gemessen: 6 MB auf der Platte, dazu die Sicherungen, und 31 ms Pause beim Aufräumen (Entwicklungs-PC). Die Grenzen stehen als `KEEP` in `server/messages.js`. `/health?json` nennt unter `chat` die Zahl der Verläufe, Nachrichten und Meldungen, ohne Inhalte. Steht dort `stoerung`, konnten die Daten nicht gelesen werden; der Chat ist dann aus, das Spiel läuft weiter.
 
-**Meldungen lesen:** `node tools/meldungen.js <Datenordner>` zeigt Grund, Spieler-IDs und die letzten Nachrichten, ohne etwas zu ändern. Auf Railway müsste der Befehl auf dem Server selbst laufen (`railway ssh`, dann `node tools/meldungen.js /data`); das ist noch nicht ausprobiert.
+### Fair Play (`.schutz/`)
+Aufbau wie `.freunde/`, Sicherungen 14 Tage. Meldungen aus dem früheren Chat ziehen beim ersten Start von selbst hierher um.
+
+| Was | Bleibt |
+| --- | --- |
+| Offene Meldungen | 180 Tage |
+| Erledigte Meldungen | 90 Tage, zusammen höchstens 2.000 |
+| Auffälligkeiten | 30 Tage, höchstens 2.000 |
+| Maßnahmen | 1 Jahr nach ihrem Ende, laufende Sperren solange sie gelten |
+| Protokoll der Moderation | 1 Jahr, höchstens 5.000 Einträge |
+
+Die Grenzen stehen als `KEEP` in `server/cases.js`. Löscht jemand sein Profil, verschwindet sein Name aus eigenen Meldungen; Maßnahmen gegen ihn bleiben, sonst wäre Löschen ein Ausweg aus jeder Sperre.
+
+**Meldungen ohne Moderationsseite lesen:** `node tools/meldungen.js <Datenordner>` zeigt Grund, Spieler-IDs und die letzten Nachrichten, ohne etwas zu ändern. Auf Railway müsste der Befehl auf dem Server selbst laufen (`railway ssh`, dann `node tools/meldungen.js /data`); das ist noch nicht ausprobiert.
 
 ### Sicherung zurückholen
 Beschädigte Profile ersetzt der Server selbst aus der letzten Sicherung. Von Hand, bei ausgeschaltetem Server:
@@ -81,8 +95,17 @@ Beschädigte Profile ersetzt der Server selbst aus der letzten Sicherung. Von Ha
 - `node tools/restore.js data 2026-12-27` holt fehlende Profile zurück
 - mit `--alle` am Ende werden alle Profile auf diesen Stand gesetzt, neuere Matches gehen dabei verloren
 
+## Moderation einschalten
+Ohne diese Schritte ist die Moderation ganz abgeschaltet, Meldungen werden trotzdem gespeichert. Das kann nur der Besitzer im Railway-Konto:
+1. Im Spiel unter „Freunde“ die eigene Spieler-ID ablesen (Muster `ABC-DEF-GHJ`).
+2. In Railway beim Dienst unter „Variables“ anlegen: `MODERATORS` mit dieser ID und `MODERATOR_CODE` mit einem selbst gewählten Code ab 12 Zeichen. Den Code nirgends sonst verwenden und nicht weitergeben.
+3. „Deploy“ bestätigen. Laufende Matches enden dabei.
+4. Im selben Browser wie das Spiel `https://ADRESSE/moderation` öffnen und mit dem Code anmelden.
+
+Die Anmeldung endet nach 30 Minuten ohne Aktion, spätestens nach 8 Stunden, und nach fünf Fehlversuchen ist 15 Minuten Pause. Zugang entziehen: ID aus `MODERATORS` löschen. Jede Entscheidung braucht eine Begründung und steht unter „Protokoll“. Schutz und Restrisiken: `docs/SICHERHEIT.md`.
+
 ## Schutz
-Der Server berechnet alles selbst und nimmt nur begrenzte Eingaben an. Fremde Webseiten, zu viele Verbindungen, Nachrichtenfluten, übergroße Nachrichten und stumme Verbindungen werden abgewiesen (`test/online.test.js`).
+Der Server berechnet alles selbst und nimmt nur begrenzte Eingaben an. Fremde Webseiten, zu viele Verbindungen, Nachrichtenfluten, übergroße Nachrichten und stumme Verbindungen werden abgewiesen (`test/online.test.js`, `test/fair.test.js`). `npm run angriff` greift einen eigenen, frisch gestarteten Server auf diesem Rechner an, nie den öffentlichen.
 
 ## Last messen
 `node tools/loadtest.js 4 20` startet einen eigenen Server mit 4 Matches für 20 s. Mit einer Adresse als drittem Wert wird der öffentliche Server gemessen. Dort nur wenige Matches verwenden, denn das verbraucht Guthaben und stört Spieler.

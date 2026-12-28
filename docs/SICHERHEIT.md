@@ -1,0 +1,36 @@
+# Sicherheit und Fair Play
+
+Stand 28.12.2026 (Fair Play 1.0). Grundsatz: Der Server rechnet das Spiel, der Browser schickt nur Tasten und Wünsche. Bestraft wird nie automatisch, jede Maßnahme trifft ein Mensch mit Begründung.
+
+## Was geschützt wird und wovor
+| Angriff | Schutz | Datei | Wie geprüft |
+| --- | --- | --- | --- |
+| Eigene Position, Tempo, Ball oder Spielstand vorgeben | Der Browser kann das nicht senden; Eingaben laufen durch `cleanInput()` | `shared/match.js` | Test, Angriff über Verbindung |
+| Volle Schusskraft ohne Aufladen | `inspect()` begrenzt die Kraft auf die vergangene Zeit | `shared/fair.js` | Test, Angriff über Verbindung |
+| Mehr Eingaben als Zeit vergangen ist, Bild aus der Zukunft | Guthaben je Takt, gezeigte Zeit läuft nur vorwärts | `shared/fair.js` | Test |
+| Match selbst als gewonnen melden, Ergebnis doppelt buchen | Es gibt keine solche Nachricht; `settle()` und `book()` erkennen jede Matchkennung wieder | `server/rooms.js`, `profiles.js` | Test, Angriff über Verbindung |
+| Verbindung im Ranglistenspiel immer wieder trennen | Abwesenheit zählt zusammen, danach gilt das Match als aufgegeben | `server/rooms.js` (`over()`) | Test über Verbindung |
+| Punkte oder XP zuschieben | keine Punkte am selben Anschluss, Tagesgrenzen, XP-Abschlag auch bei wechselnden Zweitprofilen | `server/rooms.js` | Test über Verbindung |
+| Fremde Sitzung oder fremdes Profil übernehmen | geheimer Schlüssel, Codes begrenzt und kurzlebig | `server/rooms.js`, `profiles.js` | Test, Angriff über Verbindung |
+| Lobby- und Gerätecodes durchprobieren | Grenze je Verbindung und je Anschluss | `rooms.js` (`lost()`), `social.js` (`LIMIT`) | Angriff über Verbindung |
+| Chat: Flut, fremde Absender, Skripte, Fremde, Blockierte | Rechte und Grenzen am Server, Text bleibt Text | `server/chat.js`, `shared/chat.js` | Test, Angriff über Verbindung |
+| Irreführende Namen („Admin“, unsichtbare Zeichen) | `cleanName()`, `reserved()` | `shared/names.js` | Test, Angriff über Verbindung |
+| Meldungen missbrauchen | Grenzen je Tag, keine Folge ohne Mensch, missbräuchliche Meldungen werden vermerkt | `server/guard.js` | Test, Angriff über Verbindung |
+| Moderation ohne Berechtigung | eingetragene Spieler-ID **und** Zugangscode, beides nur in den Servereinstellungen; Fehlversuche begrenzt | `server/guard.js` | Test, Angriff über Verbindung |
+| Verbindungsflut, auch über viele IPv6-Adressen | Grenze je Anschluss (IPv6 je /64-Netz), je Minute und je Nachrichtenzahl | `server/app.js` | Test, Angriff über Verbindung |
+| Speicher füllen | feste Obergrenzen und Fristen für jede Datei (`KEEP`) | `server/cases.js`, `messages.js` | Test |
+
+„Test“ heißt automatischer Test, „Angriff über Verbindung“ heißt: `npm run angriff` hat es an einem eigenen, frisch gestarteten Server auf diesem Rechner versucht. **Am öffentlichen Server ist davon nichts angegriffen worden.**
+
+## Auffälligkeiten
+Der Server merkt sich nur, was ein unverändertes Spiel nie tut. Ein Hinweis entsteht erst bei zwei unabhängigen Anzeichen oder einem sehr deutlichen. Schlechte Leitungen (bis 100 Bilder Aussetzer, 9 bis 144 Bilder je Sekunde) lösen im Test keinen Hinweis aus. Hinweise landen bei der Moderation und haben sonst keine Wirkung.
+
+## Bleibende Risiken
+- Ein Programm, das erlaubte Tasten sehr gut drückt (Zielhilfe, Bot), ist von einem guten Spieler nicht sicher zu unterscheiden.
+- Grätschen werden bis 250 ms zurückgerechnet. Wer seine Leitung künstlich verzögert, behält davon einen kleinen Vorteil.
+- Es gibt keine Konten: Ein Gesperrter kann mit neuem Profil und anderem Anschluss wiederkommen. Am selben Anschluss bekommt die Moderation einen Hinweis; er liegt nur im Arbeitsspeicher und ist nach einem Neustart weg.
+- Absprachen zwischen Fremden an verschiedenen Anschlüssen sind begrenzt, nicht ausgeschlossen.
+- Wer den geheimen Profilschlüssel weitergibt, gibt das Profil weiter. Er lässt sich nicht austauschen.
+- Gegen eine große verteilte Überlastung von außen hilft nur der Anbieter, nicht dieser Server.
+- Nachrichten und Meldungen liegen lesbar auf dem Server. Einen Wortfilter gibt es nicht.
+- Moderatoren sind vertrauenswürdig: Jede Handlung steht im Protokoll, aber wer Zugriff auf den Server hat, kann die Dateien ändern.

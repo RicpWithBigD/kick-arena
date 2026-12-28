@@ -72,7 +72,7 @@ export class Guard {
     const x = cleanText(typeof d.x === 'string' ? [...d.x].slice(0, MAX_NOTE).join('') : ''), chat = this.rooms.chat, th = d.chat ? chat.find(c, d.chat)?.th : null, log = th?.m.has(pid) ? th.l.filter(m => chat.store.sees(th, c.pid, m)).slice(-30).map(m => [m.t, m.f, m.x]) : [];
     const own = e || last?.list.find(p => p.pid === pid), met = this.social.friends.of(c.pid).met.find(m => m[0] === pid), match = own ? { id: last.id, t: last.t, mode: last.mode, kind: last.kind, same: own.same, sc: last.sc } : met ? { t: met[1], mode: met[2], kind: met[3], same: met[4] } : null, tag = this.profiles.tag(pid);
     const twin = [...this.store.reports.values()].some(r => r.by === c.pid && r.who === pid && r.why === d.why && !r.st && t - r.t < DAY); if (!twin) { this.store.put('report', t, { id: mint(), t, by: c.pid, who: pid, name: this.social.face(pid, this.social.conns(pid)).name, why: d.why, x, from: ['card', 'chat', 'match'].includes(d.from) ? d.from : '', k: th?.k || '', log, match, st: 0, end: 0, mod: '' }); this.log('Meldung eingegangen', WHYS[d.why]); }
-    this.store.saved().then(() => { c.send?.('reported', { ok: 1, id: tag }); c.send?.('note', 'Danke, deine Meldung ist gespeichert'); });
+    this.store.saved().then(() => { c.send?.('reported', { ok: 1, id: tag }); if (d.old) c.send?.('note', 'Danke, deine Meldung ist gespeichert'); });
   }
 
   // ---------- Moderation ----------
@@ -83,7 +83,7 @@ export class Guard {
     const say = o => c.send?.('mod', o); if (d.a === 'in') return this.enter(c, d, t, say); if (!this.allowed(c, t)) { c.mod = null; return say({ a: 'out', t: NO }); } if (!this.store.loaded) return say({ a: 'no', t: LATER }); c.mod.at = t; const no = m => say({ a: 'no', t: m });
     if (d.a === 'out') { for (const [p, q] of this.passes) if (q.pid === c.pid) this.passes.delete(p); c.mod = null; return say({ a: 'out', t: '' }); } if (!this.social.allow(c, 'mod', t)) return no('Bitte kurz warten');
     if (d.a === 'list') return this.queue(say, d); if (d.a === 'signs') return this.odd(say, d); if (d.a === 'audit') return this.log_(say, d); if (d.a === 'marks') return this.running(say, d, t); if (d.a === 'find') return this.find(say, d);
-    if (d.a === 'player') { const pid = this.profiles.whois(d.id); return pid ? this.dossier(say, pid, t) : no('Spieler nicht gefunden'); } if (d.a === 'act') return this.act(c, d, t, say, no); if (d.a === 'close') return this.close(c, d, t, say, no); if (d.a === 'lift') return this.lift(c, d, t, say, no);
+    if (d.a === 'player') { const pid = this.profiles.whois(d.id); return pid ? this.dossier(say, pid, c) : no('Spieler nicht gefunden'); } if (d.a === 'act') return this.act(c, d, t, say, no); if (d.a === 'close') return this.close(c, d, t, say, no); if (d.a === 'lift') return this.lift(c, d, t, say, no);
   }
   /** Anmelden mit Zugangscode, nach einem Verbindungsabbruch mit der kurzlebigen Marke. Warum es nicht klappt, erfährt nur das Protokoll des Servers. */
   enter(c, d, t, say) {
@@ -109,8 +109,8 @@ export class Guard {
   find(say, d) { const q = String(d.q ?? '').slice(0, 60), pid = this.profiles.whois(q), n = cleanName(q).toLowerCase(), l = pid ? [pid] : n.length > 1 ? [...this.profiles.faces].filter(([, p]) => p.name.toLowerCase().includes(n)).slice(0, 20).map(e => e[0]) : []; say({ a: 'found', list: l.map(p => this.face(p)) }); }
   stamp(m) { return { id: m.id, kind: m.kind, why: m.why, text: m.text, t: m.t, until: m.until, off: m.off, seen: m.seen, by: this.brief(m.by).name, name: m.name }; }
   /** Alles, was für eine Entscheidung über einen Spieler nötig ist, und nicht mehr: keine Freunde, keine Privatchats außer den gemeldeten Stellen, keine Adressen. */
-  dossier(say, pid, t = this.now()) {
-    const all = [...this.store.reports.values()], f = this.profiles.faces.get(pid), by = all.filter(r => r.by === pid); say({ a: 'player', who: this.face(pid), on: this.social.conns(pid).length ? 1 : 0, n: f?.n || 0, r: f?.r || null, staff: this.staff(pid) ? 1 : 0, reports: all.filter(r => r.who === pid).sort((a, b) => !!a.st - !!b.st || b.t - a.t).slice(0, 50).map(r => this.sheet(r)),
+  dossier(say, pid, c, t = this.now()) {
+    const all = [...this.store.reports.values()], f = this.profiles.faces.get(pid), by = all.filter(r => r.by === pid); say({ a: 'player', who: this.face(pid), on: this.social.conns(pid).length ? 1 : 0, n: f?.n || 0, r: f?.r || null, staff: pid === c.pid ? 2 : this.staff(pid) ? 1 : 0, reports: all.filter(r => r.who === pid).sort((a, b) => !!a.st - !!b.st || b.t - a.t).slice(0, 50).map(r => this.sheet(r)),
       marks: this.store.list(pid).map(m => ({ ...this.stamp(m), on: !m.off && m.kind !== 'warn' && (!m.until || m.until > t) ? 1 : 0 })), signs: [...this.store.signs.values()].filter(s => s.who === pid).sort((a, b) => b.t - a.t).map(s => ({ kind: s.kind, n: s.n, t: s.t, info: s.info })), made: { n: by.length, ok: by.filter(r => r.st === 1).length, no: by.filter(r => r.st === 2).length, bad: by.filter(r => r.st === 3).length } });
   }
 
@@ -121,14 +121,14 @@ export class Guard {
     if (!m || !Number.isInteger(d.why) || !WHYS[d.why]) return no('Diese Maßnahme gibt es nicht'); if (pid === c.pid || this.staff(pid)) return no('Gegen Mitglieder der Moderation geht das hier nicht'); if (note.length < 5) return no('Bitte begründe die Entscheidung für das Protokoll'); if (m.span && !SPANS.some(s => s[0] === d.span)) return no('Bitte wähle eine Dauer');
     if (kind === 'perm') { const before = this.store.list(pid).some(q => ['chat', 'play', 'ban'].includes(q.kind) && !q.off); if (!before && (!d.severe || note.length < 20)) return no('Eine dauerhafte Sperre braucht eine frühere Sperre oder einen nachgewiesen schweren Verstoß mit ausführlicher Begründung (mindestens 20 Zeichen)'); }
     if (this.active(pid, t).some(q => q.kind === kind && kind !== 'name')) return no('Diese Maßnahme gilt schon. Hebe sie zuerst auf, wenn du sie ändern möchtest.'); const name = kind === 'name' ? this.face(pid).name : '', until = m.span ? t + d.span : 0, mark = { id: mint(), who: pid, kind, why: d.why, text, t, until, by: c.pid, off: 0, seen: 0, name };
-    this.record(c, t, { do: 'mark', who: pid, kind, why: d.why, until, note, refs }, { mark, close: refs, how: 1 }); this.enforce(pid, kind); this.store.saved().then(() => { this.show(pid); this.dossier(say, pid); });
+    this.record(c, t, { do: 'mark', who: pid, kind, why: d.why, until, note, refs }, { mark, close: refs, how: 1 }); this.enforce(pid, kind); this.store.saved().then(() => { this.show(pid); this.dossier(say, pid, c); });
   }
   refs(d, pid) { return (Array.isArray(d.refs) ? d.refs : []).slice(0, 50).filter(id => { const r = typeof id === 'string' && this.store.reports.get(id); return r && r.who === pid && !r.st; }); }
   /** Meldungen ohne Maßnahme erledigen. how: 2 unbegründet, 3 missbräuchlich. Auch das trifft den Meldenden nicht von selbst. */
-  close(c, d, t, say, no) { const pid = this.profiles.whois(d.id), refs = this.refs(d, pid), how = d.how === 3 ? 3 : 2, note = cleanText(d.note); if (!refs.length) return no('Diese Meldungen sind schon erledigt'); this.record(c, t, { do: 'close', who: pid, how, note, refs }, { close: refs, how }); this.store.saved().then(() => this.dossier(say, pid)); }
+  close(c, d, t, say, no) { const pid = this.profiles.whois(d.id), refs = this.refs(d, pid), how = d.how === 3 ? 3 : 2, note = cleanText(d.note); if (pid === c.pid) return no('Meldungen gegen dich selbst kann nur jemand anderes erledigen'); if (!refs.length) return no('Diese Meldungen sind schon erledigt'); this.record(c, t, { do: 'close', who: pid, how, note, refs }, { close: refs, how }); this.store.saved().then(() => this.dossier(say, pid, c)); }
   lift(c, d, t, say, no) {
     const m = this.store.marks.get(String(d.mark ?? '')), note = cleanText(d.note); if (!m || m.off) return no('Diese Maßnahme ist schon aufgehoben'); if (m.who === c.pid) return no('Eigene Maßnahmen kann nur jemand anderes aufheben'); if (note.length < 5) return no('Bitte begründe die Entscheidung für das Protokoll');
-    this.record(c, t, { do: 'lift', who: m.who, kind: m.kind, why: m.why, note }, { lift: m.id }); this.hide(m.who); this.store.saved().then(() => { this.show(m.who); this.dossier(say, m.who); });
+    this.record(c, t, { do: 'lift', who: m.who, kind: m.kind, why: m.why, note }, { lift: m.id }); this.hide(m.who); this.store.saved().then(() => { this.show(m.who); this.dossier(say, m.who, c); });
   }
   /** Maßnahme sofort wirksam machen: Suche beenden, Turnier und Match verlassen, Name zurücksetzen. */
   enforce(pid, kind) {

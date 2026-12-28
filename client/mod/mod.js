@@ -9,7 +9,7 @@ const own = () => { try { return localStorage.getItem('ka_name') || ''; } catch 
 const load = () => { if (tab === 'find') return; send(tab === 'done' ? 'list' : tab, { page, ...(tab === 'done' ? { done: 1 } : {}) }); };
 function drawList() { $('#tabs').innerHTML = tabsView(tab, open); $('#list').innerHTML = listView(tab, list, sel); }
 /** Akte neu zeichnen, ohne begonnene Texte zu verlieren */
-function drawFile(keep) { const old = keep ? ['#text', '#note'].map(s => $(s)?.value || '') : ['', ''], off = keep ? [...document.querySelectorAll('[data-ref]')].filter(e => !e.checked).map(e => e.dataset.ref) : [], hard = keep && $('#severe')?.checked, y = keep ? $('#file').scrollTop : 0; $('#file').innerHTML = fileView(file, pick); if ($('#text')) { $('#text').value = old[0]; $('#note').value = old[1]; } for (const id of off) { const e = document.querySelector(`[data-ref="${CSS.escape(id)}"]`); if (e) e.checked = false; } if (hard && $('#severe')) $('#severe').checked = true; $('#file').scrollTop = y; }
+function drawFile(keep) { const old = keep ? ['#text', '#note'].map(s => $(s)?.value || '') : ['', ''], off = keep ? [...document.querySelectorAll('[data-ref]')].filter(e => !e.checked).map(e => e.dataset.ref) : [], hard = keep && $('#severe')?.checked, y = keep ? $('#file').scrollTop : 0; $('#file').innerHTML = fileView(file, pick); if ($('#text')) $('#text').value = old[0]; if ($('#note')) $('#note').value = old[1]; for (const id of off) { const e = document.querySelector(`[data-ref="${CSS.escape(id)}"]`); if (e) e.checked = false; } if (hard && $('#severe')) $('#severe').checked = true; $('#file').scrollTop = y; }
 function gate(on, t = '') { $('#login').hidden = on; $('#work').hidden = !on; $('#out').hidden = !on; $('#bad').textContent = t; if (!on) { $('#who').textContent = ''; file = list = null; sel = ''; $('#file').innerHTML = $('#list').innerHTML = ''; } }
 const refs = () => [...document.querySelectorAll('[data-ref]')].filter(e => e.checked).map(e => e.dataset.ref);
 /** Zweiter Klick bestätigt, damit nichts aus Versehen passiert */
@@ -17,7 +17,6 @@ function twice(b, f) { if (sure === b) { sure = 0; f(); return; } sure = b; cons
 
 const net = new Net({
   state(on) { $('#net').textContent = on ? 'Verbunden' : 'Keine Verbindung'; $('#net').classList.toggle('off', !on); if (on && pass) send('in', { pass }); },
-  hi(d) { if (d.key || !has()) gate(false, 'In diesem Browser gibt es noch kein Spielerprofil. Öffne zuerst das Spiel und gib dir einen Namen.'); },
   err: say, note: say,
   mod(d) {
     if (d.a === 'in') { pass = d.pass; $('#code').value = ''; $('#who').textContent = d.name; const back = !$('#work').hidden; gate(true); if (!back || !list) load(); drawList(); drawFile(back); return; }

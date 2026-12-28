@@ -74,7 +74,8 @@ export class Chat {
     const s = this.store, no = (t, more) => c.send?.('chatno', { chat: String(d.chat ?? '').slice(0, 40), ...(typeof d.c === 'string' ? { c: d.c.slice(0, 24) } : {}), t, ...more });
     if (d.a === 'hello') { c.chat = 1; if (s.loaded && !this.rooms.profiles.opening) { this.dirty.add(c.pid); this.due = 0; } else if (!s.fault) Promise.all([s.ready, this.rooms.profiles.ready]).then(() => { this.dirty.add(c.pid); }); return; }
     if (!s.loaded || !this.friends.loaded || this.rooms.profiles.opening) return no(DOWN, { again: 1 }); if (d.a === 'at') return this.at(c, d, now);
-    if (d.a === 'report') return this.rooms.guard.report(c, { ...d, from: 'chat' }, now); this.sync(now); const at = this.find(c, d.chat); if (!at) return no('Diesen Chat gibt es nicht mehr');
+    if (d.a === 'report') return this.rooms.guard.report(c, { ...d, from: 'chat', old: 1 }, now);      // Browserstände vor Fair Play 1.0
+    this.sync(now); const at = this.find(c, d.chat); if (!at) return no('Diesen Chat gibt es nicht mehr');
     if (d.a === 'open') return this.social.allow(c, 'see', now) ? this.page(c, at, d) : no('Das ging etwas zu schnell. Bitte kurz warten.');
     if (d.a === 'cut') { if (at.th && this.social.allow(c, 'see', now)) { s.put('cut', now, at.th.id, c.pid, at.th.n); this.dirty.add(c.pid); this.due = 0; } return; }
     if (d.a === 'say') this.say(c, at, d, no, now);
