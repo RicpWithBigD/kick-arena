@@ -115,12 +115,13 @@ Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 97 %** (Schätz
   - Echte Verbindungen, lokaler Server (`test/social.test.js`, 20 Tests): Anfragen, Status, Einladungen, volle und verschwundene Lobbys, Gruppe, gemeinsame Ranglistensuche, Abbruch und Rückkehr, Neustart
   - Browser, lokaler Server, ein PC- und ein Handyfenster als zwei Profile: anfragen und annehmen, Einladung, als Gruppe ein Ranglistenspiel im selben Team bis zur Wertung (verkürzt, Gegner simuliert), aus der Übung in die Gruppenlobby geholt, volle Lobby, Blockieren und Freigeben, hart beendeter Server mit vollständiger Liste danach
   - Geprüft: 288 Tests, `netcheck`, `balance`, `matchsim`, `cupsim`, `loadtest`, Absturztest
-- Fehlerbehebung Spielersuche (28.12.2026, noch nicht veröffentlicht): Ein Profil wurde erst nach dem ersten gewerteten Online-Match gespeichert, die Spieler-ID aber sofort angezeigt. Wer noch kein Match beendet hatte, war nur auffindbar, solange er verbunden war und einen Namen hatte. Am öffentlichen Server nachgestellt
+- Fehlerbehebung Spielersuche (online seit 28.12.2026 als `f67d43d`): Ein Profil wurde erst nach dem ersten gewerteten Online-Match gespeichert, die Spieler-ID aber sofort angezeigt. Wer noch kein Match beendet hatte, war nur auffindbar, solange er verbunden war und einen Namen hatte. Am öffentlichen Server nachgestellt
   - Jetzt speichert der Server das Profil, sobald ein Name da ist, im vorhandenen Profilspeicher. Die ID erscheint erst danach. Alte IDs bleiben gleich, alte Profile werden unverändert übernommen
   - IDs sind eindeutig (Doppelte werden erkannt), Groß- und Kleinschreibung, Striche und Text davor sind egal. Eigene Hinweise für: falsche Schreibweise, nicht vergeben, eigene ID, selbst blockiert
   - Folgefehler behoben: Zwei Tabs beim allerersten Besuch bekamen verschiedene Schlüssel, die ID des einen galt später nicht mehr. Direkt nach einem Serverstart wartet die Suche, bis alle Profile geladen sind
   - Schutz: höchstens 20 unbekannte IDs in 10 min je Profil (80 je Anschluss), Grenzen für neue Profile
   - Geprüft: 298 Tests (neu `test/identity.test.js`, darunter ein echter, hart beendeter Serverprozess), `socialsim`, `cupsim`, `matchsim`, `netcheck`, `loadtest`; zwei Browserprofile am lokalen Server von der Suche bis zur Freundschaft
+  - Am öffentlichen Server mit zwei eigenen Testprofilen von vor der Veröffentlichung: IDs unverändert, Spieler nach 11 s offline über die ID gefunden, Anfrage lag bei der Rückkehr bereit, Freundschaft geschlossen. Die Testprofile sind gelöscht. Eine Suche über eine weitere Veröffentlichung hinweg (Profil ohne Match) zeigt erst die nächste
 
 ## Nicht am echten Gerät bzw. im echten Einsatz geprüft
 - Controller, Klang, Spielgefühl durch Menschen, Partien zwischen echten Menschen über das Internet (nur mit simulierten Spielern geprüft), schwächere PCs
