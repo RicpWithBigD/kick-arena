@@ -77,11 +77,12 @@ export class Friends {
   }
 
   // ---------- Speicherung ----------
-  /** Zeilen der Reihe nach anhängen. Klappt es nicht (Platte voll, gesperrt), bleiben sie im Speicher und werden erneut versucht. */
+  /** Zeilen der Reihe nach anhängen. Klappt es nicht (Platte voll, gesperrt), bleiben sie im Speicher und werden erneut versucht.
+   *  Danach beginnt der nächste Versuch auf einer neuen Zeile, weil von der letzten schon ein Stück dastehen kann (torn). */
   write() {
     if (!this.dir) { this.lines.length = 0; return; } if (this.busy) return;
     this.busy = (async () => {
-      let bad = 0; while (this.lines.length && bad < 5) { const l = this.lines.splice(0); try { await this.file.appendFile(l.join('\n') + '\n'); await this.file.datasync(); bad = 0; } catch (e) { this.lines.unshift(...l); bad++; this.log('Freunde nicht gespeichert', e.message); await wait(200 * bad); } }
+      let bad = 0; while (this.lines.length && bad < 5) { const l = this.lines.splice(0); try { this.file ??= await open(path.join(this.dir, 'log.jsonl'), 'a'); await this.file.appendFile((this.torn ? '\n' : '') + l.join('\n') + '\n'); await this.file.datasync(); bad = 0; this.torn = false; } catch (e) { this.torn = true; this.lines.unshift(...l); bad++; this.log('Freunde nicht gespeichert', e.message); await wait(200 * bad); } }
       this.busy = null; if (this.lines.length) { clearTimeout(this.again); this.again = setTimeout(() => this.write(), 5000); this.again.unref(); }
     })();
   }
@@ -101,7 +102,7 @@ export class Friends {
   async compact(day = new Date(this.now()).toISOString().slice(0, 10)) {
     while (this.busy) await this.busy; let free; this.busy = new Promise(r => { free = r; });
     try {
-      this.tidy(); const had = this.lines.length, text = JSON.stringify(this.dump()), log = path.join(this.dir, 'log.jsonl'); await safe(path.join(this.dir, 'stand.json'), text); this.lines.splice(0, had); await this.file?.close(); await (await open(log, 'w')).close(); this.file = await open(log, 'a');
+      this.tidy(); const had = this.lines.length, text = JSON.stringify(this.dump()), log = path.join(this.dir, 'log.jsonl'); await safe(path.join(this.dir, 'stand.json'), text); this.lines.splice(0, had); const h = this.file; this.file = null; await h?.close(); await (await open(log, 'w')).close(); this.torn = false;
       const dir = path.join(this.dir, 'sicherung'); await mkdir(dir, { recursive: true }); const old = (await readdir(dir)).filter(f => /^\d{4}-\d\d-\d\d\.json\.gz$/.test(f)).sort().reverse(); if (this.people.size && !old.includes(day + '.json.gz')) { await safe(path.join(dir, day + '.json.gz'), await pack(text)); for (const f of old.slice(BACKUPS - 1)) await rm(path.join(dir, f), { force: true }); }
     } finally { this.busy = null; free(); if (this.lines.length) this.write(); }
   }

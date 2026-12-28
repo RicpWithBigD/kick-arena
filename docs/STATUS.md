@@ -1,6 +1,6 @@
-# Projektstand (27.12.2026, Version 3.0.0)
+# Projektstand (28.12.2026, Version 3.0.0)
 
-Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 96 %** (Schätzung, kein Messwert).
+Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 97 %** (Schätzung, kein Messwert).
 
 ## Fertig und getestet
 - Gemeinsame Spiellogik für Server und Browser, reproduzierbar über Startwert
@@ -102,6 +102,19 @@ Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 96 %** (Schätz
   - Echte Verbindungen, lokaler Server: alle Größen in beiden Modi mit verkürzten Matches (`test/cups.test.js`); dazu ein 1 gegen 1 mit 4 Spielern und ein 2 gegen 2 mit 4 Teams in voller Matchlänge auf dem unveränderten Server (13 min), mit einem Verbindungsabbruch im Halbfinale und einem hart beendeten Server nach den Halbfinals: richtige Sieger, Teams unverändert, jede Belohnung einmal, nach erneutem Neustart alles gleich
   - Browser: 8 Spieler im 1 gegen 1, 16 Teams im 2 gegen 2 und ein privates Turnier mit einem PC- und einem Handyfenster als Team, bis zur Siegerehrung, mit verkürzten Matches und simulierten Gegnern
   - Geprüft: 251 Tests, `netcheck`, `balance`, `matchsim`, `cupsim`, `loadtest`
+- Friends & Social 1.0 (Zweig `feature/social-1.0`, **noch nicht veröffentlicht**): Freunde, Online-Status, Einladungen, Gruppen, zuletzt getroffene Spieler
+  - Aufbau: `server/friends.js` kennt nur Beziehungen und ihre Speicherung, `server/social.js` Status, Einladungen und Gruppen. Gespielt und gesucht wird im vorhandenen Lobby- und Suchsystem, Identität ist das vorhandene Profil. Keine Datenbank, kein fremder Dienst
+  - Identität vorher abgesichert: Wiedereinstieg in ein Match verlangt jetzt zusätzlich den geheimen Profilschlüssel, Rateversuche werden gebremst, jedes Profil hat eine öffentliche Spieler-ID (`ABC-DEF-GHJ`), aus der sich der Schlüssel nicht ableiten lässt, und die Seite führt nur eigene Skripte aus (CSP)
+  - Freunde: Suche nach Name oder ID, anfragen, annehmen, ablehnen, zurückziehen, beenden, blockieren. Gleichzeitige Anfragen machen sofort befreundet. Grenzen: 100 Freunde, 30 gesendete und 50 erhaltene Anfragen, nach einer Ablehnung 7 Tage Pause, offene Anfragen verfallen nach 60 Tagen
+  - Status (Hauptmenü, übt, Lobby, sucht, Match, Hintergrund, offline) liest der Server selbst aus Verbindung, Raum und Suche ab. Offline nach 8 s ohne Verbindung. Nur Freunde sehen ihn
+  - Einladungen in Lobby oder Gruppe: eigene Kennung, 2 min gültig, nur unter Freunden, nie doppelt; volle oder geschlossene Lobby wird verständlich gemeldet. Freunde können ohne Einladung in offene Lobbys, der Gastgeber kann das abschalten
+  - Gruppe bis 4 Spieler: Leitung, Weitergeben, Entfernen, Verlassen. Zu zweit gemeinsam in die Rangliste 2 gegen 2, zu dritt und viert private Lobby. Ändert sich die Gruppe, endet die Suche. Bei Abbruch bleibt der Platz 3 min, die Leitung wechselt nach 30 s
+  - Speicherung unter `DATA_DIR/.freunde/`: jede Änderung eine Zeile im Protokoll, dazu Gesamtstand und tägliche Sicherung (14 Tage). Eine Freundschaft kann nie nur auf einer Seite stehen
+  - Oberfläche: Monitor mit Liste, gewähltem Freund als Figur samt Karte und Gruppe daneben; schmales Fenster mit Karte darüber; Handy hochkant mit eigener Gruppenansicht, quer mit zwei Spalten; Einladungsleiste in allen Menüs
+  - Simuliert (`npm run socialsim`): 400.000 zufällige Schritte mit 16 Spielern, rund 570 Serverabstürze, danach über 22.000 Freundschaften verglichen, über 600 Gruppen gemeinsam in der Rangliste, keine Regel verletzt
+  - Echte Verbindungen, lokaler Server (`test/social.test.js`, 20 Tests): Anfragen, Status, Einladungen, volle und verschwundene Lobbys, Gruppe, gemeinsame Ranglistensuche, Abbruch und Rückkehr, Neustart
+  - Browser, lokaler Server, ein PC- und ein Handyfenster als zwei Profile: anfragen und annehmen, Einladung, als Gruppe ein Ranglistenspiel im selben Team bis zur Wertung (verkürzt, Gegner simuliert), aus der Übung in die Gruppenlobby geholt, volle Lobby, Blockieren und Freigeben, hart beendeter Server mit vollständiger Liste danach
+  - Geprüft: 288 Tests, `netcheck`, `balance`, `matchsim`, `cupsim`, `loadtest`, Absturztest
 
 ## Nicht am echten Gerät bzw. im echten Einsatz geprüft
 - Controller, Klang, Spielgefühl durch Menschen, Partien zwischen echten Menschen über das Internet (nur mit simulierten Spielern geprüft), schwächere PCs
@@ -110,7 +123,10 @@ Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 96 %** (Schätz
 - Tagessicherungen liegen auf demselben Volume wie die Profile: Sie helfen bei beschädigten oder gelöschten Dateien, nicht beim Verlust des ganzen Volumes. Gelöschte Profile bleiben bis zu 14 Tage in den Sicherungen
 - Zwei Gegner am selben Internetanschluss (etwa PC und Handy im selben WLAN) bekommen XP, aber keine Rangpunkte. Das verhindert Punkteschieberei, trifft aber auch ehrliche Mitbewohner
 - Gegnersuche noch nicht mit echten Menschen über das Internet geprüft. Bei wenigen Spielern kommt ein gewertetes 2 gegen 2 selten zustande, weil es vier Menschen braucht; „Match gefunden“ meldet sich nur, solange die Seite offen ist. Aufträge und Sperren liegen im Speicher und enden mit einem Neustart des Servers. Regionen gibt es nicht, der Ping fließt nur leicht ein. Rangstufen sind Startwerte und müssen mit echten Spielerzahlen überprüft werden
-- Keine Freundesliste, keine Konten: Wer Browserdaten löscht und weder Sicherungsschlüssel noch Code hat, verliert sein Profil. Absprachen über verschiedene Anschlüsse sind durch Tagesgrenzen begrenzt, aber nicht ausgeschlossen; neue Profile kann jeder anlegen
+- Freunde und Gruppen noch nicht mit echten Menschen über das Internet und nicht auf einem echten Smartphone geprüft, auf dem öffentlichen Server gar nicht
+- Gruppen und Einladungen liegen im Speicher und enden mit einem Neustart des Servers, Freundschaften und Anfragen bleiben. Einladungen erreichen nur, wer das Spiel offen hat. Im laufenden Match werden sie nicht angezeigt, Einladen ist dann gesperrt. Kein Chat
+- Der Profilschlüssel lässt sich nicht austauschen: Wer ihn einmal weitergegeben hat, kann das andere Gerät nicht abmelden
+- Keine Konten: Wer Browserdaten löscht und weder Sicherungsschlüssel noch Code hat, verliert sein Profil. Absprachen über verschiedene Anschlüsse sind durch Tagesgrenzen begrenzt, aber nicht ausgeschlossen; neue Profile kann jeder anlegen
 - Turniere noch nicht mit echten Menschen über das Internet gespielt, nur mit simulierten Mitspielern, auf dem lokalen Server in voller Länge und auf dem öffentlichen verkürzt. Auf einem echten Smartphone nicht geprüft
 - Turniere: nur K.-o., keine Gruppenphase, kein Spiel um Platz 3, kein Zuschauen im laufenden Match (nur Live-Stand). Wer die Seite schließt, erfährt nichts vom Aufruf. Freunde im selben WLAN zählen als ein Internetanschluss, reine Heimrunden bringen deshalb nur Match-XP
 - Neue Menüs nur am PC und in der Handy-Nachbildung geprüft, nicht auf einem echten Smartphone
@@ -146,6 +162,9 @@ Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 96 %** (Schätz
 7. Ausbau: Tastenbelegung, Trikots, Klänge, Stadien, Touch und wählbares Aussehen fertig
 
 ## Entscheidungen
+- 28.12.2026: Den Online-Status sehen nur Freunde, Spielerkarten Fremder zeigen nur, was ohnehin in der Rangliste steht. Wer blockiert ist, erfährt das nicht.
+- 28.12.2026: In der Rangliste spielen Gruppen nur zu zweit 2 gegen 2. Im 1 gegen 1 wären Freunde Gegner und könnten sich Punkte schenken, zu dritt gibt es keine gültige Aufstellung.
+- 28.12.2026: Von den Referenzbildern der Freundesliste übernommen ist der Aufbau (Farbstreifen für den Zustand, Karte zur Auswahl, Gruppenspalte mit freien Plätzen). Farben, Figuren und Formen sind eigene.
 - 27.12.2026: Turniere geben keine Rangpunkte. Teilnehmer suchen sich ihre Gegner selbst aus, Freunde könnten sich Siege schenken.
 - 27.12.2026: Von den Referenzbildern der Turniere übernommen ist der Aufbau (zweiseitiger Baum, Finale in der Mitte, Siegerfeld). Farben, Pokal und Figuren sind eigene. Am Handy gibt es statt eines verkleinerten Baums eine Seite je Runde.
 - 27.12.2026: Gefundene Matches müssen angenommen werden, und der Gegner wird erst danach gezeigt. So startet kein Match gegen jemanden, der gerade nicht am Gerät ist, und niemand kann sich Gegner aussuchen.

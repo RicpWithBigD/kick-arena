@@ -51,3 +51,11 @@ test('Kann der Stand nicht gelesen werden, wird nichts überschrieben', async t 
 test('Aufräumen: alte Anfragen und Spieler ohne Verbindung verschwinden, Sicherungen bleiben begrenzt', async t => {
   let now = 1e12; const dir = folder(t), f = await load(dir, { now: () => now }); f.ask(A, B); f.meet('1', '', [{ pid: B, name: 'B', team: 0 }, { pid: C, name: 'C', team: 1 }]); f.ask(C, id(9)); f.accept(id(9), C); now += 61 * DAY; for (let i = 1; i < 20; i++) await f.compact(`2026-01-${String(i).padStart(2, '0')}`); assert.equal(f.inbox(B).length, 0); assert.deepEqual([...f.people.keys()].sort(), [C, id(9)].sort()); assert.equal(readdirSync(path.join(dir, 'sicherung')).length, 14); await f.flush();
 });
+
+test('abgebrochenes Schreiben (Platte voll) verliert keine Freundschaft', async t => {
+  const dir = folder(t), f = await load(dir); f.ask(A, B); while (f.busy) await f.busy; const real = f.file; assert.ok(real);
+  f.file = { appendFile: async s => { await real.appendFile(s.slice(0, 20)); f.file = real; throw new Error('ENOSPC'); }, datasync() {} };
+  f.accept(B, A); f.ask(A, C); while (f.busy) await f.busy; const text = readFileSync(path.join(dir, 'log.jsonl'), 'utf8'); assert.ok(text.split('\n').some(l => l.length === 20), 'halbe Zeile steht da');
+  await real.close(); f.file = null; clearInterval(f.timer);      // ohne flush(): wie nach einem Absturz
+  const g = await load(dir); assert.ok(g.friends(A, B) && g.friends(B, A)); assert.ok(g.of(C).i.has(A)); await g.flush();
+});
