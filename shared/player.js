@@ -21,7 +21,7 @@ export function createPlayer(r) {
     x: 0, z: 0, ry: 0, vx: 0, vz: 0, st: 1, tired: 0, has: 0,
     stun: 0, tk: 0, tkcd: 0, tkHit: 0, tkD: 0, trk: 0, trkcd: 0, tt: 0, tdx: 0, tdz: 0,
     kcd: 0, act: 0, actT: 0, want: null, last: { sh: 0, p: 0, t: 0, k: 0 }, i: emptyInput(), queue: [], ack: 0, idle: 0, low: 99, lowT: 0, mark: null,
-    skip: 0, off: 0, back: 0, fc: 0, wn: 0, yc: 0, rc: 0, ai: {} };
+    skip: 0, off: 0, back: 0, fc: 0, wn: 0, yc: 0, rc: 0, ai: {}, fp: null };      // fp: Beobachtung der Eingaben, nur online (fair.js)
 }
 
 export function resetPlayer(p, x, z, ry) {

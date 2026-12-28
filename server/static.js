@@ -26,7 +26,7 @@ function guard(html) {
 export function resolveFile(url) {
   let p;
   try { p = decodeURIComponent(url.split('?')[0]); } catch { return null; }
-  if (p === '/' || p === '/index.html') p = '/client/index.html'; else if (p === '/audiotest') p = '/client/audiotest.html';
+  if (p === '/' || p === '/index.html') p = '/client/index.html'; else if (p === '/audiotest') p = '/client/audiotest.html'; else if (p === '/moderation') p = '/client/mod/index.html';
   if (p.includes('\0') || p.includes('\\')) return null;
   for (const [prefix, dir] of MOUNTS) {
     if (!p.startsWith(prefix)) continue;

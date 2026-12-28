@@ -35,6 +35,7 @@ export class Queue {
     if (l.some(p => !p.rate)) { if (again) return no('Dein Profil konnte nicht geladen werden. Bitte erneut versuchen.'); Promise.all(l.map(p => this.rooms.profiles.card(p.pid).then(q => this.rooms.take(p, q)))).then(() => c.send && !c.ticket && c.room === r && this.enter(c, d, Date.now(), true), () => no('Dein Profil konnte nicht geladen werden. Bitte erneut versuchen.')); return; }
     if (party && Math.abs(l[0].rate['2'].p - l[1].rate['2'].p) > RULES.duoGap) return no(`Ihr liegt mehr als ${RULES.duoGap} Punkte auseinander. Gegen Fremde wäre das kein faires Team, in der privaten Lobby geht es.`);
     const lock = Math.max(...l.map(p => this.locked(p, now))); if (lock) { for (const p of l) this.off(p, 'lock', lock); return; }
+    const stop = this.rooms.guard.stop(c.pid, 'play'); if (stop) return no(stop); if (l.some(p => this.rooms.guard.stop(p.pid, 'play'))) return no('Dein Mitspieler darf gerade nicht in die Rangliste');
     if (l.some(p => this.rooms.cups.playing(p.pid))) return no('Dein Turnier läuft gerade. Danach geht es in der Rangliste weiter.');      // sonst würde ein Aufruf mitten im Ranglistenspiel verfallen
     if (l.some(p => this.busy(p))) return no('Mit diesem Profil läuft schon ein Ranglistenspiel');
     for (const t of [...this.tickets]) if (t.members.some(p => l.some(q => q !== p && q.pid === p.pid))) this.cancel(t, 'twin');      // dasselbe Profil sucht in einem anderen Fenster: Das neue zählt

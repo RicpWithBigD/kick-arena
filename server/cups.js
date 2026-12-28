@@ -11,6 +11,7 @@ import { RANKED, rankCode } from '../shared/progress.js';
 import { levelOf } from '../shared/stats.js';
 import { pickVenue } from '../shared/venues.js';
 import { save } from './profiles.js';
+import { cleanName } from '../shared/names.js';
 
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', FILE = /^([A-Z0-9]{6})\.json$/, MIN = 60000, DAY = 864e5;
 const EVERY = 250, FLUSH = 120, MAX_OPEN = 300, KEEP_DAYS = 30, KEEP = 1000, PER_NET = 6;      // PER_NET: neue Turniere je Internetanschluss und Stunde
@@ -73,14 +74,14 @@ export class Cups {
     const no = m => c.send?.('err', m), now = Date.now();
     if (d.a === 'list') return this.list(c); if (d.a === 'away') { c.watch = ''; return; }
     if (d.a === 'new') return this.make(c, d, now);
-    const f = this.find(d.code), t = f?.t; if (!t) { c.watch = ''; no('Kein Turnier mit diesem Code gefunden'); return c.send?.('cup', null); }
+    if (!this.rooms.social.allow(c, 'code', now, true)) return no('Zu viele falsche Codes. Bitte in ein paar Minuten erneut versuchen.'); const f = this.find(d.code), t = f?.t; if (!t) { this.rooms.lost(c); c.watch = ''; no('Kein Turnier mit diesem Code gefunden'); return c.send?.('cup', null); }
     if (d.a === 'see') { c.watch = t.code; return this.show(c, t, f.team); }
     if (d.a === 'join') return this.join(c, t, { ...d, team: f.team || d.team }, now); if (d.a === 'quit') return this.quit(c, t, now); if (d.a === 'ready') return this.answer(c, t, d, now); if (d.a === 'solo') return this.lone(c, t);
     if (d.a === 'start' || d.a === 'kick' || d.a === 'stop') {
       if (t.st !== 'join') return no('Das Turnier läuft schon'); if (this.host(t, this.here(), now) !== c.pid) return no('Das darf nur, wer das Turnier leitet');
       if (d.a === 'start') { if (this.whole(t).length < LEAST) return no(`Zum Start braucht es mindestens ${LEAST} vollständige ${t.mode === '2' ? 'Teams' : 'Spieler'}`); return this.begin(t, now); }
       if (d.a === 'stop') return this.cancel(t, 'Das Turnier wurde abgesagt');
-      const x = t.teams[d.i]; if (!x || x.m.some(p => p.pid === c.pid) || (d.n && x.m[0].name !== d.n)) return no('Dieser Platz hat sich gerade geändert'); t.ban.push(...x.m.map(p => p.pid)); t.teams.splice(d.i, 1); this.hush(x.m, 'Du wurdest aus dem Turnier entfernt'); this.store(t);
+      const x = Number.isInteger(d.i) ? t.teams[d.i] : null; if (!x || x.m.some(p => p.pid === c.pid) || (d.n && x.m[0].name !== d.n)) return no('Dieser Platz hat sich gerade geändert'); t.ban.push(...x.m.map(p => p.pid)); t.teams.splice(d.i, 1); this.hush(x.m, 'Du wurdest aus dem Turnier entfernt'); this.store(t);
     }
   }
   hush(list, message) { const here = this.here(); for (const p of list) for (const c of here.get(p.pid) || []) c.send('note', message); }
@@ -90,7 +91,7 @@ export class Cups {
   code() { for (;;) { const c = Array.from({ length: 6 }, () => LETTERS[randomInt(32)]).join(''); if (!this.find(c) && !this.rooms.rooms.has(c)) return c; } }
   /** Ohne geladenes Profil fehlen Rang und Stufe: kurz nachladen, dann noch einmal. */
   known(c, again) { if (c.rate) return true; if (!again) { c.send?.('err', 'Dein Profil lädt noch. Bitte gleich noch einmal versuchen.'); return false; } this.rooms.profiles.card(c.pid).then(q => { this.rooms.take(c, q); again(); }, () => c.send?.('err', 'Dein Profil konnte nicht geladen werden. Bitte erneut versuchen.')); return false; }
-  free(c) { const t = this.engaged(c.pid); if (t) c.send?.('err', `Du bist schon im Turnier „${t.name}“`); return !t; }
+  free(c) { const stop = this.rooms.guard.stop(c.pid, 'play'); if (stop) { c.send?.('err', stop); return false; } const t = this.engaged(c.pid); if (t) c.send?.('err', `Du bist schon im Turnier „${t.name}“`); return !t; }
 
   make(c, d, now, late) {
     if (!this.known(c, late ? null : () => c.send && this.make(c, d, now, 1)) || !this.free(c)) return; const no = m => c.send?.('err', m), mode = RANKED.includes(String(d.mode)) ? String(d.mode) : '1', size = SIZES.includes(+d.size) ? +d.size : 8;
@@ -116,9 +117,13 @@ export class Cups {
   }
   /** Abmelden, solange die Anmeldung läuft. Danach heißt es aufgeben: Der Platz wird nie neu besetzt. */
   quit(c, t, now) {
-    const s = this.seat(t, c.pid); if (!s || s.p.gone) return;
-    if (t.st === 'join') { this.remove(t, c.pid); return this.show(c, t); } if (t.st !== 'play' || spot(t.rounds, s.i)?.out) return;
-    s.p.gone = 1; s.p.paid = 1; for (const h of this.state(t).ready.values()) h.delete(c.pid); for (const q of this.here().get(c.pid) || []) if (q.room?.cup?.t === t && q.room.match?.ph !== 'end') this.rooms.leave(q); this.log(`Turnier ${t.code}: Aufgabe`); this.store(t); this.due = 0; this.show(c, t);
+    if (this.drop(t, c.pid)) this.show(c, t);
+  }
+  /** Teilnehmer herausnehmen, auch wenn er gerade nicht verbunden ist (Sperre durch die Moderation) */
+  drop(t, pid) {
+    const s = this.seat(t, pid); if (!s || s.p.gone) return false;
+    if (t.st === 'join') { this.remove(t, pid); return true; } if (t.st !== 'play' || spot(t.rounds, s.i)?.out) return false;
+    s.p.gone = 1; s.p.paid = 1; for (const h of this.state(t).ready.values()) h.delete(pid); for (const q of this.here().get(pid) || []) if (q.room?.cup?.t === t && q.room.match?.ph !== 'end') this.rooms.leave(q); this.log(`Turnier ${t.code}: Aufgabe`); this.store(t); this.due = 0; return true;
   }
   remove(t, pid) {
     const s = this.seat(t, pid); if (!s) return; s.x.m = s.x.m.filter(p => p.pid !== pid); if (!s.x.m.length) t.teams.splice(s.i, 1); const rest = t.teams.flatMap(x => x.m); if (!rest.length) return this.cancel(t, 'Das Turnier wurde aufgelöst, weil niemand mehr angemeldet ist'); if (t.by === pid) t.by = rest[0].pid; this.store(t);
@@ -251,7 +256,7 @@ const busy = c => !!c.room && ((!!c.room.match && c.room.match.ph !== 'end') || 
 /** Gespeichertes Turnier prüfen. Was nicht zusammenpasst, wird nicht geladen, damit ein beschädigter Baum nie weiterläuft. */
 export function cleanCup(t) {
   if (!t || t.v !== 1 || !/^[A-Z0-9]{6}$/.test(t.code) || !/^[0-9a-f]{10}$/.test(t.uid) || !RANKED.includes(t.mode) || !SIZES.includes(t.size) || !['join', 'play', 'end'].includes(t.st) || !Array.isArray(t.teams) || !Array.isArray(t.rounds)) return null;
-  const n = v => (Number.isFinite(v) ? v : 0), flag = v => (v ? 1 : 0), teams = t.teams.map(x => ({ code: short(x.code), solo: flag(x.solo), m: x.m.map(p => ({ pid: String(p.pid), name: text(p.name, 12) || 'Spieler', look: cleanLook(p.look), kit: cleanKit(p.kit), nr: cleanNumber(p.nr), pts: n(p.pts), rk: Number.isFinite(p.rk) ? p.rk : -1, lv: n(p.lv) || 1, gone: flag(p.gone), pl: n(p.pl), wn: n(p.wn), paid: flag(p.paid) })) }));
+  const n = v => (Number.isFinite(v) ? v : 0), flag = v => (v ? 1 : 0), teams = t.teams.map(x => ({ code: short(x.code), solo: flag(x.solo), m: x.m.map(p => ({ pid: String(p.pid), name: cleanName(p.name) || 'Spieler', look: cleanLook(p.look), kit: cleanKit(p.kit), nr: cleanNumber(p.nr), pts: n(p.pts), rk: Number.isFinite(p.rk) ? p.rk : -1, lv: n(p.lv) || 1, gone: flag(p.gone), pl: n(p.pl), wn: n(p.wn), paid: flag(p.paid) })) }));
   if (teams.some(x => !x.m.length || x.m.length > perTeam(t.mode)) || teams.length > t.size) return null; const side = v => Number.isInteger(v) && v >= -2 && v < teams.length;
   const rounds = t.rounds.map(l => l.map(m => { if (!side(m.a) || !side(m.b) || ![-1, 0, 1].includes(m.w) || !['wait', 'call', 'live', 'done'].includes(m.st)) throw new Error('Baum beschädigt'); return { a: m.a, b: m.b, w: m.w, sc: Array.isArray(m.sc) ? [n(m.sc[0]), n(m.sc[1])] : null, why: text(m.why, 8), st: m.st, due: n(m.due) }; }));
   if (t.st !== 'join' && (!SIZES.includes(rounds[0]?.length * 2) || rounds.some((l, r) => l.length !== rounds[0].length / 2 ** r) || rounds.at(-1).length !== 1)) return null;

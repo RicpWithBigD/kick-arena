@@ -23,6 +23,7 @@ export class Messages extends Ledger {
   // ---------- Änderungen ----------
   apply([k, t, a, b, c, d, e, f]) {
     if (k === 'report') { this.reports.push(b); if (this.reports.length > KEEP.reports) this.reports.shift(); return; }
+    if (k === 'moved') { this.reports = []; return; }      // Meldungen liegen seit Fair Play 1.0 in cases.js
     if (k === 'gone') { for (const th of this.list(a)) { if (th.k === 'd') { this.drop(th); continue; } this.unlink(a, th); th.m.delete(a); th.l = th.l.filter(x => x.f !== a); if (!th.m.size) this.drop(th); } return; }
     if (k === 'new') { if (!this.threads.has(a)) { this.threads.set(a, { id: a, k: b, n: 0, t, end: 0, lead: d || '', m: new Map(), l: [] }); for (const p of c) this.join(this.threads.get(a), p); } return; }
     const th = this.threads.get(a), m = th?.m.get(b); if (!th) return;

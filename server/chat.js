@@ -3,7 +3,7 @@
 // Nach außen heißen Direktchats "d:<Spieler-ID des anderen>", alle anderen tragen eine zufällige Kennung. Interne Kennungen verlassen den Server nie.
 import { randomBytes } from 'node:crypto';
 import { Messages, NONCE } from './messages.js';
-import { MAX_TEXT, WHYS, cleanText } from '../shared/chat.js';
+import { MAX_TEXT, cleanText } from '../shared/chat.js';
 
 const DOWN = 'Der Chat ist gerade nicht verfügbar. Bitte später erneut versuchen.', PAGE = 40, SAME = 20000;
 
@@ -52,6 +52,7 @@ export class Chat {
   ref(th, pid) { return th.k === 'd' ? 'd:' + this.tag(this.other(th, pid)) : th.id; }
   /** Warum c hier nicht schreiben darf, sonst '' */
   bar(c, { th, pid }) {
+    const stop = this.rooms.guard.stop(c.pid, 'chat'); if (stop) return stop;
     if (pid) return this.friends.of(c.pid).b.has(pid) ? 'Du hast diesen Spieler blockiert' : this.friends.friends(c.pid, pid) ? '' : 'Schreiben könnt ihr euch nur als Freunde'; return this.store.within(th, c.pid) ? '' : th.k === 'g' ? 'Du bist nicht mehr in dieser Gruppe' : 'Du bist nicht mehr in dieser Lobby';
   }
   conns(pid) { return this.social.conns(pid).filter(c => c.chat); }
@@ -73,7 +74,7 @@ export class Chat {
     const s = this.store, no = (t, more) => c.send?.('chatno', { chat: String(d.chat ?? '').slice(0, 40), ...(typeof d.c === 'string' ? { c: d.c.slice(0, 24) } : {}), t, ...more });
     if (d.a === 'hello') { c.chat = 1; if (s.loaded && !this.rooms.profiles.opening) { this.dirty.add(c.pid); this.due = 0; } else if (!s.fault) Promise.all([s.ready, this.rooms.profiles.ready]).then(() => { this.dirty.add(c.pid); }); return; }
     if (!s.loaded || !this.friends.loaded || this.rooms.profiles.opening) return no(DOWN, { again: 1 }); if (d.a === 'at') return this.at(c, d, now);
-    if (d.a === 'report') return this.report(c, d, now); this.sync(now); const at = this.find(c, d.chat); if (!at) return no('Diesen Chat gibt es nicht mehr');
+    if (d.a === 'report') return this.rooms.guard.report(c, { ...d, from: 'chat' }, now); this.sync(now); const at = this.find(c, d.chat); if (!at) return no('Diesen Chat gibt es nicht mehr');
     if (d.a === 'open') return this.social.allow(c, 'see', now) ? this.page(c, at, d) : no('Das ging etwas zu schnell. Bitte kurz warten.');
     if (d.a === 'cut') { if (at.th && this.social.allow(c, 'see', now)) { s.put('cut', now, at.th.id, c.pid, at.th.n); this.dirty.add(c.pid); this.due = 0; } return; }
     if (d.a === 'say') this.say(c, at, d, no, now);
@@ -99,17 +100,10 @@ export class Chat {
     const { th, pid } = at, s = this.store, before = Number.isInteger(d.before) && d.before > 0 ? d.before : Infinity, l = th ? th.l.filter(x => x.n < before && s.sees(th, c.pid, x)) : [], part = l.slice(-PAGE), why = this.bar(c, at);
     c.send?.('thread', { chat: th ? this.ref(th, c.pid) : 'd:' + this.tag(pid), before: before === Infinity ? 0 : before, more: l.length > part.length ? 1 : 0, why, got: th ? this.got(th, c.pid) : 0, read: th?.m.get(c.pid).read || 0, names: Object.fromEntries([...new Set(part.map(x => x.f))].map(p => [this.tag(p), this.name(p)])), l: part.map(x => this.line(x, c.pid)) });
   }
-  /** Spieler melden. Der Server hält selbst fest, was der Meldende im genannten Chat sehen konnte; Texte vom Browser zählen nicht. */
-  report(c, d, now) {
-    const say = t => c.send?.('note', t), pid = this.rooms.profiles.whois(d.id); if (!pid || pid === c.pid || !this.social.known(pid) || !Number.isInteger(d.why) || !WHYS[d.why]) return c.send?.('err', 'Diese Meldung ist nicht möglich'); if (!this.social.allow(c, 'report', now)) return c.send?.('err', 'Du hast gerade schon mehrere Meldungen geschickt');
-    const th = this.find(c, d.chat)?.th, log = th?.m.has(pid) ? th.l.filter(x => this.store.sees(th, c.pid, x)).slice(-30).map(x => [x.t, x.f, x.x]) : [];
-    if (!this.store.reports.some(r => r.by === c.pid && r.who === pid && r.why === d.why && now - r.t < 864e5)) { this.store.put('report', now, '', { t: now, by: c.pid, who: pid, name: this.name(pid), why: d.why, k: th?.k || '', log }); this.log('Meldung eingegangen', WHYS[d.why]); } this.store.saved().then(() => say('Danke, deine Meldung ist gespeichert'));
-  }
-
   // ---------- Takt ----------
   tick(now = Date.now()) { if (now < this.due || !this.store.loaded) return; this.due = now + this.everyMs; this.sync(now); if (!this.dirty.size) return; const l = [...this.dirty], here = this.social.here(); this.dirty.clear(); for (const p of l) this.show(p, here); }
   /** Profil gelöscht: Direktchats verschwinden auf beiden Seiten, eigene Nachrichten aus Gruppen ebenso. */
   wipe(c) { if (!this.store.loaded) return void this.store.ready.then(() => { if (this.store.loaded) this.wipe(c); }); for (const th of this.store.list(c.pid)) this.touch(th); if (this.store.of.has(c.pid)) this.store.put('gone', Date.now(), c.pid); this.dirty.add(c.pid); this.due = 0; }
-  stats() { return { verlaeufe: this.store.threads.size, nachrichten: this.store.total, meldungen: this.store.reports.length, ...(this.store.fault ? { stoerung: 1 } : {}) }; }
+  stats() { return { verlaeufe: this.store.threads.size, nachrichten: this.store.total, ...(this.store.fault ? { stoerung: 1 } : {}) }; }
   flush() { return this.store.flush(); }
 }

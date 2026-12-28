@@ -6,7 +6,9 @@ import { levelOf } from '../shared/stats.js';
 export const PAGE = 10;
 export class Board {
   /** tag: öffentliche Spieler-ID zu einer Kennung */
-  constructor(tag = () => '') { this.tag = tag; this.rows = new Map(); this.sorted = {}; this.known = new Set(); }
+  constructor(tag = () => '') { this.tag = tag; this.rows = new Map(); this.sorted = {}; this.known = new Set(); this.banned = new Set(); }
+  /** Dauerhaft Gesperrte stehen nicht in der Rangliste, ihre Werte bleiben aber erhalten. */
+  ban(id, on) { if (this.banned.has(id) === on) return; if (on) this.banned.add(id); else this.banned.delete(id); this.sorted = {}; }
   /** Profil übernehmen. In der Liste steht nur, wer in diesem Modus eingestuft ist. */
   put(id, p) {
     this.known.add(id); const r = Object.fromEntries(RANKED.map(m => [m, { ...p.r[m] }])); if (!RANKED.some(m => placed(r[m])) && !this.rows.has(id)) return;
@@ -14,7 +16,7 @@ export class Board {
   }
   remove(id) { this.known.delete(id); if (this.rows.delete(id)) this.sorted = {}; }
   /** Nach Punkten, bei Gleichstand nach Siegen, dann wer sie früher erreicht hat. */
-  list(mode) { return this.sorted[mode] ??= [...this.rows.values()].filter(q => placed(q.r[mode])).sort((a, b) => b.r[mode].p - a.r[mode].p || b.r[mode].w - a.r[mode].w || a.r[mode].t - b.r[mode].t || (a.id < b.id ? -1 : 1)); }
+  list(mode) { return this.sorted[mode] ??= [...this.rows.values()].filter(q => placed(q.r[mode]) && !this.banned.has(q.id)).sort((a, b) => b.r[mode].p - a.r[mode].p || b.r[mode].w - a.r[mode].w || a.r[mode].t - b.r[mode].t || (a.id < b.id ? -1 : 1)); }
   spot(id, mode) { const i = this.list(mode).findIndex(q => q.id === id); return i < 0 ? 0 : i + 1; }
   /** Eine Seite. page: Nummer ab 0 oder "me" für die Seite mit dem eigenen Platz. */
   page(mode, page, own) {

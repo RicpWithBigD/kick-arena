@@ -4,11 +4,12 @@
 import { randomBytes } from 'node:crypto';
 import { Friends, MAX } from './friends.js';
 import { Profiles } from './profiles.js';
+import { cleanName, reserved } from '../shared/names.js';
 import { RANKED, rankCode } from '../shared/progress.js';
 
 const GROUP = 4, DOWN = 'Freunde sind gerade nicht verfügbar. Bitte später erneut versuchen.', GONE = 'Diese Einladung ist nicht mehr gültig', NOBODY = 'Spieler nicht gefunden';
 /** Höchstens so viele Aktionen je Zeitraum und Profil. Für einen Internetanschluss gilt das Vierfache, dort spielen vielleicht mehrere. */
-const LIMIT = { find: [30, 6e4], ask: [20, 36e5], inv: [20, 6e4], card: [60, 6e4], any: [120, 6e4], miss: [20, 6e5], name: [12, 6e4], reg: [60, 36e5], say: [8, 1e4], talk: [1000, 864e5], at: [240, 6e4], see: [90, 6e4], report: [6, 36e5] }, NEW = 600;      // miss: unbekannte Spieler-IDs, gegen Durchprobieren · reg, NEW: neue Spieler je Stunde, je Anschluss (das Vierfache, viele Handys teilen sich eine Adresse) und insgesamt · say, talk: Chatnachrichten in zehn Sekunden und am Tag
+const LIMIT = { find: [30, 6e4], ask: [20, 36e5], inv: [20, 6e4], card: [60, 6e4], any: [120, 6e4], miss: [20, 6e5], name: [12, 6e4], reg: [60, 36e5], say: [8, 1e4], talk: [1000, 864e5], at: [240, 6e4], see: [90, 6e4], report: [6, 36e5], code: [20, 6e5], link: [12, 36e5], wipe: [6, 36e5], mod: [240, 6e4], login: [5, 9e5] }, NEW = 600;      // miss: unbekannte Spieler-IDs, gegen Durchprobieren · reg, NEW: neue Spieler je Stunde, je Anschluss (das Vierfache, viele Handys teilen sich eine Adresse) und insgesamt · say, talk: Chatnachrichten in zehn Sekunden und am Tag
 const plain = s => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 const live = r => !!r?.match && r.match.ph !== 'end', busy = c => !!c.room && (live(c.room) || ((c.room.ranked || !!c.room.cup) && !c.room.played)), own = r => !!r && !r.quick;      // own: private Lobby
 
@@ -51,18 +52,18 @@ export class Social {
   /** Wer einen Namen hat, wird dauerhaft angemeldet und ist ab dann über seine Spieler-ID zu finden, egal ob online. Vorher zeigt der Browser keine ID an. */
   async enroll(c) {
     await this.profiles.ready; if (!c.named) return; const pid = c.pid, p = this.profiles.faces.get(pid); if (p && p.name === c.name && (!c.look || String(p.look) === String(c.look))) return;
-    if (!this.allow(c, p ? 'name' : 'reg')) return p ? undefined : c.send?.('err', 'Gerade melden sich sehr viele neue Spieler an. Deine Spieler-ID bekommst du beim nächsten Öffnen.');
-    if (await this.profiles.register(pid, c.name, c.look)) { this.full.add(pid); this.due = 0; } else c.send?.('err', 'Deine Spieler-ID konnte nicht gespeichert werden. Bitte lade die Seite später neu.');
+    if (!p && !this.allow(c, 'reg')) return c.send?.('err', 'Gerade melden sich sehr viele neue Spieler an. Deine Spieler-ID bekommst du beim nächsten Öffnen.');
+    if (await this.profiles.register(pid, c.name, c.look)) { this.full.add(pid); this.due = 0; if (!p) this.rooms.guard.newcomer(c); } else c.send?.('err', 'Deine Spieler-ID konnte nicht gespeichert werden. Bitte lade die Seite später neu.');
   }
 
   // ---------- Nachrichten ----------
   handle(c, d, now = Date.now()) {
     const no = t => { if (t) c.send?.('err', t); }, f = this.friends;
     if (!f.loaded) { if (d.a !== 'hello' && d.a !== 'at') return no(DOWN); if (!f.fault) f.ready.then(() => c.send && f.loaded && this.handle(c, d)); return; }
-    if (d.a === 'hello') { const name = String(d.name ?? '').trim(); if (!c.room && !c.ticket) this.rooms.dress(c, d); c.named = name && (c.named || !c.room && !c.ticket || name.slice(0, 12) === c.name) ? 1 : 0; c.soc = 1; if (c.named) { f.face(c.pid, c.name, c.look); this.enroll(c).catch(e => this.log('Anmeldung', e.message)); } this.full.add(c.pid); this.shown.delete(c); this.due = 0; return; }
+    if (d.a === 'hello') { const name = cleanName(d.name), free = name && this.rooms.title(c.pid, name) === name; if (name && !free) c.send?.('err', reserved(name) ? 'Dieser Name ist für die Moderation reserviert. Bitte wähle einen anderen.' : 'Dieser Name ist für dich gesperrt. Bitte wähle einen anderen.'); if (!c.room && !c.ticket) this.rooms.dress(c, d); c.named = free && (c.named || !c.room && !c.ticket || name === c.name) ? 1 : 0; c.soc = 1; if (c.named && this.fresh(c, now)) { f.face(c.pid, c.name, c.look); this.enroll(c).catch(e => this.log('Anmeldung', e.message)); } this.full.add(c.pid); this.shown.delete(c); this.due = 0; this.rooms.guard.greet(c); return; }
     if (d.a === 'at') { c.at = ['menu', 'solo', 'back'].includes(d.v) ? d.v : 'menu'; return; }
     if (this.profiles.opening) return void this.profiles.ready.then(() => c.send && this.handle(c, d)).catch(e => this.log('Fehler nach dem Laden', e));      // gleich nach einem Neustart: erst wenn alle Profile im Verzeichnis stehen
-    if (!this.allow(c, 'any', now)) return no('Das ging etwas zu schnell. Bitte kurz warten.'); this.due = 0;
+    if (!this.allow(c, 'any', now)) return no('Das ging etwas zu schnell. Bitte kurz warten.'); this.due = 0; if (['ask', 'yes', 'inv', 'take', 'join'].includes(d.a) || (d.a === 'group' && ['new', 'go'].includes(d.do))) { const t = this.rooms.guard.stop(c.pid, 'all'); if (t) return no(t); }
     if (d.a === 'find') return this.find(c, d, now); if (d.a === 'take' || d.a === 'pass' || d.a === 'undo') return this.answer(c, d, now); if (d.a === 'group') return this.lead(c, d);
     const pid = this.profiles.whois(d.id); if (!pid || !this.known(pid)) return no(NOBODY);
     if (d.a === 'card') return this.allow(c, 'card', now) ? this.card(c, pid) : undefined; if (d.a === 'inv') return this.invite(c, pid, d.kind === 'group' ? 'group' : 'lobby', now); if (d.a === 'join') return this.follow(c, pid, d);
@@ -74,6 +75,10 @@ export class Social {
     else if (d.a === 'end' || d.a === 'block') { if (d.a === 'end') f.part(c.pid, pid); else { const t = f.block(c.pid, pid); if (t) return no(t); this.keep(pid); const g = this.group.get(c.pid); if (g && this.group.get(pid) === g) this.leave(c.pid); } for (const v of [...this.invites.values()]) if ((v.from === c.pid && v.to === pid) || (v.from === pid && v.to === c.pid)) this.invites.delete(v.id); }
     else return; for (const p of [c.pid, pid]) { this.full.add(p); this.rooms.chat.dirty.add(p); }      // blockiert oder entfernt: Auch die Chatliste ändert sich
   }
+  /** Darf der Name oder das Aussehen gerade gespeichert werden? Unverändertes kostet nichts, ständiges Wechseln wird gebremst. Für neue Spieler gilt die Grenze in enroll(). */
+  fresh(c, now) { const same = p => p && p.name === c.name && (!c.look || String(p.look) === String(c.look)), p = this.friends.people.get(c.pid); return !this.profiles.faces.has(c.pid) || (same(this.profiles.faces.get(c.pid)) && (!p || same(p))) || this.allow(c, 'name', now); }
+  /** Besucher ohne Spuren wieder vergessen */
+  fade(pid) { if (!this.profiles.faces.has(pid) && !this.friends.people.has(pid) && !this.conns(pid).length) this.profiles.untag(pid); }
   /** Name und Aussehen dauerhaft merken, damit die Liste auch stimmt, wenn der andere offline ist. */
   keep(pid) { const e = this.face(pid, this.conns(pid)); this.friends.face(pid, e.name, e.look); }
   tell(pid, text, kind = 'note') { for (const c of this.conns(pid)) if (!live(c.room)) c.send(kind, text); }
@@ -146,7 +151,7 @@ export class Social {
   /** Mit welcher Verbindung ein Mitglied mitspielt: die, mit der es beigetreten ist, sonst eine andere freie. */
   pick(p) { const l = this.conns(p.pid).filter(c => c.soc); return l.find(c => c === p.c && !busy(c)) || l.find(c => !busy(c)) || l[0]; }
   /** Warum ein Mitglied gerade nicht mitkommen kann. mine: Lobby, in der es schon sein darf */
-  stuck(p, c, mine) { const n = this.face(p.pid, c ? [c] : []).name; return !c ? `${n} ist gerade nicht verbunden` : busy(c) ? `${n} spielt gerade ein Match` : c.ticket?.hit ? `${n} hat gerade ein Match gefunden` : own(c.room) && c.room !== mine && c.room.members.some(o => o.pid !== p.pid) ? `${n} ist in einer anderen Lobby` : ''; }
+  stuck(p, c, mine) { const n = this.face(p.pid, c ? [c] : []).name; return !c ? `${n} ist gerade nicht verbunden` : this.rooms.guard.stop(p.pid, 'all') ? `${n} kann gerade nicht mitspielen` : busy(c) ? `${n} spielt gerade ein Match` : c.ticket?.hit ? `${n} hat gerade ein Match gefunden` : own(c.room) && c.room !== mine && c.room.members.some(o => o.pid !== p.pid) ? `${n} ist in einer anderen Lobby` : ''; }
 
   /** Ranglistensuche einer Gruppe: Beide kommen in eine private 2-gegen-2-Lobby, von dort sucht der vorhandene Weg für Teams. */
   search(c, mode) {
@@ -170,7 +175,7 @@ export class Social {
   tick(now = Date.now()) {
     if (now < this.due || !this.friends.loaded) return; this.due = now + this.everyMs; const here = this.here(), f = this.friends;
     for (const [pid, l] of here) { const v = this.status(l), text = JSON.stringify(v); this.off.delete(pid); if (this.last.get(pid)?.text !== text) { this.last.set(pid, { text, v }); this.news(pid); } }
-    for (const pid of this.last.keys()) if (!here.has(pid)) { if (!this.off.has(pid)) this.off.set(pid, now); else if (now - this.off.get(pid) >= this.offMs) { this.last.delete(pid); this.off.delete(pid); f.seen(pid); this.news(pid); if (!this.profiles.faces.has(pid) && !f.people.has(pid)) this.profiles.untag(pid); } }
+    for (const pid of this.last.keys()) if (!here.has(pid)) { if (!this.off.has(pid)) this.off.set(pid, now); else if (now - this.off.get(pid) >= this.offMs) { this.last.delete(pid); this.off.delete(pid); f.seen(pid); this.news(pid); this.fade(pid); } }
     for (const g of [...this.groups]) this.watch(g, here, now); for (const v of this.invites.values()) if (!this.valid(v, now) || !here.has(v.from) && !this.off.has(v.from)) this.invites.delete(v.id);
     for (const t of [...this.rooms.queue.tickets]) if (!t.hit && !t.party && t.members.some(p => this.size(p.pid) > 1)) this.rooms.queue.cancel(t, 'group');      // allein suchen geht nicht, solange jemand in der Gruppe wartet
     const inv = new Map(); for (const v of this.invites.values()) for (const [pid, k] of [[v.to, 'in'], [v.from, 'out']]) { let e = inv.get(pid); if (!e) inv.set(pid, e = { in: [], out: [] }); e[k].push(v); }

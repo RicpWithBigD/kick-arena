@@ -10,6 +10,7 @@ import { startDuel, stepDuel, duelGoal, wallContact, packDuel } from './duel.js'
 import { thinkBot } from './bot.js';
 import { startParty, stepParty, finale, rate, LONG, SHORT } from './party.js';
 import { createTally, packTally } from './stats.js';
+import { createWatch, inspect, refill, resumeWatch } from './fair.js';
 
 export const OPENING = 5.2;                                   // erster Anstoß: Einlauf-Kamera, dann Countdown ab 3
 const MAX_QUEUE = 8, KEEP = 3, CATCH_UP = 36, WINDOW = 45, HISTORY = 20;
@@ -61,11 +62,10 @@ export function setInput(m, j, raw) { const p = m.p[j]; if (p && !p.bot) p.i = c
 /** Online: Eingaben werden der Reihe nach verarbeitet, genau eine pro Simulationsschritt. */
 export function queueInput(m, j, list) {
   const p = m.p[j];
-  if (!p || p.bot || !Array.isArray(list)) return;
-  for (const raw of list.slice(-CATCH_UP - KEEP)) {
-    const i = cleanInput(raw), last = p.queue.length ? p.queue[p.queue.length - 1].n : p.ack;
-    if (i.n > last) p.queue.push(i);
-  }
+  if (!p || p.bot || !Array.isArray(list)) return; p.fp ??= createWatch();
+  let last = p.queue.length ? p.queue[p.queue.length - 1].n : p.ack; const l = [];
+  for (const raw of list.slice(-600)) { const i = cleanInput(raw); if (i.n > last) { last = i.n; l.push(inspect(p.fp, i, raw, m.time)); } }      // wiederholte und alte Eingaben zählen nicht
+  p.queue.push(...l.slice(-CATCH_UP - KEEP));      // geprüft wird alles, gespielt nur, was noch aufzuholen ist: Sonst sähe der nächste Schuss zu früh aus
   while (p.queue.length > (p.idle ? CATCH_UP + KEEP : MAX_QUEUE)) p.queue.shift();
 }
 
@@ -80,7 +80,7 @@ function nextInput(m, p) {
     p.low = 0;
     if (!p.ack) return;
     if (!p.idle++ && m.ph === 'play' && p.stun <= 0) p.mark = packMove(p);
-    if (p.idle > CATCH_UP) p.mark = null;
+    if (p.idle === 12 && p.fp) p.fp.gaps++; if (p.idle > CATCH_UP) p.mark = null;
     if (p.idle > 30) p.i = { ...p.i, x: 0, z: 0, s: 0 };       // halbe Sekunde ohne Nachricht: stehen bleiben statt blind weiterlaufen
     return;
   }
@@ -116,7 +116,7 @@ export function setBot(m, j, on) {
   const p = m.p[j];
   if (!p) return;
   p.bot = on ? 1 : 0; p.queue = []; p.ai = {}; p.idle = 0; p.low = 99; p.lowT = 0; p.mark = null;
-  p.i = { ...emptyInput(), sh: p.last.sh, p: p.last.p, t: p.last.t, k: p.last.k };
+  if (p.fp) resumeWatch(p.fp); p.i = { ...emptyInput(), sh: p.last.sh, p: p.last.p, t: p.last.t, k: p.last.k };
   if (!on) { p.ack = 0; p.last = { sh: 0, p: 0, t: 0, k: 0 }; p.i = emptyInput(); }
   if (m.duel) { const g = m.g[1], k = 1 - m.duel.sh; g.human = m.p[k].bot ? -1 : k; g.last = 0; }
 }
@@ -186,7 +186,7 @@ function stepBall(m, dt) {
 export function stepMatch(m, dt = TICK) {
   if (m.ph === 'end') return;
   remember(m); m.time += dt;
-  for (const p of m.p) if (!p.bot) nextInput(m, p);
+  for (const p of m.p) if (!p.bot) { if (p.fp) refill(p.fp); nextInput(m, p); }
   stepRef(m, dt);
   if (m.ph === 'cd') {
     for (const p of m.p) { p.last = { sh: p.i.sh, p: p.i.p, t: p.i.t, k: p.i.k }; }

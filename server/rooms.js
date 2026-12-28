@@ -12,19 +12,20 @@ import { Queue } from './queue.js';
 import { Cups } from './cups.js';
 import { Social } from './social.js';
 import { Chat } from './chat.js';
+import { Guard } from './guard.js';
+import { cleanName, reserved } from '../shared/names.js';
 
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const MODES = ['1', '2', 'duel'];
 const MAX_ROOMS = 500, SNAP = 1 / 30;
 const code = () => Array.from({ length: 6 }, () => ALPHABET[randomInt(32)]).join('');
-const cleanName = n => String(n ?? '').replace(/[\u0000-\u001f\u007f<>&"]/g, '').trim().slice(0, 12) || 'Spieler';
-const short = pid => pid.slice(0, 12), avg = l => l.reduce((a, b) => a + b, 0) / l.length;
+const HOME = 'anschluss', short = pid => pid.slice(0, 12), avg = l => l.reduce((a, b) => a + b, 0) / l.length;
 const live = r => !!r?.match && r.match.ph !== 'end';
 const cleanMode = v => MODES.includes(String(v)) ? String(v) : '1';
 
 export class Rooms {
-  constructor({ graceMs = 45000, lobbyGraceMs = 180000, countdownMs = 3000, versusMs = countdownMs * 5 / 3, versusGraceMs = 8000, matchTime = 300, acceptMs, seekGraceMs, seekRules, cups, social, chat, log = console.error, profiles = new Profiles({ log }) } = {}) {
-    Object.assign(this, { closing: false, graceMs, lobbyGraceMs, countdownMs, versusMs, versusGraceMs, matchTime, log, profiles, rooms: new Map(), tokens: new Map(), nextId: 1, guesses: [] }); this.queue = new Queue(this, { acceptMs, goneMs: seekGraceMs, rules: seekRules }); this.setBot = setBot; this.cups = new Cups(this, { ...cups, log }); this.social = new Social(this, { ...social, log }); this.chat = new Chat(this, { ...chat, log });
+  constructor({ graceMs = 45000, lobbyGraceMs = 180000, countdownMs = 3000, versusMs = countdownMs * 5 / 3, versusGraceMs = 8000, matchTime = 300, acceptMs, seekGraceMs, seekRules, cups, social, chat, guard, log = console.error, profiles = new Profiles({ log }) } = {}) {
+    Object.assign(this, { closing: false, graceMs, lobbyGraceMs, countdownMs, versusMs, versusGraceMs, matchTime, log, profiles, rooms: new Map(), tokens: new Map(), nextId: 1, guesses: [] }); this.queue = new Queue(this, { acceptMs, goneMs: seekGraceMs, rules: seekRules }); this.setBot = setBot; this.cups = new Cups(this, { ...cups, log }); this.social = new Social(this, { ...social, log }); this.chat = new Chat(this, { ...chat, log }); this.guard = new Guard(this, { ...guard, log });
   }
 
   /** Laufende Matches */
@@ -38,7 +39,7 @@ export class Rooms {
     const old = typeof token === 'string' ? this.tokens.get(token) : null;
     if (old && (old.room || old.ticket) && Profiles.id(key) === old.pid) {      // die Marke allein reicht nicht: Zurück auf den Platz darf nur, wer auch den Schlüssel des Profils hat
       old.send?.close?.(4001, 'An anderer Stelle geöffnet');  // Leitung brach unbemerkt weg: die neue Verbindung zählt
-      old.send = send; old.gone = 0; old.missed = null; old.net = net;
+      if (old.gone) old.away += Date.now() - old.gone; old.send = send; old.gone = 0; old.missed = null; old.net = net;
       send('hi', { id: old.id, token: old.token, resumed: 1 });
       const r = old.room; if (old.ticket) this.queue.tell(old.ticket, Date.now()); this.cups.greet(old); if (!r) { this.tell(old); return old; }
       if (r.match && r.match.ph === 'end') { if (r.final) send.raw(r.final, true); if (!r.cup) this.finish(r); }      // Abpfiff verpasst: Endstand nachreichen. Ein Turnierraum wird nie wieder zur Lobby
@@ -46,7 +47,7 @@ export class Rooms {
       this.tell(old); this.push(r);
       return old;
     }
-    const c = { id: 'p' + this.nextId++, token: randomBytes(16).toString('hex'), send, name: 'Spieler', team: 0, ready: 0, pad: 0, kit: 0, nr: 0, look: null, room: null, j: -1, gone: 0, again: 0, stay: 0, swap: 0, xp: 0, title: '', rate: null, foes: null, net, seen: 0, ask: null, wait: 0, ticket: null, home: '', lead: 9, ms: 0, watch: '', named: 0, at: 'menu', soc: 0, chat: 0 };
+    const c = { id: 'p' + this.nextId++, token: randomBytes(16).toString('hex'), send, name: 'Spieler', team: 0, ready: 0, pad: 0, kit: 0, nr: 0, look: null, room: null, j: -1, gone: 0, again: 0, stay: 0, swap: 0, xp: 0, title: '', rate: null, foes: null, net, seen: 0, ask: null, wait: 0, ticket: null, home: '', lead: 9, ms: 0, watch: '', named: 0, at: 'menu', soc: 0, chat: 0, away: 0, played: null, mod: null };
     this.tokens.set(c.token, c); const own = Profiles.id(key) ? key : Profiles.newKey(); c.key = own; c.pid = Profiles.id(own); this.profiles.tag(c.pid);
     send('hi', { id: c.id, token: c.token, resumed: 0, key: own }); this.tell(c); this.cups.greet(c);
     return c;
@@ -70,7 +71,7 @@ export class Rooms {
     else this.forget(c);
   }
 
-  forget(c) { this.leave(c); this.tokens.delete(c.token); }
+  forget(c) { this.leave(c); this.tokens.delete(c.token); if (!this.social.last.has(c.pid)) this.social.fade(c.pid); }
 
   handle(c, k, d) {
     d = d && typeof d === 'object' ? d : {};
@@ -83,17 +84,19 @@ export class Rooms {
     else if (k === 'cup') this.cups.handle(c, d);
     else if (k === 'social') this.social.handle(c, d);
     else if (k === 'chat') this.chat.handle(c, d);
-    else if (k === 'start') { if (c.room && this.host(c.room) === c && this.canStart(c.room)) this.start(c.room); else c.send('err', 'Start nicht möglich'); }
+    else if (k === 'guard') this.guard.handle(c, d);
+    else if (k === 'mod') this.guard.mod(c, d);
+    else if (k === 'start') { if (c.room && !c.room.quick && this.host(c.room) === c && this.canStart(c.room)) this.start(c.room); else c.send('err', 'Start nicht möglich'); }
     else if (k === 'back') this.back(c, d);
     else if (k === 'set') this.set(c, d);
     else if (k === 'kick') this.kick(c, d);
-    else if (k === 'link') { const l = this.profiles.link(c.key); if (l) c.send('link', l); else c.send('err', 'Gerade nicht möglich. Bitte später erneut versuchen.'); }
+    else if (k === 'link') { const l = this.social.allow(c, 'link') && this.profiles.link(c.key); if (l) c.send('link', l); else c.send('err', 'Gerade nicht möglich. Bitte später erneut versuchen.'); }
     else if (k === 'top') this.top(c, d);
     else if (k === 'title') this.profiles.wear(c.pid, String(d.id ?? '').slice(0, 12)).then(p => { this.take(c, p); if (c.room) this.push(c.room); }, () => c.send?.('err', 'Speichern hat nicht geklappt'));
     else if (k === 'claim' && !this.guess(c)) c.send('err', 'Zu viele Versuche. Bitte später erneut probieren.');
     else if (k === 'claim' && typeof d.key === 'string') { this.profiles.exists(d.key).then(ok => (ok ? this.adopt(c, d.key) : c.send?.('err', 'Zu diesem Schlüssel gibt es kein Profil')), () => {}); }
     else if (k === 'claim') { const key = this.profiles.claim(d.code); if (key) this.adopt(c, key); else c.send('err', 'Dieser Code ist falsch oder abgelaufen'); }
-    else if (k === 'wipe') { this.cups.wipe(c); this.social.wipe(c); this.chat.wipe(c); this.profiles.remove(c.pid).then(() => { this.social.full.add(c.pid); this.tell(c); }, () => c.send?.('err', 'Löschen hat nicht geklappt')); }
+    else if (k === 'wipe') { if (!this.social.allow(c, 'wipe')) return c.send('err', 'Das ging etwas zu schnell. Bitte später erneut versuchen.'); this.guard.wipe(c); this.cups.wipe(c); this.social.wipe(c); this.chat.wipe(c); this.profiles.remove(c.pid).then(() => { this.social.full.add(c.pid); this.tell(c); }, () => c.send?.('err', 'Löschen hat nicht geklappt')); }
     else if (k === 'ping') c.send('pong', { t: +d.t || 0 });
   }
 
@@ -109,6 +112,11 @@ export class Rooms {
     c.ask = { mode: RANKED.includes(d.mode) ? d.mode : '1', page: d.page === 'me' ? 'me' : +d.page || 0 }; if (c.wait) return;
     c.wait = setTimeout(() => this.profiles.ready.then(() => { c.wait = 0; c.seen = Date.now(); c.send?.('top', this.profiles.board.page(c.ask.mode, c.ask.page, c.pid)); }), Math.max(0, c.seen + 140 - Date.now())); c.wait.unref?.();
   }
+
+  /** Name, unter dem jemand spielt. Namen, die nach dem Betreiber klingen oder von der Moderation gesperrt sind, werden zu „Spieler“. */
+  title(pid, v) { const n = cleanName(v); return n && !reserved(n) && !this.guard.named(pid, n) ? n : 'Spieler'; }
+  /** Falsch geratene Codes für Lobbys, Turniere und Teams: Nach 20 in zehn Minuten ist Schluss, je Anschluss nach 80. */
+  lost(c) { const ok = this.social.allow(c, 'code'); if (!ok) this.guard.note(c.pid, 'guess'); return ok; }
 
   size(r) { return r.mode === '2' ? 4 : 2; }
   count(r, t) { return r.members.filter(p => p.team === t).length; }
@@ -132,19 +140,19 @@ export class Rooms {
     this.leave(c);
     if (this.closing) return c.send('err', 'Der Server startet gleich neu. Bitte in einer Minute erneut versuchen.');
     let r;
-    const mode = cleanMode(d.mode);
+    const mode = cleanMode(d.mode), stop = this.guard.stop(c.pid, d.kind === 'quick' ? 'play' : 'all'); if (stop) return c.send('err', stop);
     if (d.kind === 'quick') { if (RANKED.includes(mode)) return c.send('err', 'Es gibt eine neue Version. Bitte lade die Seite neu.'); r = [...this.rooms.values()].find(x => x.mode === mode && this.open(x)) || this.create(mode, true); }      // nur Freistoß-Duell; die Rangliste sucht über server/queue.js
     else if (d.kind === 'create') r = this.create(mode, false);
     else {
-      r = this.rooms.get(String(d.code ?? '').toUpperCase().replace(/[^A-Z0-9]/g, ''));
+      if (!this.social.allow(c, 'code', Date.now(), true)) return c.send('err', 'Zu viele falsche Codes. Bitte in ein paar Minuten erneut versuchen.'); r = this.rooms.get(String(d.code ?? '').toUpperCase().replace(/[^A-Z0-9]/g, ''));
       if (!r && this.cups.find(d.code)) return this.cups.handle(c, { a: 'see', code: d.code });      // Turnier- und Team-Codes gelten überall, wo ein Code gefragt ist
-      if (!r || r.quick || this.social.friends.of(this.host(r).pid).b.has(c.pid)) return c.send('err', 'Keine Lobby mit diesem Code gefunden');      // in die Gegnersuche kommt man nicht gezielt, sonst könnten sich Freunde Rangpunkte zuspielen
+      if (!r || r.quick || this.social.friends.of(this.host(r).pid).b.has(c.pid)) { this.lost(c); return c.send('err', 'Keine Lobby mit diesem Code gefunden'); }      // in die Gegnersuche kommt man nicht gezielt, sonst könnten sich Freunde Rangpunkte zuspielen
       if (r.match?.ph === 'end') this.finish(r); const t = this.shut(r); if (t) return c.send('err', t);
     }
     if (!r) return c.send('err', 'Der Server ist gerade voll. Bitte später erneut versuchen.');
     this.dress(c, d); c.home = ''; this.seat(r, c); this.push(r);
   }
-  dress(c, d) { Object.assign(c, { name: cleanName(d.name), pad: d.pad ? 1 : 0, kit: cleanKit(d.kit), nr: cleanNumber(d.nr), look: cleanLook(d.look) }); }
+  dress(c, d) { Object.assign(c, { name: this.title(c.pid, d.name), pad: d.pad ? 1 : 0, kit: cleanKit(d.kit), nr: cleanNumber(d.nr), look: cleanLook(d.look) }); }
   seat(r, c) { Object.assign(c, { ready: r.quick ? 1 : 0, team: this.count(r, 0) <= this.count(r, 1) ? 0 : 1, room: r, j: -1, again: 0, stay: 0, swap: 0 }); r.members.push(c); this.fit(r); }
   /** Ein Duo kehrt nach dem Ranglistenspiel in seine private Lobby zurück. Sie hat denselben Code wie vorher. */
   home(list) {
@@ -181,7 +189,7 @@ export class Rooms {
     if ('look' in d) c.look = cleanLook(d.look);
     if (!r) return;
     if (!r.match && !r.quick && !r.seek) {      // in der Gegnersuche legt der Server alles fest
-      if ('name' in d) c.name = cleanName(d.name);
+      if ('name' in d) c.name = this.title(c.pid, d.name);
       if ('ready' in d) { c.ready = d.ready ? 1 : 0; c.stay = 0; if (!c.ready) c.again = 0; }
       if ('team' in d) { const t = d.team ? 1 : 0; if (t !== c.team) { if (this.count(r, t) < this.size(r) / 2) { c.team = t; r.members.forEach(p => { p.swap = 0; }); } else this.trade(r, c); } }
       if (this.host(r) === c) {
@@ -224,7 +232,7 @@ export class Rooms {
   /** Zählt dieses Match für die Rangliste? Nur Matches aus der Gegnersuche mit lauter verschiedenen Menschen. Festgelegt beim Anpfiff, zusammen mit den Punkten aller Spieler. */
   rate(r) {
     const l = r.log, now = Date.now(), met = (a, b) => Math.max(metToday(a.foes, short(b.pid), now), metToday(b.foes, short(a.pid), now)), pairs = l.flatMap(a => l.filter(b => b.team > a.team).map(b => [a, b]));
-    r.weight = pairs.length ? Math.min(...pairs.map(([a, b]) => rankWeight(met(a, b)))) : 1; r.xk = pairs.length ? Math.min(...pairs.map(([a, b]) => xpWeight(met(a, b)))) : 1;
+    r.weight = pairs.length ? Math.min(...pairs.map(([a, b]) => rankWeight(met(a, b)))) : 1; r.xk = pairs.length ? Math.min(...pairs.map(([a, b]) => xpWeight(Math.max(met(a, b), a.net && a.net === b.net ? Math.max(metToday(a.foes, HOME, now), metToday(b.foes, HOME, now)) : 0)))) : 1;      // am selben Anschluss zählen alle Profile zusammen, sonst bringt jedes neue Zweitprofil wieder volle XP
     r.why = r.cup ? 'cup' : r.mode === 'duel' ? 'duel' : l.length < this.size(r) ? 'bots' : !r.ranked ? 'lobby' : l.some(e => !e.rate) ? 'fault' : l.some((a, i) => l.some((b, k) => k > i && (a.pid === b.pid || (a.net && a.net === b.net && a.team !== b.team)))) ? 'net' : !r.weight ? 'often' : '';
   }
 
@@ -236,7 +244,7 @@ export class Rooms {
 
   /** Ergebnisse ins Profil eintragen: nach dem Abpfiff für alle gemeinsam oder für jemanden, der das laufende Match verlässt (Niederlage). Jeder Eintrag wird genau einmal gewertet. */
   settle(r, list, left = false) {
-    const m = r.match, now = Date.now(), book = [], sec = Math.max(0, Math.round(m.time));
+    const m = r.match, now = Date.now(), book = [], news = list.filter(e => !e.done), sec = Math.max(0, Math.round(m.time));
     for (const e of list) {
       if (e.done) continue; e.done = 1; const foes = r.log.filter(o => o.team !== e.team), mates = r.log.filter(o => o.team === e.team), ff = foes.length > 0 && foes.every(o => o.left); e.left = left && !ff ? 1 : 0;
       if (r.log.some(o => o !== e && o.pid === e.pid)) continue;                             // dasselbe Profil spielt gegen oder mit sich selbst
@@ -245,12 +253,15 @@ export class Rooms {
       if (!why) {
         const q = this.worth(r, e, w, !e.left && mates.some(o => o.left)); fresh = q.fresh; if (fresh && w && metToday(e.foes, 'neu', now) >= FRESH_PER_DAY) why = 'fresh'; else rk = { foe: q.foe, d: q.d };
       }
-      const res = { t: now, id: r.id, mode: r.mode, bots: foes.length ? 0 : 1, sc, w, left: e.left, ff: ff ? 1 : 0, sec, ot: m.ot ? 1 : 0, xk: r.xk, fresh, rk, why, foes: foes.map(o => short(o.pid)), fk: m.goals.filter(g => g[1] === e.j && !g[4] && g[5] === 2 && g[3] >= (e.from || 0)).length, ...(r.cup ? { cup: 1 } : {}), st: Object.fromEntries(Object.entries(m.tally[e.j]).map(([k, v]) => [k, v - (e.base?.[k] || 0)])), vs: r.roster.filter(q => q.team !== e.team).map(q => q.name) };
+      const res = { t: now, id: r.id, mode: r.mode, bots: foes.length ? 0 : 1, sc, w, left: e.left, ff: ff ? 1 : 0, sec, ot: m.ot ? 1 : 0, xk: r.xk, fresh, rk, why, foes: [...foes.map(o => short(o.pid)), ...(foes.some(o => e.net && o.net === e.net) ? [HOME] : [])], fk: m.goals.filter(g => g[1] === e.j && !g[4] && g[5] === 2 && g[3] >= (e.from || 0)).length, ...(r.cup ? { cup: 1 } : {}), st: Object.fromEntries(Object.entries(m.tally[e.j]).map(([k, v]) => [k, v - (e.base?.[k] || 0)])), vs: r.roster.filter(q => q.team !== e.team).map(q => q.name) };
       book.push({ pid: e.pid, name: e.name, look: e.look, res });
     }
-    if (!book.length) return; const who = r.log.filter(e => book.some(b => b.pid === e.pid));
+    this.guard.review(r, news); this.recall(r, now); if (!book.length) return; const who = r.log.filter(e => book.some(b => b.pid === e.pid));
     this.profiles.book(left ? `${r.id}-${who[0].j}` : r.id, book).then(done => done.forEach((p, i) => { const e = who.find(q => q.pid === book[i].pid); if (p.view && e.c.pid === e.pid) this.take(e.c, p); })).catch(e => this.log('Buchung', e));
   }
+
+  /** Wer dabei war, bleibt nach dem Match kurz bekannt, damit eine Meldung vom Ergebnis aus den Richtigen trifft. */
+  recall(r, now) { for (const e of r.log) if (e.c.pid === e.pid) e.c.played = { id: r.id, t: now, mode: r.mode, kind: r.ranked ? 'rank' : r.cup ? 'cup' : r.quick ? 'quick' : 'lobby', sc: [...r.match.sc], list: r.log.filter(o => o.pid !== e.pid).map(o => ({ peer: o.c.id, pid: o.pid, same: o.team === e.team ? 1 : 0 })) }; }
 
   canStart(r) {
     return !this.closing && !r.match && !r.seek && (!r.ranked || r.members.length === this.size(r)) && r.members.length > 0 && r.members.length + r.fill[0] + r.fill[1] === this.size(r) && r.members.every(p => p.send && (p.ready || (!r.quick && p === this.host(r)))) &&
@@ -267,7 +278,7 @@ export class Rooms {
   }
 
   start(r) {
-    r.startAt = 0; r.played = 1; r.from = null; r.members.forEach(p => { p.again = p.stay = p.swap = 0; });
+    r.startAt = 0; r.played = 1; r.from = null; r.members.forEach(p => { p.again = p.stay = p.swap = p.away = 0; });
     const roster = r.members.map((p, j) => { p.j = j; return { peer: p.id, name: p.name, team: p.team, nr: p.nr, look: fitLook(p.look, levelOf(p.xp).lv), bot: 0 }; });
     let n = 0;
     for (const t of [0, 1]) for (let i = 0; roster.filter(x => x.team === t).length < this.size(r) / 2; i++, n++) roster.push({ peer: 'bot' + n, name: 'Bot ' + (n + 1), team: t, bot: 1, ...(r.cup?.stand[t][i] ? { stand: r.cup.stand[t][i] } : {}) });
@@ -289,6 +300,7 @@ export class Rooms {
     try { this.queue.tick(now); } catch (e) { this.log('Fehler in der Gegnersuche', e); } this.cups.tick(now);
     try { this.social.tick(now); } catch (e) { this.log('Fehler bei den Freunden', e); }
     try { this.chat.tick(now); } catch (e) { this.log('Fehler im Chat', e); }
+    try { this.guard.tick(now); } catch (e) { this.log('Fehler beim Fair Play', e); }
     if (!this.rooms.size) return;
     for (const r of [...this.rooms.values()]) {
       try { this.tickRoom(r, dt, now); } catch (e) {
@@ -301,13 +313,16 @@ export class Rooms {
 
   /** Turniermatch mit Abwesenden: Ein Partner darf bis zum Abpfiff zurückkommen, solange sein Team noch besetzt ist. Verloren hat eine Seite erst, wenn sie ganz weg ist und drüben jemand wartet. */
   absent(r, now) {
-    const away = p => !p.send && now - p.gone > this.graceMs, lost = r.members.filter(away); if (!lost.length) return false; if (lost.length === r.members.length) { this.cups.deserted(r); return true; }
+    const away = p => !p.send && this.over(p, now), lost = r.members.filter(away); if (!lost.length) return false; if (lost.length === r.members.length) { this.cups.deserted(r); return true; }
     const team = [0, 1].find(t => r.members.filter(p => p.team === t).every(away) && r.members.some(p => p.team !== t && p.send)); if (team === undefined) return false; for (const p of lost) if (p.team === team) this.forget(p); return !this.rooms.has(r.code);
   }
 
+  /** Zu lange weg: am Stück oder in einem gewerteten Match insgesamt. Sonst könnte jemand die Leitung immer wieder kurz trennen und den Bot für sich spielen lassen. */
+  over(p, now) { const gone = now - p.gone; return gone > this.graceMs || p.away + gone > this.graceMs * 2; }
+
   tickRoom(r, dt, now) {
     if (r.cup && r.match && r.match.ph !== 'end') { if (this.absent(r, now)) return; }
-    else for (const p of [...r.members]) if (!p.send && now - p.gone > (r.match ? this.graceMs : (r.ranked || r.cup) && !r.played ? this.versusGraceMs : r.quick ? 0 : this.lobbyGraceMs)) this.forget(p);
+    else for (const p of [...r.members]) if (!p.send && live(r) && r.ranked && now - p.gone <= this.graceMs && this.over(p, now)) { this.guard.note(p.pid, 'away', { sec: Math.round((p.away + now - p.gone) / 1000) }); this.forget(p); } else if (!p.send && now - p.gone > (r.match ? this.graceMs : (r.ranked || r.cup) && !r.played ? this.versusGraceMs : r.quick ? 0 : this.lobbyGraceMs)) this.forget(p);
     if (!this.rooms.has(r.code)) return;
     if (r.startAt && now >= r.startAt) { if (this.canStart(r)) this.start(r); else r.startAt = 0; }
     const m = r.match;

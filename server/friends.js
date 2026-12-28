@@ -3,10 +3,10 @@
 // Speicherung: ledger.js. Jede Änderung ist genau eine Zeile, auch wenn sie zwei Spieler betrifft. Eine Freundschaft kann deshalb nie nur auf einer Seite stehen.
 import { DAY, Ledger, PID, num } from './ledger.js';
 import { cleanLook } from '../shared/roster.js';
+import { cleanName as title } from '../shared/names.js';
 
 export const MAX = { friends: 100, out: 30, in: 50, blocks: 200, met: 24 };
 const STALE = 60 * DAY, COOL = 7 * DAY;      // STALE: so lange gelten offene Anfragen · COOL: Pause nach einer Ablehnung
-const title = v => String(v ?? '').replace(/[\u0000-\u001f\u007f<>&"]/g, '').trim().slice(0, 12);
 /** f: Freunde seit · o: gesendete Anfragen · i: erhaltene (ergibt sich aus o der anderen) · b: blockiert · no: abgelehnte Absender · met: zuletzt getroffen */
 const person = () => ({ name: '', look: null, seen: 0, f: new Map(), o: new Map(), i: new Map(), b: new Map(), no: new Map(), met: [] });
 const NONE = Object.freeze(person());

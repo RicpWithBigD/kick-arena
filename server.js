@@ -1,5 +1,5 @@
 // Kick Arena starten:  node server.js
-// Umgebungsvariablen (alle freiwillig, Erklärung in docs/DEPLOYMENT.md): PORT, HOST, TRUST_PROXY, MAX_PER_IP, ALLOWED_ORIGINS, DRAIN_SECONDS, DATA_DIR
+// Umgebungsvariablen (alle freiwillig, Erklärung in docs/DEPLOYMENT.md): PORT, HOST, TRUST_PROXY, MAX_PER_IP, ALLOWED_ORIGINS, DRAIN_SECONDS, DATA_DIR, MODERATORS, MODERATOR_CODE
 import { fileURLToPath } from 'node:url';
 import { createApp } from './server/app.js';
 
@@ -9,6 +9,7 @@ const hosted = !!(env.RAILWAY_ENVIRONMENT_ID || env.RENDER || env.FLY_APP_NAME),
 const app = createApp({
   log, maxPerIp: Number(env.MAX_PER_IP) || 24, origins: (env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean),
   proxy: env.TRUST_PROXY ? env.TRUST_PROXY === '1' : hosted, dataDir: own || fileURLToPath(new URL('./data', import.meta.url)), keepData: !!own || !hosted,
+  guard: { mods: (env.MODERATORS || '').split(',').map(s => s.trim()).filter(Boolean), code: env.MODERATOR_CODE || '' },
   build: (env.RAILWAY_GIT_COMMIT_SHA || env.RENDER_GIT_COMMIT || '').slice(0, 7) || 'lokal',
 });
 app.http.on('error', e => { console.error(e.code === 'EADDRINUSE' ? `Port ${port} ist bereits belegt. Läuft Kick Arena schon?` : e); process.exit(1); });

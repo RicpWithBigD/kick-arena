@@ -12,6 +12,7 @@ import path from 'node:path';
 import { RANKED, cleanProgress, applyCup, applyResult, titleOpen } from '../shared/progress.js';
 import { GROUPS, levelOf, total } from '../shared/stats.js';
 import { cleanLook } from '../shared/roster.js';
+import { cleanName } from '../shared/names.js';
 import { Board } from './board.js';
 
 const TAG = /^[A-HJ-NP-Z2-9]{3}(-[A-HJ-NP-Z2-9]{3}){2}$/, KEY = /^[0-9a-f]{48}$/, FILE = /^([0-9a-f]{32})\.json$/, LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', CACHE = 3000, BACKUPS = 14;
@@ -91,7 +92,7 @@ export class Profiles {
     if (this.dir) try { raw = JSON.parse(await readFile(this.file(id), 'utf8')); } catch (e) {
       if (e instanceof SyntaxError) { this.log('Profil beschädigt, wird beiseitegelegt:', id.slice(0, 6)); await rename(this.file(id), this.file(id) + '.defekt').catch(() => {}); raw = await this.rescue(id); if (raw) await save(this.file(id), JSON.stringify(raw)).catch(() => {}); } else if (e.code !== 'ENOENT') throw e;      // Lesefehler: lieber nichts anzeigen, als mit leeren Werten zu überschreiben
     }
-    if (TAG.test(raw?.tag)) this.pin(id, raw.tag); return { reg: Number(raw?.reg) || 0, tag: TAG.test(raw?.tag) ? raw.tag : '', name: typeof raw?.name === 'string' ? raw.name.replace(/[\u0000-\u001f\u007f<>&"]/g, '').slice(0, 12) : '', since: Number(raw?.since) || 0, look: cleanLook(raw?.look), ...cleanProgress(raw) };
+    if (TAG.test(raw?.tag)) this.pin(id, raw.tag); return { reg: Number(raw?.reg) || 0, tag: TAG.test(raw?.tag) ? raw.tag : '', name: cleanName(raw?.name), since: Number(raw?.since) || 0, look: cleanLook(raw?.look), ...cleanProgress(raw) };
   }
   async read(id) {
     let p = this.cache.get(id); if (p) { this.cache.delete(id); this.cache.set(id, p); return p; } p = await this.fetch(id); this.cache.set(id, p);
@@ -137,7 +138,7 @@ export class Profiles {
     const job = (async () => { if (this.dir) try { await save(path.join(this.dir, '.journal', id + '.json'), JSON.stringify({ id, list })); } catch (e) { this.log('Journal', e.message); } return this.post(id, list); })(); this.busy.add(job); job.finally(() => this.busy.delete(job)).catch(() => {}); return job;
   }
   /** Titel tragen, sofern freigespielt; leer = keiner. */
-  wear(id, title) { return this.queue(id, async () => { const p = await this.read(id); if (p.since && (title === '' || titleOpen(p, title))) { p.title = title; this.note(id, p); await this.write(id, p); } return this.pair(id, p); }); }
+  wear(id, title) { return this.queue(id, async () => { const p = await this.read(id); if (p.since && p.title !== title && (title === '' || titleOpen(p, title))) { p.title = title; this.note(id, p); await this.write(id, p); } return this.pair(id, p); }); }
   remove(id) { return this.queue(id, async () => { this.cache.delete(id); this.board.remove(id); this.faces.delete(id); if (this.dir) await rm(this.file(id), { force: true }); }); }
 
   /** Einmaliger Code, mit dem ein zweites Gerät dasselbe Profil übernimmt. */
