@@ -45,7 +45,7 @@ Ein einziger Node-Prozess liefert die Spieldateien, hält die WebSocket-Verbindu
 | `MAX_PER_IP` | Verbindungen je Internetanschluss | 24 |
 | `TRUST_PROXY` | `1`/`0`: Spieleradresse aus den Kopfzeilen des Anbieters lesen | bei Railway, Render, Fly automatisch an |
 | `ALLOWED_ORIGINS` | weitere erlaubte Webseiten, mit Komma getrennt | nur die eigene |
-| `DATA_DIR` | Ordner für Spielerprofile, Turniere (`.turniere/`) und Freunde (`.freunde/`) | Volume des Anbieters, sonst `data/` |
+| `DATA_DIR` | Ordner für Spielerprofile, Turniere (`.turniere/`), Freunde (`.freunde/`) und Nachrichten (`.chat/`) | Volume des Anbieters, sonst `data/` |
 | `DRAIN_SECONDS` | Wartezeit für laufende Matches beim Beenden. Unter `drainingSeconds` in `railway.json` (10) bleiben | 0 |
 
 ## Profile dauerhaft speichern
@@ -60,6 +60,20 @@ Kosten laut Railway (Stand 27.12.2026): 0,15 $ je GB und Monat für belegten Pla
 - `.journal/`: Matches, die gerade gebucht werden. Nach einem Absturz holt der Server sie beim Start nach. Normalerweise leer
 - `.sicherung/JJJJ-MM-TT.json.gz`: tägliche Sicherung aller Profile, 14 Tage. Sie liegt auf demselben Volume, schützt also nicht vor dessen Verlust
 - `.freunde/`: Freundschaften, Anfragen und Blockierungen. `stand.json` ist der Gesamtstand, `log.jsonl` jede Änderung seitdem, `sicherung/` je Tag eine Kopie (14 Tage). Einen beschädigten Stand ersetzt der Server selbst aus der letzten Sicherung
+
+### Nachrichten (`.chat/`)
+Aufbau wie `.freunde/`, Sicherungen 3 Tage. Damit der Speicher nicht voll läuft, räumt der Server beim Start und alle sechs Stunden auf:
+
+| Was | Bleibt |
+| --- | --- |
+| Direktnachrichten | die neuesten 200 je Gespräch, höchstens 180 Tage |
+| Gruppen- und Lobby-Chat | die neuesten 200, nach dem Ende noch 7 Tage lesbar |
+| alles zusammen | höchstens 40.000 Nachrichten, die ältesten fallen zuerst weg |
+| Meldungen | 90 Tage, höchstens 1.000 |
+
+Ganz voll gemessen: 6 MB auf der Platte, dazu die Sicherungen, und 31 ms Pause beim Aufräumen (Entwicklungs-PC). Die Grenzen stehen als `KEEP` in `server/messages.js`. `/health?json` nennt unter `chat` die Zahl der Verläufe, Nachrichten und Meldungen, ohne Inhalte. Steht dort `stoerung`, konnten die Daten nicht gelesen werden; der Chat ist dann aus, das Spiel läuft weiter.
+
+**Meldungen lesen:** `node tools/meldungen.js <Datenordner>` zeigt Grund, Spieler-IDs und die letzten Nachrichten, ohne etwas zu ändern. Auf Railway müsste der Befehl auf dem Server selbst laufen (`railway ssh`, dann `node tools/meldungen.js /data`); das ist noch nicht ausprobiert.
 
 ### Sicherung zurückholen
 Beschädigte Profile ersetzt der Server selbst aus der letzten Sicherung. Von Hand, bei ausgeschaltetem Server:
