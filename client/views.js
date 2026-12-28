@@ -57,7 +57,7 @@ export function resultView(r) {
     ${r.goals.length ? `<ul class="goals">${r.goals.map(g => `<li class="t${g.t}" ${c(g.t)}><b>${g.min}.</b> ${g.own ? `Eigentor ${esc(g.by)}` : esc(g.by) || 'Tor'}${g.as ? `<small>Vorlage ${esc(g.as)}</small>` : ''}</li>`).join('')}</ul>` : ''}
     ${r.rounds ? `<ul class="rounds">${r.rounds.map(q => `<li ${c(q.team)}><span>${esc(q.name)}</span>${q.res.map(x => `<i class="${x ? 'g' : 'x'}">${icon(x ? 'check' : 'close')}</i>`).join('')}</li>`).join('')}</ul>` : ''}
     <table class="who"><thead><tr><th>Spieler</th>${col.map(k => `<th>${k[1]}</th>`).join('')}</tr></thead><tbody>${r.players.map(p => `<tr class="${p.me ? 'me' : ''}" ${c(p.team)}><th><span>${esc(p.name)}</span>${p.me ? '<small>du</small>' : p.bot ? '<small>Bot</small>' : ''}${cards(p)}</th>${col.map(k => `<td>${p.st[k[0]]}</td>`).join('')}</tr>`).join('')}</tbody></table>
-    ${r.bars.length ? `<dl class="bars" style="--a:${esc(r.teams[0].color)};--b:${esc(r.teams[1].color)}">${r.bars.map(([n, a, b, u]) => `<div><dd>${a}${u}</dd><dt>${n}</dt><dd>${b}${u}</dd><i style="--v:${pct(a, b)}%"></i></div>`).join('')}</dl>` : ''}`;
+    ${r.bars.length ? `<dl class="bars" style="--a:${esc(r.teams[0].color)};--b:${esc(r.teams[1].color)}">${r.bars.map(([n, a, b, u]) => `<div><dd>${a}${u}</dd><dt>${n}</dt><dd>${b}${u}</dd><i style="--v:${pct(a, b)}%"></i></div>`).join('')}</dl>` : ''}${r.folk?.length ? `<button data-a="fair:match" class="rep">${icon('flag')}Spieler melden</button>` : ''}`;
 }
 /** Wie es online weitergeht: Zeile unter den Knöpfen des Ergebnisses. */
 export function rematchLine(d, me) {

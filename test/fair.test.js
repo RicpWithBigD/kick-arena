@@ -107,7 +107,7 @@ test('Gefälschte Ergebnisse: Kein Browser beendet ein Match, setzt Tore, Punkte
   await wait(250); assert.ok(r.match.ph !== 'end' && r.match.sc[0] === 0); assert.equal(JSON.stringify(s.app.profiles.faces.get(a.pid)), was); assert.equal(a.got.result, undefined); s.clean();
 });
 test('Ergebnis genau einmal: doppelte Buchung, Trennen und Wiederkommen ändern Punkte und XP nicht noch einmal', async t => {
-  const dataDir = folder(t), s = await setup(t, { dataDir }), [a, b] = await s.many(2), r = await s.match(a, b), rooms = s.app.rooms; b.send('leave'); const of = async () => JSON.stringify(await Promise.all([a, b].map(async c => { const p = await s.app.profiles.fetch(c.pid); return [p.xp, p.r['1']]; }))); await until(async () => JSON.parse(await of()).every(q => q[1].w + q[1].l === 1), 'gebucht'); const was = await of();
+  const dataDir = folder(t), s = await setup(t, { dataDir }), [a, b] = await s.many(2), r = await s.match(a, b), rooms = s.app.rooms; r.match.time = 95; b.send('leave'); await until(() => r.log.some(e => e.left), 'gegangen'); rooms.settle(r, r.log); const of = async () => JSON.stringify(await Promise.all([a, b].map(async c => { const p = await s.app.profiles.fetch(c.pid); return [p.xp, p.r['1']]; }))); await until(async () => JSON.parse(await of()).every(q => q[1].w + q[1].l === 1), 'gebucht'); const was = await of();
   for (let i = 0; i < 5; i++) { rooms.settle(r, r.log); b.send('leave'); a.send('leave'); } await wait(150); assert.equal(await of(), was); await s.close(); await s.start(); await s.app.profiles.ready; assert.equal(await of(), was, 'auch nach dem Neustart'); s.clean();
 });
 test('Falsche Identität: fremde Kennungen, Absender und erfundene Schlüssel helfen nicht', async t => {

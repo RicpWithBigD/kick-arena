@@ -7,7 +7,7 @@ const $ = s => document.querySelector(s);
 /** app: Zugriff auf main.js { net, say, sure, put, sound, phone, show, screen(), online(): Online-Match läuft, paused(), lobby(), still(): Tasten loslassen, taken(code): Taste ist belegt, pals: friends.js } */
 export function createChat(app) {
   const { net, say, put } = app, box = $('#chat'), text = $('#chatText'), log = $('#chatLog'), send = (a, d) => net.send('chat', { a, ...d }), split = matchMedia('(min-width: 820px)');
-  let me = '', list = [], open = '', sel = '', info = false, ask = '', fresh = true, popT = 0, lastBeep = 0, lastFrom = '', live = '', marks = '';      // open: '' | 'full' | 'mini' · sel: gewählter Chat · lastFrom: letzter Direktchat, auf den man im Match antworten kann
+  let me = '', list = [], open = '', sel = '', info = false, fresh = true, popT = 0, lastBeep = 0, lastFrom = '', live = '', marks = '';      // open: '' | 'full' | 'mini' · sel: gewählter Chat · lastFrom: letzter Direktchat, auf den man im Match antworten kann
   const threads = new Map(), drafts = new Map(), acked = new Map(), held = new Set(); let wait = [];      // wait: eigene Nachrichten ohne Bestätigung { chat, x, c, at, bad }
 
   const entry = id => list.find(e => e.chat === id), pal = id => app.pals.friend(id), blank = id => { const p = id.slice(2); return { chat: id, k: 'd', on: 1, un: 0, got: 0, n: 0, t: 0, last: null, who: pal(p) || app.pals.anyone(p) || { id: p, name: 'Spieler', rk: -1 } }; };
@@ -22,7 +22,7 @@ export function createChat(app) {
     if (full) { const l = $('#chatList > div'), top = l.scrollTop; put('#chatList > div', net.online || list.length ? listView(list, x) : '<p class="quietline mid">Der Chat erscheint, sobald der Server erreichbar ist.</p>'); l.scrollTop = top; }
     $('#chatRoom').classList.toggle('empty', !e); if (!e) return;
     const t = threads.get(sel), p = e.k === 'd' ? pal(e.who.id) : null, why = e.k === 'd' ? (p ? '' : t?.why || (app.pals.data ? 'Schreiben könnt ihr euch nur als Freunde' : '')) : e.on ? '' : e.k === 'g' ? 'Du bist nicht mehr in dieser Gruppe' : 'Diese Lobby ist vorbei';
-    put('#chatHead', open === 'mini' ? miniView(e, me) : headView(e, { me, pal: p, inv: app.pals.inv(), info })); $('#chatInfo').classList.toggle('on', full && info); if (full && info) put('#chatInfo', infoView(e, { me, pals: app.pals.data, ask }));
+    put('#chatHead', open === 'mini' ? miniView(e, me) : headView(e, { me, pal: p, inv: app.pals.inv(), info })); $('#chatInfo').classList.toggle('on', full && info); if (full && info) put('#chatInfo', infoView(e, { me, pals: app.pals.data }));
     const low = log.scrollHeight - log.scrollTop - log.clientHeight < 60, had = log.dataset.of === sel, first = !had || (!log.dataset.ready && !!t), h = logView(t, wait.filter(w => w.chat === sel), { me, k: e.k, got: e.got, why, online: net.online, look: id => (e.k === 'd' ? p || e.who : e.m.find(q => q.id === id)) || app.pals.anyone(id) || { id, rk: -1 } });
     if (put('#chatLog', h)) { if (low || first) log.scrollTop = log.scrollHeight; $('#chatDown').classList.toggle('on', !low && !first); } log.dataset.of = sel; log.dataset.ready = t ? 1 : '';
     $('#chatForm').classList.toggle('shut', !!why); $('#chatWhy').textContent = why; text.placeholder = open === 'mini' ? 'Nachricht' : e.k === 'd' ? `Nachricht an ${e.who.name}` : e.k === 'g' ? 'Nachricht an die Gruppe' : 'Nachricht an die Lobby'; left();
@@ -39,12 +39,12 @@ export function createChat(app) {
 
   // ---------- Öffnen und schließen ----------
   function pick(id) {
-    if (sel && text.value.trim()) drafts.set(sel, text.value); else drafts.delete(sel); if (sel !== id) { info = false; ask = ''; } sel = id; text.value = drafts.get(id) || ''; if (!id) return; const e = entry(id), t = threads.get(id); if (t) t.mark = e?.read ?? t.mark; else load(id); mark();
+    if (sel && text.value.trim()) drafts.set(sel, text.value); else drafts.delete(sel); if (sel !== id) { info = false; } sel = id; text.value = drafts.get(id) || ''; if (!id) return; const e = entry(id), t = threads.get(id); if (t) t.mark = e?.read ?? t.mark; else load(id); mark();
   }
   function load(id, before) { send('open', { chat: id, ...(before ? { before } : {}) }); }
   function show(id = sel) { hush(); open = 'full'; pick(id); draw(); fit(); if (sel && !app.phone) text.focus(); }
   function mini() { const c = channel(); if (!c) return; hush(); app.still(); open = 'mini'; pick(c.chat); draw(); fit(); log.scrollTop = log.scrollHeight; if (!app.phone) text.focus(); }
-  function shut() { if (!open) return; if (sel) { if (text.value.trim()) drafts.set(sel, text.value); else drafts.delete(sel); } open = ''; info = false; ask = ''; text.blur(); $('#chatEmoji').classList.remove('on'); draw(); }
+  function shut() { if (!open) return; if (sel) { if (text.value.trim()) drafts.set(sel, text.value); else drafts.delete(sel); } open = ''; info = false; text.blur(); $('#chatEmoji').classList.remove('on'); draw(); }
   /** Bis hierher gelesen beziehungsweise empfangen melden */
   function mark() { for (const e of list) { if (seen(e.chat) && threads.has(e.chat)) { if (e.un) { send('at', { chat: e.chat, read: e.n }); acked.set(e.chat, e.n); e.un = 0; e.read = e.n; } } else if (e.un && (acked.get(e.chat) || 0) < e.n) { send('at', { chat: e.chat, got: e.n }); acked.set(e.chat, e.n); } } }
 
@@ -82,7 +82,7 @@ export function createChat(app) {
   };
   const act = {
     chat: v => { const e = v === 'now' ? channel() : v === 'g' || v === 'l' ? kind(v) : entry(v); if (!e && v) return show(''); show(e ? e.chat : app.screen() === 'lobby' && kind('l') ? kind('l').chat : split.matches ? sel : ''); }, talk: id => show('d:' + id), chatList: () => { pick(''); draw(); }, chatShut: shut, chatPlay: mini,
-    chatInfo: () => { info = !info; ask = ''; draw(); mark(); }, chatAsk: id => { ask = id; draw(); }, chatReport: id => { show('d:' + id); info = true; ask = id; draw(); text.blur(); }, chatWhy: i => { send('report', { id: ask, why: +i, chat: sel }); info = false; ask = ''; draw(); },
+    chatInfo: () => { info = !info; draw(); mark(); },
     chatBlock: id => app.sure(`[id="chatBlock-${id}"]`, () => { app.pals.block(id); info = false; if (sel === 'd:' + id) pick(''); draw(); }, 'Wirklich?'), chatCut: () => app.sure('#chatCutBtn', () => { send('cut', { chat: sel }); threads.delete(sel); info = false; const id = sel; pick(''); if (entry(id)?.on && !id.startsWith('d:')) pick(id); draw(); }, 'Wirklich leeren?'),
     chatMore: () => { const t = threads.get(sel); if (t?.more && !t.busy && t.l.length) { t.busy = 1; load(sel, t.l[0].n); } }, chatDown: () => { log.scrollTop = log.scrollHeight; $('#chatDown').classList.remove('on'); }, chatSend: submit,
     chatAgain: c => { const w = wait.find(q => q.c === c); if (w) { w.bad = ''; push(w); draw(); } }, chatDrop: c => { wait = wait.filter(q => q.c !== c); draw(); }, chatQuick: i => { say1(QUICK[+i]); if (open === 'mini') shut(); },
@@ -105,11 +105,12 @@ export function createChat(app) {
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { mark(); redraw(); } }); split.addEventListener('change', () => { if (open) { mark(); draw(); } }); $('#chatQuick').innerHTML = quickView();
   return {
     on, act, redraw, hello() { fresh = true; send('hello'); }, get open() { return open; }, unread: id => entry('d:' + id)?.un || 0, count: k => kind(k)?.un || 0, has: k => !!kind(k), get can() { return !!channel() && !app.taken('Enter'); },      // can: Enter öffnet im Match die Chatzeile
+    get sel() { return sel; }, member: id => { const e = entry(sel); return e?.k === 'd' ? (e.who.id === id ? e.who : null) : e?.m.find(p => p.id === id); },      // für das Meldefenster (fair.js)
    
     /** Seitenwechsel: Im Match bleibt nichts Großes offen, nach dem Match keine schmale Zeile. */
     moved() { hush(); if (open === 'mini' ? app.screen() !== 'game' : open && (app.screen() === 'versus' || (app.screen() === 'game' && !app.paused()))) shut(); else badges(); },
     /** Mehrmals in der Sekunde: ausbleibende Bestätigungen noch einmal anfordern */
     tick(t) { for (const w of wait) if (!w.bad && net.online && t - w.at > 6000) push(w); const k = `${app.screen()}${app.online()}${channel()?.chat}`; if (k !== live) { live = k; badges(); } },
-    back() { if (!open) return false; if (open === 'full' && info) { info = false; ask = ''; draw(); return true; } if (open === 'full' && sel && !split.matches) { act.chatList(); return true; } shut(); return true; },
+    back() { if (!open) return false; if (open === 'full' && info) { info = false; draw(); return true; } if (open === 'full' && sel && !split.matches) { act.chatList(); return true; } shut(); return true; },
   };
 }

@@ -65,7 +65,7 @@ export function foundView(d, r, x) {
 /** Tab „Zuletzt“: Gegner und Mitspieler der letzten Matches */
 export function metView(d, x, now = Date.now()) {
   if (!d) return '<p class="empty">Wird geladen …</p>'; if (!d.met.length) return none('Noch niemand', 'Nach deinem ersten Online-Match stehen hier Gegner und Mitspieler.', btn('go:play', 'Spielen', 'primary'));
-  return `<ul class="pals">${d.met.map(p => row(p, `<span class="${p.same ? 'mate' : 'foe'}">${p.same ? 'Mitspieler' : 'Gegner'}</span> · ${mode(p)} · ${ago(p.t, now)}`, askBtn(d, p), x)).join('')}</ul>`;
+  return `<ul class="pals">${d.met.map(p => row(p, `<span class="${p.same ? 'mate' : 'foe'}">${p.same ? 'Mitspieler' : 'Gegner'}</span> · ${mode(p)} · ${ago(p.t, now)}`, askBtn(d, p) + btn(`fair:met.${esc(p.id)}`, icon('flag'), 'rep', `${p.name} melden`), x)).join('')}</ul>`;
 }
 
 /** Spielerkarte. c: Antwort des Servers · d: Freundesdaten · x: { group, out } */
@@ -73,7 +73,7 @@ export function cardView(c, d, x) {
   const p = { ...c, ...d?.friends.find(q => q.id === c.id) }, b = bond(d, c.id), id = esc(c.id), pal = b === 'friend', r = m => { const e = c.r?.[m]; if (!e) return ''; const i = rankInfo(e); return `<div class="tier${i.tier}">${badge(i.code, e.n)}<span><small>${MODE[m]}</small><b>${i.name}</b></span></div>`; }, cell = (v, t) => `<div><b>${v | 0}</b><span>${t}</span></div>`;
   return `<header>${face(p)}<div><b>${esc(p.name)}</b><small>${[`Stufe ${p.lv | 0}`, titleName(p.title)].filter(Boolean).join(' · ')}</small><button class="pid" data-a="palCopy:${id}" aria-label="Spieler-ID ${id} kopieren">${id}</button></div>${btn('pal:', icon('close'), 'x', 'Karte schließen')}</header>
     ${pal ? `<p class="pstat s-${kind(p)}">${status(p)}</p>` : c.met ? `<p class="pstat">${c.met.same ? 'Zusammen gespielt' : 'Gegeneinander gespielt'} ${ago(c.met.t)}</p>` : ''}<div class="pranks">${r('1')}${r('2')}</div>${pal || c.me ? `<div class="pnums">${cell(c.n, 'Spiele')}${cell(c.w, 'Siege')}${cell(c.g, 'Tore')}${cell(c.cups, 'Turniere')}</div>` : ''}
-    ${c.me ? '' : `<div class="pdo">${pal ? joinBtn(p, 'group', x) + sayBtn(p, x.un?.(p.id), 1) : askBtn(d, p)}${pal ? btn(`palEnd:${id}`, 'Freundschaft beenden', 'quiet').replace('<button', '<button id="palEndBtn"') : ''}${b === 'block' ? btn(`palFree:${id}`, 'Freigeben') : btn(`palBlock:${id}`, 'Blockieren', 'quiet danger').replace('<button', '<button id="palBlockBtn"')}${btn(`chatReport:${id}`, 'Melden', 'quiet')}</div>`}`;
+    ${c.me ? '' : `<div class="pdo">${pal ? joinBtn(p, 'group', x) + sayBtn(p, x.un?.(p.id), 1) : askBtn(d, p)}${pal ? btn(`palEnd:${id}`, 'Freundschaft beenden', 'quiet').replace('<button', '<button id="palEndBtn"') : ''}${b === 'block' ? btn(`palFree:${id}`, 'Freigeben') : btn(`palBlock:${id}`, 'Blockieren', 'quiet danger').replace('<button', '<button id="palBlockBtn"')}${btn(`fair:card.${id}`, `${icon('flag')}Melden`, 'quiet')}</div>`}`;
 }
 
 // ---------- Gruppe ----------

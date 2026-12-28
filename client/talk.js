@@ -1,9 +1,9 @@
-// Chat als HTML: Übersicht, Kopfzeile, Verlauf, Teilnehmer und Meldung. Reine Funktionen ohne Browser (test/menu.test.js), Ablauf: chat.js.
+// Chat als HTML: Übersicht, Kopfzeile, Verlauf und Teilnehmer. Reine Funktionen ohne Browser (test/menu.test.js), Ablauf: chat.js.
 // Texte und Namen kommen von anderen Spielern und laufen immer durch esc(). Links werden absichtlich nicht anklickbar.
 import { icon } from './icons.js';
 import { esc } from './views.js';
 import { face, joinBtn, sorted, statusLine } from './social.js';
-import { QUICK, WHYS } from '../shared/chat.js';
+import { QUICK } from '../shared/chat.js';
 
 export const EMOJIS = [...'👍👏🙌💪🔥⚽🥅🏆🎉😀😂😅😎😍🤔😮😢😡🙈🤝🙏👋✅❌'];
 const two = n => String(n).padStart(2, '0'), day = t => new Date(t).setHours(0, 0, 0, 0), hour = t => { const d = new Date(t); return `${two(d.getHours())}:${two(d.getMinutes())}`; };
@@ -47,11 +47,10 @@ export function logView(t, wait, x) {
   for (const w of wait) out.push(`<div class="msg own wait${w.bad ? ' bad' : ''}"><div><p>${esc(w.x)}</p>${w.bad ? `<small class="state">${esc(w.bad)}</small><span class="row"><button data-a="chatAgain:${esc(w.c)}">Erneut senden</button><button data-a="chatDrop:${esc(w.c)}">Verwerfen</button></span>` : `<small class="state">${x.online ? 'Wird gesendet …' : 'Wird gesendet, sobald die Verbindung steht'}</small>`}</div></div>`); return out.join('');
 }
 
-/** Teilnehmer und alles, was man gegen Ärger tun kann. x: { me, pals, ask: Kennung, die gerade gemeldet wird } */
+/** Teilnehmer und alles, was man gegen Ärger tun kann. x: { me, pals } */
 export function infoView(e, x) {
   const l = e.k === 'd' ? [x.pals?.friends.find(p => p.id === e.who.id) || e.who] : e.m, blocked = id => x.pals?.blocks.some(p => p.id === id);
-  if (x.ask) { const p = l.find(q => q.id === x.ask); return `<h2>${esc(p?.name)} melden</h2><p class="quietline">Was ist passiert? Gespeichert werden der Grund und die letzten Nachrichten dieses Chats, die du sehen konntest. Der andere erfährt davon nichts.</p><div class="whys">${WHYS.map((w, i) => `<button data-a="chatWhy:${i}">${w}</button>`).join('')}</div><button data-a="chatAsk:" class="quiet">Zurück</button>`; }
-  return `<h2>${e.k === 'd' ? 'Spieler' : `Teilnehmer <small>${l.length}</small>`}</h2><ul class="folk">${l.map(p => `<li>${face(p)}<span><b>${esc(p.name)}</b><small>${p.id === x.me ? 'Du' : esc(p.id)}</small></span>${p.id === x.me ? '' : `<button data-a="chatAsk:${esc(p.id)}">${icon('flag')}Melden</button>${blocked(p.id) ? `<button data-a="palFree:${esc(p.id)}">Freigeben</button>` : `<button data-a="chatBlock:${esc(p.id)}" id="chatBlock-${esc(p.id)}" class="danger">Blockieren</button>`}`}</li>`).join('')}</ul><p class="quietline">Wen du blockierst, der kann dir nicht mehr schreiben, auch nicht in Gruppen und Lobbys. Er wird nicht darüber informiert.</p><button data-a="chatCut" id="chatCutBtn" class="quiet">Verlauf für mich leeren</button>`;
+  return `<h2>${e.k === 'd' ? 'Spieler' : `Teilnehmer <small>${l.length}</small>`}</h2><ul class="folk">${l.map(p => `<li>${face(p)}<span><b>${esc(p.name)}</b><small>${p.id === x.me ? 'Du' : esc(p.id)}</small></span>${p.id === x.me ? '' : `<button data-a="fair:chat.${esc(p.id)}">${icon('flag')}Melden</button>${blocked(p.id) ? `<button data-a="palFree:${esc(p.id)}">Freigeben</button>` : `<button data-a="chatBlock:${esc(p.id)}" id="chatBlock-${esc(p.id)}" class="danger">Blockieren</button>`}`}</li>`).join('')}</ul><p class="quietline">Wen du blockierst, der kann dir nicht mehr schreiben, auch nicht in Gruppen und Lobbys. Er wird nicht darüber informiert.</p><button data-a="chatCut" id="chatCutBtn" class="quiet">Verlauf für mich leeren</button>`;
 }
 /** Kurze Meldung über eine neue Nachricht */
 export const popView = (d, p) => `${face(p)}<span><b>${d.k === 'd' ? '' : `<i class="tag">${KIND[d.k]}</i>`}${esc(d.name)}</b><small>${esc(d.m.x)}</small></span>`;
