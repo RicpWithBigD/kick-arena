@@ -28,9 +28,9 @@ function setup(m) {
   d.wall = [-1, 0, 1].map(n => [Math.round((wx - Math.cos(a) * n * 0.62) * 100) / 100, Math.round((wz + Math.sin(a) * n * 0.62) * 100) / 100]);
 }
 
-export function wallContact(m) {
+export function wallContact(m, wall) {
   const b = m.b;
-  for (const [x, z] of m.duel.wall) {
+  for (const [x, z] of wall) {
     if (b.y < 1.95 && bounceOff(b, x, Math.min(b.y, 1.75), z, 0.26, 0.35) > 2) { m.emit('block', -1); m.kicks++; }
   }
 }

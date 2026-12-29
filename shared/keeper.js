@@ -3,7 +3,7 @@
 import { L, GW, GH, BR, GRAVITY, GK, clamp, laneClear } from './core.js';
 import { flyBall, stopBall, rollSpin, solveRoll } from './ball.js';
 
-export const createKeeper = t => ({ t, x: 0, y: 0, z: 0, vz: 0, act: 0, dz: 1, tm: 0, td: 0.5, py: 0.5, hold: 0, kcd: 0, seen: -1, rt: 0, err: 0, ery: 0, human: -1, last: 0, off: 0 });
+export const createKeeper = t => ({ t, x: 0, y: 0, z: 0, vz: 0, act: 0, dz: 1, tm: 0, td: 0.5, py: 0.5, hold: 0, kcd: 0, seen: -1, rt: 0, err: 0, ery: 0, human: -1, last: 0, off: 0, ease: 0 });      // ease: nur im freien Training wählbar
 
 export function resetKeeper(g) {
   Object.assign(g, { x: (g.t ? 1 : -1) * (L - 1), y: 0, z: 0, vz: 0, act: 0, tm: 0, hold: 0, kcd: 0, rt: 0 });
@@ -70,7 +70,7 @@ export function stepKeeper(m, g, dt) {
   }
   if (threat && g.seen !== m.kicks) {                        // neuer Schuss: Reaktionszeit und Einschätzungsfehler würfeln
     const v = Math.hypot(b.vx, b.vz);
-    g.seen = m.kicks; g.rt = clamp(0.19 + m.rng.gauss() * 0.09, 0.04, 0.45) + (m.duel ? 0.12 : 0);      // mal geahnt, mal überrascht
+    g.seen = m.kicks; g.rt = clamp(0.19 + m.rng.gauss() * 0.09, 0.04, 0.45) + (m.duel ? 0.12 : 0) + g.ease;      // mal geahnt, mal überrascht
     g.err = m.rng.gauss() * (0.22 + v * 0.013 + Math.abs(b.wy) * 0.003); g.ery = m.rng.gauss() * 0.18;
   }
   let tx, tz, speed = 5;

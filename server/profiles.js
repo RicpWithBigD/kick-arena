@@ -9,7 +9,7 @@ import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promise
 import { gunzip, gzip } from 'node:zlib';
 import { promisify } from 'node:util';
 import path from 'node:path';
-import { RANKED, cleanProgress, applyCup, applyResult, titleOpen } from '../shared/progress.js';
+import { RANKED, cleanProgress, applyCup, applyResult, applyTraining, titleOpen } from '../shared/progress.js';
 import { GROUPS, levelOf, total } from '../shared/stats.js';
 import { cleanLook } from '../shared/roster.js';
 import { cleanKit, cleanNumber } from '../shared/kits.js';
@@ -108,7 +108,7 @@ export class Profiles {
   async write(id, p) { p.tag = this.tag(id); if (this.dir) await save(this.file(id), JSON.stringify(p)); }
 
   /** Das eigene Profil, wie es der Browser bekommt. */
-  view(id, p) { return { name: p.name, since: p.since, tag: this.tag(id), xp: p.xp, m: p.m, best: p.best, r: p.r, ach: p.ach, title: p.title, cup: p.cup, hist: p.hist, s: p.s, past: p.past, own: p.own, coins: p.coins, gear: { at: p.eq, look: p.look, kit: p.kit, nr: p.nr }, now: this.clock(), keep: this.keep ? 1 : 0 }; }
+  view(id, p) { return { name: p.name, since: p.since, tag: this.tag(id), xp: p.xp, m: p.m, best: p.best, r: p.r, ach: p.ach, title: p.title, cup: p.cup, hist: p.hist, s: p.s, past: p.past, own: p.own, coins: p.coins, tr: p.tr, gear: { at: p.eq, look: p.look, kit: p.kit, nr: p.nr }, now: this.clock(), keep: this.keep ? 1 : 0 }; }
   /** Für den Server: Ansicht fürs Senden und die Werte, mit denen gewertet wird. */
   card(id) { return this.queue(id, async () => this.pair(id, await this.today(id))); }
   /** Profil auf dem Stand von heute. Endete inzwischen eine Saison, liegen deren Belohnungen jetzt in der Sammlung; das wird gleich gespeichert. Klappt das nicht, rechnet der nächste Aufruf dasselbe noch einmal aus. */
@@ -172,6 +172,13 @@ export class Profiles {
     return this.queue(id, async () => {
       const p = await this.today(id), old = [p.coins, p.own]; if (!p.reg && !p.since) return { ...this.pair(id, p), no: 'name' }; p.coins = structuredClone(p.coins); p.own = { ...p.own }; const no = buy(p, item, cost, this.clock()); if (no) { [p.coins, p.own] = old; return { ...this.pair(id, p), no }; }
       try { await this.write(id, p); } catch (e) { [p.coins, p.own] = old; this.log('Kauf nicht gespeichert', id.slice(0, 6), e.message); throw e; } this.note(id, p); return { ...this.pair(id, p), no: '' };
+    });
+  }
+  /** Durchlauf im Training eintragen. pts hat der Server selbst nachgerechnet (server/training.js). Bestwert, Medaille und Belohnung stehen gemeinsam auf der Platte oder gar nicht. */
+  train(id, drill, pts) {
+    return this.queue(id, async () => {
+      const p = await this.today(id); if (!p.reg && !p.since) return { ...this.pair(id, p), no: 'name' }; const old = { xp: p.xp, tr: p.tr, ach: p.ach, coins: p.coins, own: p.own }; Object.assign(p, { tr: { ...p.tr }, ach: { ...p.ach }, coins: structuredClone(p.coins), own: { ...p.own } });
+      const run = applyTraining(p, drill, pts, this.clock()); try { await this.write(id, p); } catch (e) { Object.assign(p, old); this.log('Training nicht gespeichert', id.slice(0, 6), e.message); throw e; } this.note(id, p); return { ...this.pair(id, p), run };
     });
   }
   /** Titel tragen, sofern freigespielt; leer = keiner. */

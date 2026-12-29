@@ -27,7 +27,7 @@ export const WARE = new Map(SHOP.map(w => [w.id, w]));
 export const START = 150, DAILY = 150, BOTS = 20, LOG = 30;
 export const PAY = { match: 10, win: 8, goal: 1, goals: 4, bots: 4, d: 10, w: 35, s: 60, dayAll: 15, weekAll: 40, level: 20 };
 const dayOf = t => Math.floor(t / 864e5);
-/** b: Guthaben · in, out: insgesamt verdient und ausgegeben, b ist immer in - out · d, n, m: Tag, Münzen aus Matches an diesem Tag, davon gegen Bots · log: letzte Bewegungen [Zeit, Betrag, Grund], Grund: m Match, c Turnier, sonst der gekaufte Schlüssel */
+/** b: Guthaben · in, out: insgesamt verdient und ausgegeben, b ist immer in - out · d, n, m: Tag, Münzen aus Matches an diesem Tag, davon gegen Bots · log: letzte Bewegungen [Zeit, Betrag, Grund], Grund: m Match, c Turnier, t Training, sonst der gekaufte Schlüssel */
 export const emptyCoins = () => ({ coins: { b: START, in: START, out: 0, d: 0, n: 0, m: 0, log: [] } });
 const int = (v, hi = 1e9) => (Number.isFinite(v) ? Math.min(hi, Math.max(0, Math.round(v))) : 0);
 /** Gespeicherten Stand prüfen. Ein Profil ohne Münzen (von früher) bekommt das Startguthaben. */
@@ -51,6 +51,9 @@ export function pay(p, r, last) {
   const done = last.s?.done || [], jobs = done.reduce((s, [kind, id]) => s + (id === '*' ? (kind === 'd' ? PAY.dayAll : PAY.weekAll) : PAY[kind]), 0), up = last.lv[1] - last.lv[0]; if (jobs) l.push([done.length > 1 ? `${done.length} Aufgaben` : 'Aufgabe', jobs]); if (up > 0) l.push([up > 1 ? `${up} neue Stufen` : 'Neue Stufe', up * PAY.level]);
   const n = sum(l); if (n) move(c, r.t, n, cup ? 'c' : 'm'); return last.c = { n, parts: l, b: c.b };
 }
+
+/** Münzen für neu erreichte Medaillen im Training. up: dabei gewonnene Stufen. */
+export function payTraining(p, t, n, up) { const sum = n + up * PAY.level; if (sum) move(p.coins, t, sum, 't'); return sum; }
 
 /** Belohnungen für Erfolge in die Sammlung legen. Mehrfach aufgerufen ändert sich nichts. Liefert die neuen Schlüssel. */
 export function award(p) { const out = []; for (const w of SHOP) if (w.ach && p.ach[w.ach] && !p.own[w.id]) { p.own[w.id] = p.ach[w.ach]; out.push(w.id); } return out; }

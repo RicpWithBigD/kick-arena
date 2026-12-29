@@ -15,6 +15,7 @@ import { Chat } from './chat.js';
 import { Guard } from './guard.js';
 import { Seasons } from './seasons.js';
 import { Shop } from './shop.js';
+import { Training } from './training.js';
 import { cleanName, reserved } from '../shared/names.js';
 
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -27,7 +28,7 @@ const cleanMode = v => MODES.includes(String(v)) ? String(v) : '1';
 
 export class Rooms {
   constructor({ graceMs = 45000, lobbyGraceMs = 180000, countdownMs = 3000, versusMs = countdownMs * 5 / 3, versusGraceMs = 8000, matchTime = 300, acceptMs, seekGraceMs, seekRules, cups, social, chat, guard, season, clock = Date.now, log = console.error, profiles = new Profiles({ clock, log }) } = {}) {
-    Object.assign(this, { clock, closing: false, graceMs, lobbyGraceMs, countdownMs, versusMs, versusGraceMs, matchTime, log, profiles, rooms: new Map(), tokens: new Map(), nextId: 1, guesses: [] }); this.queue = new Queue(this, { acceptMs, goneMs: seekGraceMs, rules: seekRules }); this.setBot = setBot; this.cups = new Cups(this, { ...cups, log }); this.social = new Social(this, { ...social, log }); this.chat = new Chat(this, { ...chat, log }); this.guard = new Guard(this, { ...guard, log }); this.seasons = new Seasons(this, { ...season, log }); this.shop = new Shop(this, { log });
+    Object.assign(this, { clock, closing: false, graceMs, lobbyGraceMs, countdownMs, versusMs, versusGraceMs, matchTime, log, profiles, rooms: new Map(), tokens: new Map(), nextId: 1, guesses: [] }); this.queue = new Queue(this, { acceptMs, goneMs: seekGraceMs, rules: seekRules }); this.setBot = setBot; this.cups = new Cups(this, { ...cups, log }); this.social = new Social(this, { ...social, log }); this.chat = new Chat(this, { ...chat, log }); this.guard = new Guard(this, { ...guard, log }); this.seasons = new Seasons(this, { ...season, log }); this.shop = new Shop(this, { log }); this.training = new Training(this, { log, clock });
   }
 
   /** Laufende Matches */
@@ -90,6 +91,7 @@ export class Rooms {
     else if (k === 'mod') this.guard.mod(c, d);
     else if (k === 'season') this.seasons.handle(c, d);
     else if (k === 'shop') this.shop.handle(c, d);
+    else if (k === 'train') this.training.handle(c, d);
     else if (k === 'start') { if (c.room && !c.room.quick && this.host(c.room) === c && this.canStart(c.room)) this.start(c.room); else c.send('err', 'Start nicht möglich'); }
     else if (k === 'back') this.back(c, d);
     else if (k === 'set') this.set(c, d);
@@ -306,7 +308,7 @@ export class Rooms {
   /** Vom Server-Takt aufgerufen. Ein Fehler in einem Raum darf nie andere Räume treffen. */
   tick(dt, now = Date.now()) {
     try { this.queue.tick(now); } catch (e) { this.log('Fehler in der Gegnersuche', e); } this.cups.tick(now);
-    try { this.seasons.tick(); } catch (e) { this.log('Fehler in der Saison', e); }
+    this.training.tick(); try { this.seasons.tick(); } catch (e) { this.log('Fehler in der Saison', e); }
     try { this.social.tick(now); } catch (e) { this.log('Fehler bei den Freunden', e); }
     try { this.chat.tick(now); } catch (e) { this.log('Fehler im Chat', e); }
     try { this.guard.tick(now); } catch (e) { this.log('Fehler beim Fair Play', e); }
