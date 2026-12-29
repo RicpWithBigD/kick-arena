@@ -154,10 +154,10 @@ export class Rooms {
       if (r.match?.ph === 'end') this.finish(r); const t = this.shut(r); if (t) return c.send('err', t);
     }
     if (!r) return c.send('err', 'Der Server ist gerade voll. Bitte später erneut versuchen.');
-    this.dress(c, d); c.home = ''; this.seat(r, c); this.push(r);
+    this.dress(c, d); this.shop.keep(c); c.home = ''; this.seat(r, c); this.push(r);
   }
-  /** Name und Ausrüstung übernehmen. Kennt der Browser nur eine ältere Fassung (eq) als das Profil, wurde inzwischen auf einem anderen Gerät umgezogen: Dann gilt das Profil. */
-  dress(c, d) { const f = this.profiles.faces.get(c.pid), g = f?.eq > Math.max(Number(d.eq) || 0, c.worn?.[0] === c.pid ? c.worn[1] : 0) ? f : d; Object.assign(c, { name: this.title(c.pid, d.name), pad: d.pad ? 1 : 0, kit: cleanKit(g.kit), nr: cleanNumber(g.nr), look: cleanLook(g.look) }); }
+  /** Name und Ausrüstung übernehmen. Kennt der Browser nur eine ältere Fassung (eq) als das Profil, wurde inzwischen auf einem anderen Gerät umgezogen: Dann gilt das Profil. Ohne Angabe (Seite von vor dem Shop noch offen) gilt der Browser wie früher. */
+  dress(c, d) { const f = this.profiles.faces.get(c.pid), g = Number.isFinite(d.eq) && f?.eq > Math.max(d.eq, c.worn?.[0] === c.pid ? c.worn[1] : 0) ? f : d; Object.assign(c, { name: this.title(c.pid, d.name), pad: d.pad ? 1 : 0, kit: cleanKit(g.kit), nr: cleanNumber(g.nr), look: cleanLook(g.look) }); }
   seat(r, c) { Object.assign(c, { ready: r.quick ? 1 : 0, team: this.count(r, 0) <= this.count(r, 1) ? 0 : 1, room: r, j: -1, again: 0, stay: 0, swap: 0 }); r.members.push(c); this.fit(r); }
   /** Ein Duo kehrt nach dem Ranglistenspiel in seine private Lobby zurück. Sie hat denselben Code wie vorher. */
   home(list) {

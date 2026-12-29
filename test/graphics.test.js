@@ -6,15 +6,16 @@ import { gzipSync } from 'node:zlib';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { prepare, buildBones, shape } from '../client/figure.js';
+import { add, needsGear, prepare, buildBones, shape } from '../client/figure.js';
 import { Mover, PLAYER, KEEPER, WALL } from '../client/moves.js';
 import { ACT, GK } from '../shared/core.js';
-import { PLAYERS, HAIR, BOOTS, BUILD, TALL } from '../shared/roster.js';
+import { PLAYERS, HAIR, BOOTS, BUILD, FACE, NECK, LIMB, PART, TALL, defaultLook } from '../shared/roster.js';
+import { SHOP } from '../shared/shop.js';
 
 globalThis.self ??= globalThis;
 const asset = n => new URL('../client/assets/' + n, import.meta.url), json = n => JSON.parse(readFileSync(asset(n), 'utf8'));
 const glb = n => { const b = readFileSync(asset(n)); return new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(b.buffer.slice(b.byteOffset, b.byteOffset + b.length), ''); };
-const [model, tops, anim] = await Promise.all([glb('players.glb'), glb('heads.glb'), glb('moves.glb')]), meta = json('players.json'), heads = json('heads.json'), D = prepare({ ...meta, ...heads }, json('moves.json'), [model.scene, tops.scene], anim.animations);
+const [model, tops, anim, pack] = await Promise.all([glb('players.glb'), glb('heads.glb'), glb('moves.glb'), glb('gear.glb')]), meta = json('players.json'), heads = json('heads.json'), D = prepare({ ...meta, ...heads }, json('moves.json'), [model.scene, tops.scene], anim.animations); const gear = json('gear.json'); add(D, pack.scene);      // Shop-Teile lädt der Browser erst, wenn sie jemand trägt oder ansieht
 const DT = 1 / 60, figure = (variant = 0) => { const root = new THREE.Group(), k = buildBones(D); root.add(k.top); return { root, b: k.by, m: new Mover(root, k.by, D.clips, D.info, D.rest, variant) }; };
 /** Figur einen Bildschritt bewegen und an ihren Platz im Spiel stellen. */
 const step = (f, s) => { s.x += s.vx * DT; s.z += s.vz * DT; f.m.update(s, DT, s.look ?? null); f.root.position.set(s.x, s.y || 0, s.z); f.root.rotation.y = s.ry; f.root.updateMatrixWorld(true); };
@@ -73,7 +74,7 @@ test('Texturen sind da und zusammen kleiner als 1,2 MB', () => {
 });
 
 test('Modelle: drei Detailstufen, Gewichte ergeben 1, Verschattung und Kleidungsstücke vorhanden', () => {
-  const hairs = HAIR.map((_, i) => 'hair' + i).filter(n => !['hair4', 'hair5'].includes(n)), parts = ['body', 'kit', 'long', 'glove', 'head', ...hairs, 'boot0', 'boot1', 'boot2', 'tape', 'band'];      // Glatze und Raspelkurz sind nur gemalt
+  const hairs = HAIR.map((_, i) => 'hair' + i).filter(n => !['hair4', 'hair5', 'hair16'].includes(n)), parts = ['body', 'kit', 'long', 'glove', 'head', ...hairs, 'boot0', 'boot1', 'boot2', 'tape', 'band'];      // Glatze, Raspelkurz und Blitzrasur sind nur gemalt
   for (const p of parts) for (let l = 0; l < (/boot|tape|band/.test(p) ? 2 : 3); l++) {
     const g = D.geo[`${p}_${l}`]; assert.ok(g, `${p}_${l} fehlt`); const w = g.attributes.skinWeight, ex = g.attributes.ex; let dark = 0;
     for (let i = 0; i < w.count; i++) { assert.ok(Math.abs(w.getX(i) + w.getY(i) + w.getZ(i) + w.getW(i) - 1) < 0.004, `${p}_${l}: Gewicht`); if (ex.getX(i) < 0.6) dark++; assert.ok(ex.getX(i) >= -0.01 && ex.getX(i) <= 1.01); }
@@ -84,7 +85,7 @@ test('Modelle: drei Detailstufen, Gewichte ergeben 1, Verschattung und Kleidungs
 });
 
 test('Kader: jeder Baustein aus shared/roster.js ist im Modell vorhanden, alle Gesichter und Körperbauten sind verschieden', () => {
-  assert.equal(heads.faces.length, PLAYERS.length); assert.equal(heads.styles.length, HAIR.length); assert.equal(meta.builds.length, BUILD.length); for (const b of BOOTS) assert.ok(D.geo[`boot${b[1]}_0`], b[0]);
+  assert.equal(heads.faces.length, PLAYERS.length); assert.equal(heads.styles.length + gear.styles.length, HAIR.length); assert.equal(meta.builds.length, BUILD.length); for (const b of BOOTS) assert.ok(D.geo[`boot${b[1]}_0`], b[0]);
   const far = (a, b) => { const p = a.attributes.position, q = b.attributes.position; let m = 0; for (let i = 0; i < p.count; i++) m = Math.max(m, Math.hypot(p.getX(i) - q.getX(i), p.getY(i) - q.getY(i), p.getZ(i) - q.getZ(i))); return m; };
   const faces = PLAYERS.map((_, i) => shape(D, 'head', 0, i)); for (let i = 0; i < faces.length; i++) for (let j = 0; j < i; j++) assert.ok(far(faces[i], faces[j]) > 0.004, `${PLAYERS[i].name} und ${PLAYERS[j].name} sind fast gleich`);
   for (const g of faces) { const n = g.attributes.normal; for (let i = 0; i < n.count; i += 7) assert.ok(Math.abs(Math.hypot(n.getX(i), n.getY(i), n.getZ(i)) - 1) < 0.02); }
@@ -95,6 +96,14 @@ test('Kader: jeder Baustein aus shared/roster.js ist im Modell vorhanden, alle G
 test('Modelle, Bewegungen und Bilder der Spieler bleiben bei der Übertragung zusammen unter 5,5 MB', () => {
   const sum = ['players.glb', 'moves.glb', 'players.json', 'heads.glb', 'heads.json', 'moves.json', 'kit_m.webp', 'kit_n.webp', 'body_c.webp', 'body_n.webp', 'head_n.webp', 'hair.webp', 'scalp.webp', ...PLAYERS.map((_, i) => `face${i}_c.webp`)].reduce((n, f) => n + (/glb|json/.test(f) ? gzipSync(readFileSync(asset(f))).length : statSync(asset(f)).size), 0);      // der Server packt Modelle beim Ausliefern
   assert.ok(sum < 5.5e6, `${sum}`);
+});
+
+test('Shop-Teile: Brillen, Masken, Schal, Bandagen, Armling, Schuhe und Frisuren mit Detailstufen, Gewichten und passenden Formen, nachgeladen unter 1,6 MB', () => {
+  const parts = [FACE, NECK, LIMB].flatMap(l => l.slice(1).map(q => q[1].part)).filter(p => p !== 'glove'), list = [...new Set([...parts, 'glas'])]; assert.deepEqual([...list].sort(), ['armling', 'brille', 'glas', 'knie', 'maske', 'schal']);
+  for (const p of list) for (const l of [0, 1]) { const g = D.geo[`${p}_${l}`]; assert.ok(g, `${p}_${l} fehlt`); const w = g.attributes.skinWeight, P = g.attributes.position; for (let i = 0; i < w.count; i++) assert.ok(Math.abs(w.getX(i) + w.getY(i) + w.getZ(i) + w.getW(i) - 1) < 0.004 && Number.isFinite(P.getX(i)), `${p}_${l}: Gewicht`); assert.ok(g.index.count / 3 < (l ? 900 : 3100), `${p}_${l}: zu schwer`); }
+  for (const p of ['brille', 'maske']) for (let i = 1; i < PLAYERS.length; i++) { const g = shape(D, p, 0, i); assert.ok(g && g.attributes.position.count === D.geo[p + '_0'].attributes.position.count, `${p} für ${PLAYERS[i].name}`); } assert.notEqual(shape(D, 'brille', 0, 1), shape(D, 'brille', 0, 2), 'jedes Gesicht hat seine eigene Passform');
+  const sum = ['gear.glb', 'gear.json', 'gear_m.webp', 'gear_n.webp', 'scalp2.webp'].reduce((n, f) => n + (/glb|json/.test(f) ? gzipSync(readFileSync(asset(f))).length : statSync(asset(f)).size), 0); assert.ok(sum < 1.6e6, `${sum}`);
+  assert.equal(needsGear(defaultLook(0)), false, 'ohne Shop-Teile wird nichts nachgeladen'); for (const w of SHOP.filter(q => ['face', 'neck', 'boots'].includes(q.kind))) { const l = defaultLook(0); l[PART[w.kind]] = w.i; if (w.kind !== 'boots' || BOOTS[w.i][1] > 2) assert.ok(needsGear(l), w.id); }
 });
 
 test('Modelle und Texturen werden mit Versionsnummer geladen', () => {

@@ -31,6 +31,7 @@ export const SHOTS = {
 };
 export const isShot = name => name in SHOTS;
 
+const BACK = 15;      // weiter weg steht die Kamera im Shop nie, in Metern
 const SEG = 32, ROWS = 4, CUFFS = new Map();
 /** Kapitänsbinde für den Körperbau dieser Figur: liegt rundum auf dem Ärmel, der locker und nicht mittig um den Arm hängt. Gerechnet in der Ruhehaltung, im Raum des Oberarmknochens. */
 export function cuff(f) {
@@ -87,7 +88,7 @@ export class Stage {
   /** Kamera so stellen, dass der Ausschnitt in rect (Bildschirmpixel) liegt. mouse: leichte Bewegung mit dem Mauszeiger. */
   camera(dt, rect, mouse) {
     const s = SHOTS[this.name], W1 = innerWidth, H1 = innerHeight, r = rect?.width > 20 && rect.height > 20 ? rect : { left: 0, top: 0, width: W1, height: H1 }, n = Math.max(1, this.cast.length) + (s.mid || 0), wide = s.row ? Math.max(s.w, n * 0.78) : s.w, size = this.cast[0]?.size ?? 1;
-    const H = Math.max(s.h * (s.row ? 1 : size) * H1 / r.height, wide * H1 / r.width), to = { x: s.at[0], z: s.at[1], yaw: s.yaw, eye: s.eye, y: s.y * (s.row ? 1 : size), H, u: ((r.left + r.width / 2) / W1 - 0.5) * W1 / H1, v: 0.5 - (r.top + r.height / 2) / H1, fov: s.fov };
+    const H = Math.max(s.h * (s.row ? 1 : size) * H1 / r.height, wide * H1 / r.width), to = { x: s.at[0], z: s.at[1], yaw: s.yaw, eye: s.eye, y: s.y * (s.row ? 1 : size), H, u: ((r.left + r.width / 2) / W1 - 0.5) * W1 / H1, v: 0.5 - (r.top + r.height / 2) / H1, fov: s.fov }; if (this.name.startsWith('shop')) to.fov = Math.max(s.fov, Math.atan(H / 2 / BACK) * 360 / Math.PI);      // kleine freie Fläche am Handy: lieber weiter öffnen, als mit der Kamera in der Tribüne zu stehen
     if (s.row) { this.gap = Math.min(Math.max(s.row * (n > 2 ? 0.86 : 1), 112 * H / H1), H * r.width / H1 / n); this.px = this.gap / H * H1; }
     const p = this.p ??= { ...to }, k = 1 - Math.exp(-dt * 4.2); for (const a in to) p[a] += (a === 'yaw' ? wrap(to.yaw - p.yaw) : to[a] - p[a]) * k;
     const mx = mouse?.used ? mouse.x : 0, my = mouse?.used ? mouse.y : 0; this.mx = (this.mx || 0) + (mx - (this.mx || 0)) * Math.min(1, dt * 2.5); this.my = (this.my || 0) + (my - (this.my || 0)) * Math.min(1, dt * 2.5);

@@ -39,7 +39,7 @@ export class Queue {
     if (l.some(p => this.rooms.cups.playing(p.pid))) return no('Dein Turnier läuft gerade. Danach geht es in der Rangliste weiter.');      // sonst würde ein Aufruf mitten im Ranglistenspiel verfallen
     if (l.some(p => this.busy(p))) return no('Mit diesem Profil läuft schon ein Ranglistenspiel');
     for (const t of [...this.tickets]) if (t.members.some(p => l.some(q => q !== p && q.pid === p.pid))) this.cancel(t, 'twin');      // dasselbe Profil sucht in einem anderen Fenster: Das neue zählt
-    if (!party) { this.rooms.leave(c); this.rooms.dress(c, d); c.home = ''; }
+    if (!party) { this.rooms.leave(c); this.rooms.dress(c, d); this.rooms.shop.keep(c); c.home = ''; }
     return this.add({ mode, at: now, members: l, party }, now);
   }
   add({ mode, at, members, party }, now) {
