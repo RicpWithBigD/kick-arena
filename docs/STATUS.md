@@ -179,7 +179,7 @@ Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 97 %** (Schätz
 
 ### Straßenkick (neuer Spielmodus, 29.12.2026)
 - Kleiner, bunter Platz (36 × 22 m statt 60 × 36 m) zwischen Häusern, Tore 2,3 × 1,35 m, Bande rundum. 1 gegen 1 oder 2 gegen 2 ohne Torwart und ohne Fouls. Wer zuerst 5 Tore hat, gewinnt; sonst entscheiden 4 Minuten, bei Gleichstand das nächste Tor
-- Tore zählen nur, wenn der Schütze im farbigen Halbkreis (8 m) am Ball war. Sonst wäre jeder Anstoß ein Schuss auf das leere Tor
+- Tore zählen nur, wenn der Schütze in der gegnerischen Hälfte am Ball war (bis 29.12.2026: nur im farbigen Halbkreis, 8 m; wirkte auf Spieler wie eine kaputte Toranzeige). Sonst wäre jeder Anstoß ein Schuss auf das leere Tor
 - Spielbar gegen Bots (auch 2 gegen 2), online über die Schnellsuche (1 gegen 1) und in privaten Lobbys (1 gegen 1, 2 gegen 2, Gruppen zu dritt oder viert). XP, Münzen, Saison und eigene Zeile in der Statistik, zwei Erfolge, keine Rangpunkte
 - Dieselbe Physik, Steuerung und Vorausberechnung wie sonst. Normale Modi rechnen Schritt für Schritt gleich wie vorher (134.022 Schritte verglichen)
 - Geprüft: `test/street.test.js` (16 Tests). Bots: 1 gegen 1 im Mittel 7,6 Tore in gut 2 Minuten, 300 Spiele 159:141. Im Browser am lokalen Server: Partie gegen Bots, Schnellsuche und Vierer-Lobby mit zwei Fenstern (Spielende vorgegeben, nicht ausgespielt), PC und nachgebildetes Handy quer und hochkant
@@ -199,6 +199,7 @@ Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 97 %** (Schätz
 - Erster Besuch (Chrome, RTX 2060): Menü nach 3,6 statt 8,0 s, Stillstand 2,3 statt 9,2 s. Die Grafikkarte übersetzt ihre Programme jetzt nebeneinander (`order()`, `prepare()` in `client/world.js`), das Bild ist gleich. Erster Straßenkick: längster Ruck 0,55 statt 2,45 s. Handy-Nachbildung (Rechenzeit vierfach gebremst): Menü nach 4,3 statt 8,6 s. Bildrate im Spiel unverändert
 - Geprüft: 450 Tests, 47 Angriffe, neun Zufallsdurchläufe mit Kassenbuch, Turniere, Freunde, Karriere, Netz, vier Browser, 40 Matches gleichzeitig
 - Öffentlich geprüft (simulierte Spieler, eigene Testprofile): Profile, Kauf, Karriere, Freunde und Chat überstehen den Neustart; Gegnersuche, Turnier, Training, Karriere, Straßenkick; Herumstehen zählt nicht. Menü beim ersten Besuch nach 6,7 s (PC) und 4,6 s (Handy-Nachbildung)
+- Korrektur Torregel im Straßenkick (29.12.2026, noch nicht veröffentlicht): Tore zählen jetzt ab der gegnerischen Hälfte statt nur aus dem Halbkreis; lenkt der Gegner einen Schuss aus der eigenen Hälfte ins eigene Tor, zählt das Eigentor. Anzeige in zwei und vier Browsern mit dem Server verglichen, 452 Tests
 
 ## Nicht am echten Gerät bzw. im echten Einsatz geprüft
 - Controller, Klang, Spielgefühl durch Menschen, Partien zwischen echten Menschen über das Internet (nur mit simulierten Spielern geprüft), schwächere PCs
@@ -208,7 +209,7 @@ Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 97 %** (Schätz
 - Endet ein Match in den Millisekunden vor einem harten Absturz des Servers, zählt es für niemanden (alles oder nichts, bewusst so)
 - WebKit unter Windows hat keine Klangausgabe: Klang ist auf dem iPhone weiterhin nur von Hand prüfbar
 - Auf dem öffentlichen Server bleiben fünf eigene Testprofile ohne Schlüssel zurück („Test B“, „Shop A“, „Shop B“, „Gasse A“, „Gasse B“). Sie stören nicht, lassen sich aber nicht mehr über das Spiel löschen. Prüfskripte müssen Schlüssel sofort in eine eigene Datei schreiben
-- Straßenkick: noch nicht von Menschen gespielt, nicht auf einem echten Smartphone. Größe des Halbkreises, Zahl der Tore und Stärke der Bots sind Startwerte aus der Simulation
+- Straßenkick: noch nicht von Menschen gespielt, nicht auf einem echten Smartphone. Torregel, Zahl der Tore und Stärke der Bots sind Startwerte aus der Simulation
 - Straßenkick: 2 gegen 2 online nur über private Lobby oder Gruppe, keine Rangliste, keine Turniere und keine Karriere auf der Straße. Bewusst so: Eine weitere Warteschlange würde die wenigen Suchenden aufteilen
 - Karriere: noch nicht von Menschen gespielt, nicht auf einem echten Smartphone. Ob die Schwierigkeit je Liga und die Belohnungen passen, muss sich beim Spielen zeigen; die Simulation nimmt Siegchancen nur an
 - Karriere: braucht eine Verbindung, der Mitspieler im 2 gegen 2 ist immer ein Bot. Gemeinsam mit Freunden geht noch nicht. Jede Liga hat zehn Vereine, sie wiederholen sich also von Saison zu Saison

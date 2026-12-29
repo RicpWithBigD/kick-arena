@@ -8,7 +8,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import * as core from '../shared/core.js';
 import { createMatch, setInput, snapshot, stepMatch } from '../shared/match.js';
 import { emptyInput } from '../shared/player.js';
-import { ROOM_MODES, START, STREET, STREET_TIME, TARGET, ZONE, inZone, kindOf, onField, sizeOf } from '../shared/street.js';
+import { ROOM_MODES, START, STREET, STREET_TIME, TARGET, inHalf, inZone, kindOf, onField, sizeOf } from '../shared/street.js';
 import { MODES, GROUPS, addResult, cleanStats, createTally, emptyStats, xpFor } from '../shared/stats.js';
 import { applyResult, cleanProgress, emptyProgress } from '../shared/progress.js';
 import { EPOCH, advance } from '../shared/season.js';
@@ -46,10 +46,20 @@ test('Bots spielen ganze Matches: Ende spätestens nach Golden Goal, Ball und Sp
 test('Beide Seiten gewinnen gleich oft', () => {
   const w = [0, 0]; for (let s = 0; s < 60; s++) { const m = street(1, { seed: s * 31 + 7, level: 2 }); let n = 0; while (m.ph !== 'end' && n++ < 60 * 1200) { stepMatch(m); m.events = []; } w[m.sc[0] > m.sc[1] ? 0 : 1]++; } assert.ok(Math.min(...w) >= 17, String(w));
 });
-test('Tore zählen nur aus dem Halbkreis, sonst geht es vor dem Tor weiter', () => {
-  const ok = street(1, { bot: 0 }), a = shoot(ok, 0, STREET.L - ZONE + 1); assert.ok(a.some(e => e[0] === 'goal')); assert.deepEqual(ok.sc, [1, 0]); assert.equal(ok.tally[0].g, 1);
-  const no = street(1, { bot: 0 }), b = shoot(no, 0, STREET.L - ZONE - 1.5); assert.ok(b.some(e => e[0] === 'far'), JSON.stringify(b)); assert.ok(!b.some(e => e[0] === 'goal')); assert.deepEqual(no.sc, [0, 0]); assert.equal(no.ph, 'cd'); assert.ok(no.b.x > 0 && Math.abs(no.b.x) < STREET.L); play(no); assert.equal(no.ph, 'play');
-  assert.ok(inZone(0, STREET.L - 2, 0) && !inZone(1, STREET.L - 2, 0) && inZone(1, -STREET.L + 2, 1) && !inZone(0, 0, 0));
+test('Tore zählen ab der gegnerischen Hälfte, sonst geht es vor dem Tor weiter', () => {
+  const ok = street(1, { bot: 0 }), a = shoot(ok, 0, 1); assert.ok(a.some(e => e[0] === 'goal')); assert.deepEqual(ok.sc, [1, 0]); assert.equal(ok.tally[0].g, 1);
+  const no = street(1, { bot: 0 }), b = shoot(no, 0, -1); assert.ok(b.some(e => e[0] === 'far'), JSON.stringify(b)); assert.ok(!b.some(e => e[0] === 'goal')); assert.deepEqual(no.sc, [0, 0]); assert.equal(no.ph, 'cd'); assert.ok(no.b.x > 0 && Math.abs(no.b.x) < STREET.L); play(no); assert.equal(no.ph, 'play');
+  assert.ok(inZone(0, STREET.L - 2, 0) && !inZone(1, STREET.L - 2, 0) && inZone(1, -STREET.L + 2, 1) && !inZone(0, 0, 0)); assert.ok(inHalf(0, 1) && inHalf(1, -1) && !inHalf(0, -1) && !inHalf(1, 1) && !inHalf(0, 0) && !inHalf(1, 0), 'Anstoßpunkt gehört keinem');
+});
+/** Ein Mensch schießt für sein Team aus d Metern vor dem gegnerischen Tor, der Gegner steht abseits */
+function score(m, team, d) { let n = 0; while (m.ph !== 'play' && n++ < 2000) stepMatch(m); const k = team ? -1 : 1, x = k * (STREET.L - d); Object.assign(m.p[team], { x: x - k * 0.4, z: 0, vx: 0, vz: 0, kcd: 0, ry: k * Math.PI / 2 }); Object.assign(m.p[1 - team], { x: -k * 14, z: 9, vx: 0, vz: 0 }); placeAt(m, x); setInput(m, team, { ...m.p[team].i, m: 1, tx: k * STREET.L, ty: 0.5, tz: 0, pw: 0.6, sh: m.p[team].i.sh + 1 }); const ev = []; m.events = []; for (let i = 0; i < 1500 && (i < 200 || m.ph === 'goal'); i++) { stepMatch(m); ev.push(...m.events.filter(e => e[0] === 'goal' || e[0] === 'far')); m.events = []; if (m.ph === 'cd' && ev.length) break; } return ev; }
+const placeAt = (m, x) => Object.assign(m.b, { x, y: 0.24, z: 0, vx: 0, vy: 0, vz: 0, wx: 0, wy: 0, wz: 0, own: -1 });
+test('Beide Teams treffen aus jeder Entfernung der gegnerischen Hälfte: je Tor genau ein Ereignis, der Stand bleibt über den Anstoß erhalten', () => {
+  for (const d of [3, 7, 9, 12, 16]) { const m = street(1, { bot: 0 }), want = [0, 0]; for (const team of [0, 1, 1, 0, 0, 1]) { const ev = score(m, team, d); want[team]++; assert.deepEqual(ev.map(e => [e[0], e[1]]), [['goal', team]], `${d} m`); assert.deepEqual(m.sc, want); assert.deepEqual(snapshot(m).sc, want); assert.equal(m.ph, 'cd'); assert.equal(m.goals.length, want[0] + want[1]); } play(m); assert.deepEqual(m.sc, want, 'nach dem Anstoß'); }
+  for (const team of [0, 1]) { const m = street(1, { bot: 0 }); assert.deepEqual(score(m, team, STREET.L + 2).map(e => e[0]), ['far']); assert.deepEqual(m.sc, [0, 0]); }
+});
+test('Lenkt der Gegner einen Schuss aus der eigenen Hälfte ins eigene Tor, zählt das Eigentor sofort', () => {
+  const m = play(street(1, { bot: 0 })); m.p.forEach(p => { p.x = -5; p.z = 8; }); placeAt(m, STREET.L - 0.6); m.b.vx = 12; m.touch = 1; m.street.by[0] = [0, m.time - 0.4, 0]; for (let i = 0; i < 30 && m.ph === 'play'; i++) stepMatch(m); assert.deepEqual(m.sc, [1, 0]); assert.equal(m.tally[1].og, 1); assert.equal(m.tally[0].g, 0);
 });
 test('Eigentor zählt für den Gegner; wer kurz vorher schoss, bekommt das Tor auch abgefälscht', () => {
   const own = play(street(1, { bot: 0 })); own.p.forEach(p => { p.x = -5; p.z = 8; }); Object.assign(own.b, { x: STREET.L - 0.6, y: 0.24, z: 0, vx: 12, vy: 0, vz: 0, own: -1 }); own.touch = 1; for (let i = 0; i < 30 && own.ph === 'play'; i++) stepMatch(own); assert.deepEqual(own.sc, [1, 0]); assert.equal(own.tally[1].og, 1);

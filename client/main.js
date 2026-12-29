@@ -108,7 +108,7 @@ function begin(o) {
   const duo = o.roster.length === 2 && !o.drill && !o.car; for (const t of [0, 1]) { const e = $('#n' + t), c = getKit(game.kits[t]).jersey; e.textContent = duo ? o.roster.find(r => r.team === t).name : teamName(t); e.style.setProperty('--c', css(c)); }
   $('#hud').classList.toggle('drills', !!o.drill); if (o.drill) { $('#keys').style.opacity = 1; return; } drills.leave();
   refreshKeys(); $('#keys').style.opacity = 1; const tips = +store.get('tips', 0); if (touch.active && o.mode !== 'duel' && tips < 4) { store.set('tips', tips + 1); say('Zielen: „Schuss“ halten, in die gewünschte Richtung ziehen, loslassen.'); } else if (touch.active && innerHeight > innerWidth) say('Quer gehalten siehst du mehr vom Platz.');
-  if (o.mode === 'duel') $('#keys').textContent = ''; else caption(duo ? `${$('#n0').textContent} – ${$('#n1').textContent}` : `${teamName(0)} – ${teamName(1)}`, (o.mode === 'street' ? `Wer zuerst ${TARGET} Tore hat, gewinnt · Tore zählen nur aus dem orangen Halbkreis` : VENUES[world.venue]) + (o.car ? ` · ${league.title(o.car)}` : o.rated ? ' · Ranglistenspiel' : !o.solo && lobby?.cup ? ` · ${roundName(lobby.cup.r, lobby.cup.of)}` : ''), css(getKit(game.kits[0]).jersey), 2300);
+  if (o.mode === 'duel') $('#keys').textContent = ''; else caption(duo ? `${$('#n0').textContent} – ${$('#n1').textContent}` : `${teamName(0)} – ${teamName(1)}`, (o.mode === 'street' ? `Wer zuerst ${TARGET} Tore hat, gewinnt · Tore zählen ab der gegnerischen Hälfte` : VENUES[world.venue]) + (o.car ? ` · ${league.title(o.car)}` : o.rated ? ' · Ranglistenspiel' : !o.solo && lobby?.cup ? ` · ${roundName(lobby.cup.r, lobby.cup.of)}` : ''), css(getKit(game.kits[0]).jersey), 2300);
 }
 async function solo(mode) {
   if (kindOf(mode) === 'street' && !streetReady()) try { await loadStreet(); } catch { return say('Der Straßenplatz konnte nicht geladen werden. Bitte prüfe die Verbindung.'); }
@@ -145,7 +145,7 @@ function onEvent([type, who, a, b, c], v) {
   if (['shot', 'post', 'save'].includes(type)) world.stadium.joy(-1, { shot: 0.32, post: 0.65, save: 0.6 }[type]);
   if (!loud) return;
   if (type === 'miss') { sound.miss(); banner('KEIN TOR', 1700, p?.name || ''); } else if (type === 'golden') { sound.whistle(); banner('GOLDEN GOAL', 2200, 'Das nächste Tor entscheidet'); } else if (type === 'sudden') banner('SUDDEN DEATH', 2000);
-  else if (type === 'far') { sound.miss(); banner.quiet = performance.now() + 1500; banner('ZÄHLT NICHT', 1500, 'Tore gelten nur aus dem orangen Halbkreis'); }
+  else if (type === 'far') { sound.miss(); banner.quiet = performance.now() + 1500; banner('ZÄHLT NICHT', 1500, 'Tore gelten erst ab der gegnerischen Hälfte'); }
   else if (type === 'foul') { sound.foul(); banner('FOUL', 1500, p?.name || ''); }
   else if (type === 'back') { if (v.s.ph !== 'end') banner(who === game.me ? 'DU BIST ZURÜCK' : 'WIEDER DABEI', 1700, who === game.me ? 'Platzverweis abgelaufen' : p?.name || ''); }
   else if (type === 'card' && p) {

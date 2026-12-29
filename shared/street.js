@@ -5,7 +5,7 @@ import { placeBall } from './ball.js';
 
 /** Maße des Platzes, Bedeutung wie in core.js. Das Modell dazu baut art/pipeline/street.py aus denselben Zahlen. */
 export const STREET = { L: 18, W: 11, GW: 1.15, GH: 1.35, GD: 1 };
-export const ZONE = 8;                                       // Radius des farbigen Halbkreises vor jedem Tor: Nur von dort zählt ein Tor
+export const ZONE = 8;                                       // Radius des farbigen Halbkreises vor jedem Tor: Von dort schießen die Bots
 export const TARGET = 5, STREET_TIME = 240, SHARE = STREET_TIME / 300;      // SHARE: Anteil an der normalen Spielzeit
 export const START = [[6, 3.4], [11, -3.4]];                      // Anstoß: Abstand zur Mitte und zur Seite, erster und zweiter Spieler
 
@@ -17,12 +17,14 @@ export function startStreet(m) { m.street = { by: [[-1, -9, 0], [-1, -9, 0]] }; 
 
 /** Liegt der Punkt im Halbkreis vor dem Tor, auf das dieses Team spielt? */
 export const inZone = (team, x, z) => Math.hypot((team ? -1 : 1) * STREET.L - x, z) < ZONE;
-/** Wer war je Team zuletzt am Ball, wann, und lag der Ball im Halbkreis? Zählt bei jeder Ballführung und jedem Kontakt. */
-export function trace(m, j) { const t = m.p[j].team; m.street.by[t] = [j, m.time, inZone(t, m.b.x, m.b.z) ? 1 : 0]; }
-/** Schütze eines Tors für team: Wer kurz vorher am Ball war, auch wenn ein Verteidiger ihn im Gedränge zuletzt berührt hat. Ohne Torwart wäre sonst jedes zweite Tor ein Eigentor. */
-export function scorer(m, team, by) { const [j, t] = m.street.by[team]; return m.p[by]?.team !== team && j >= 0 && m.time - t < 1.6 ? j : by; }
+/** Liegt der Punkt in der gegnerischen Hälfte dieses Teams? Nur von dort zählt ein Tor. */
+export const inHalf = (team, x) => (team ? -x : x) > 0;
+/** Wer war je Team zuletzt am Ball, wann, und lag der Ball in der gegnerischen Hälfte? Zählt bei jeder Ballführung und jedem Kontakt. */
+export function trace(m, j) { const t = m.p[j].team; m.street.by[t] = [j, m.time, inHalf(t, m.b.x) ? 1 : 0]; }
+/** Schütze eines Tors für team: Wer kurz vorher am Ball war, auch wenn ein Verteidiger ihn im Gedränge zuletzt berührt hat. Ohne Torwart wäre sonst jedes zweite Tor ein Eigentor. Kam der Schuss aus der eigenen Hälfte, bleibt es ein Eigentor des Verteidigers und zählt. */
+export function scorer(m, team, by) { const [j, t, ok] = m.street.by[team]; return m.p[by]?.team !== team && j >= 0 && ok && m.time - t < 1.6 ? j : by; }
 
-/** Tore zählen nur, wenn der Schütze im Halbkreis am Ball war, sonst wäre jeder Anstoß ein Schuss aufs leere Tor. Eigentore zählen immer. */
+/** Tore zählen nur, wenn der Schütze in der gegnerischen Hälfte am Ball war, sonst wäre jeder Anstoß ein Schuss aufs leere Tor. Eigentore zählen immer. */
 export const counts = (m, team, by) => m.p[by]?.team !== team || !!m.street.by[team][2];
 
 /** Tor zählt nicht: Ball vor das getroffene Tor, die Angreifer rücken ab, nach kurzer Pause geht es weiter. */
