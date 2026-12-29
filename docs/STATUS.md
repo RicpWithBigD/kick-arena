@@ -199,7 +199,7 @@ Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 97 %** (Schätz
 - Erster Besuch (Chrome, RTX 2060): Menü nach 3,6 statt 8,0 s, Stillstand 2,3 statt 9,2 s. Die Grafikkarte übersetzt ihre Programme jetzt nebeneinander (`order()`, `prepare()` in `client/world.js`), das Bild ist gleich. Erster Straßenkick: längster Ruck 0,55 statt 2,45 s. Handy-Nachbildung (Rechenzeit vierfach gebremst): Menü nach 4,3 statt 8,6 s. Bildrate im Spiel unverändert
 - Geprüft: 450 Tests, 47 Angriffe, neun Zufallsdurchläufe mit Kassenbuch, Turniere, Freunde, Karriere, Netz, vier Browser, 40 Matches gleichzeitig
 - Öffentlich geprüft (simulierte Spieler, eigene Testprofile): Profile, Kauf, Karriere, Freunde und Chat überstehen den Neustart; Gegnersuche, Turnier, Training, Karriere, Straßenkick; Herumstehen zählt nicht. Menü beim ersten Besuch nach 6,7 s (PC) und 4,6 s (Handy-Nachbildung)
-- Korrektur Torregel im Straßenkick (29.12.2026, noch nicht veröffentlicht): Tore zählen jetzt ab der gegnerischen Hälfte statt nur aus dem Halbkreis; lenkt der Gegner einen Schuss aus der eigenen Hälfte ins eigene Tor, zählt das Eigentor. Anzeige in zwei und vier Browsern mit dem Server verglichen, 452 Tests
+- Korrektur Torregel im Straßenkick (online seit 29.12.2026 als `ae41256`, öffentlich in zwei Browsern bestätigt): Tore zählen jetzt ab der gegnerischen Hälfte statt nur aus dem Halbkreis; lenkt der Gegner einen Schuss aus der eigenen Hälfte ins eigene Tor, zählt das Eigentor. Anzeige in zwei und vier Browsern mit dem Server verglichen, 452 Tests
 
 ## Nicht am echten Gerät bzw. im echten Einsatz geprüft
 - Controller, Klang, Spielgefühl durch Menschen, Partien zwischen echten Menschen über das Internet (nur mit simulierten Spielern geprüft), schwächere PCs
