@@ -20,6 +20,7 @@ Aus frei nutzbaren Grundformen und Bewegungsaufnahmen entstehen hier per Skript 
 | `.\art\build.ps1 gear` | nur Teile für den Shop: Brille, Maske, Schal, Bandagen, Armling, Zusatzschuhe, Zusatzfrisuren (braucht einmal `players`) | ca. 1 min |
 | `.\art\build.ps1 stadium` | nur Tribünen, Tore, Bänke und Geräte | ca. 25 s |
 | `.\art\build.ps1 training` | nur Trainingsgelände, Hütchen, Stangen, Puppen, Minitore | ca. 10 s |
+| `.\art\build.ps1 street` | nur der Straßenplatz: Häuser, Zaun, Tore, Bänke, Pflanzen | ca. 10 s |
 | `.\art\build.ps1 crowd` | nur Zuschauer und Personal | ca. 50 s |
 
 Danach `ASSET_V` in `client/figure.js` erhöhen und `npm test` ausführen.
@@ -44,6 +45,7 @@ Danach `ASSET_V` in `client/figure.js` erhöhen und `npm test` ausführen.
 | `build_player.py`, `build_heads.py`, `mesh.py` | setzen alles zusammen, drei Detailstufen, Export |
 | `build_gear.py` | Shop-Paket `gear.glb`: Teile für Gesicht, Hals, Arme und Beine, Schuhe aus `EXTRA` in `boots.py`, Frisuren aus `EXTRA` in `hair.py`. Wird im Spiel erst geladen, wenn jemand ein Teil trägt |
 | `training.py` | Trainingspaket `training.glb`: Zaun, Vereinsheim, Ballwagen, Hütchen, Slalomstangen, Freistoßpuppen, Minitor, Holzbank. Wird erst geladen, wenn jemand das Training öffnet |
+| `street.py` | Straßenpaket `street.glb`: Hausfronten, Mauer, Zaun, Tore, Laternen, Bänke, Pflanzen. Wird erst geladen, wenn jemand Straßenkick öffnet. Maße des Platzes: `STREET` in `shared/street.js` |
 | `stadium.py` | drei Bauformen (`arena`, `offen`, `park`) mit Sitzplan, Lampen und Verschattung, dazu Tor, Bank, Tunnel, Kamera, Fahne, Mast |
 | `crowd.py` | zwölf Personen in drei Detailstufen (rund 700, 260 und 84 Dreiecke), zwölf Haltungen, gemeinsame Textur mit Farbmaske |
 

@@ -1,8 +1,12 @@
 // Gemeinsame Konstanten und Rechenhilfen für Server, Browser und Tests.
 // Koordinaten: x = Längsrichtung (Tore bei ±L), z = Breite, y = Höhe. Einheit: Meter / Sekunden.
-export const L = 30, W = 18;          // halbe Spielfeldlänge / -breite
-export const GW = 3.6, GH = 2.4;      // halbe Torbreite / Torhöhe
-export const GD = 2.2;                // Tortiefe
+export let L = 30, W = 18;            // halbe Spielfeldlänge / -breite
+export let GW = 3.6, GH = 2.4;      // halbe Torbreite / Torhöhe
+export let GD = 2.2;                  // Tortiefe
+/** Maße des Platzes, auf dem gerade gerechnet wird. Straßenfußball stellt sie für die Dauer eines Rechenschritts um (onField in street.js), der Browser für ein ganzes Match. */
+export const FULL = { L, W, GW, GH, GD };
+let field = FULL;
+export function useField(f = FULL) { const old = field; field = f; ({ L, W, GW, GH, GD } = f); return old; }
 export const BR = 0.24;               // Ballradius (leicht vergrößert, damit gut sichtbar)
 export const POST = 0.1;              // Pfostenradius
 export const TICK = 1 / 60;

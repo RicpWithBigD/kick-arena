@@ -5,6 +5,8 @@ import { L, W, GW, GH, GD } from '../shared/core.js';
 import { ASSET_V, FONT } from './figure.js';
 import { canvas, dice, shapes, loadArena, buildArena } from './arena.js';
 import { buildGround } from './practice.js';
+import { buildStreet } from './street.js';
+import { STREET } from '../shared/street.js';
 
 const box = (w, h, d, mat, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); return m; };
 
@@ -95,21 +97,27 @@ function netMaterial(hit, s) {
   return m;
 }
 
+/** Netz eines Tors. F: Maße des Platzes, s: Seite (-1 oder 1). Rückgabe: wo und wie stark der Ball gerade ins Netz drückt. */
+function hang(scene, { L, GW, GH, GD }, s) {
+  const hit = { value: new THREE.Vector4(0, 0, 0, 0) }, B = s * (L + GD), mat = netMaterial(hit, s);
+  const part = (w, h, x, y, z, rx, ry, sagN, sagY) => {
+    const g = new THREE.PlaneGeometry(w, h, Math.ceil(w * 5), Math.ceil(h * 5)), uv = g.attributes.uv, sag = new Float32Array(uv.count * 3);
+    for (let i = 0; i < uv.count; i++) { const a = uv.getX(i), b = uv.getY(i), k = Math.sin(a * Math.PI) * Math.sin(b * Math.PI) ** 0.8, fold = Math.sin(a * w * 5.1) * 0.02 * Math.sin(b * Math.PI); sag[i * 3 + 1] = sagY * k; sag[i * 3 + 2] = sagN * k + fold; uv.setXY(i, a * w, b * h); }
+    g.setAttribute('sag', new THREE.BufferAttribute(sag, 3)); const m = new THREE.Mesh(g, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, 0); scene.add(m);
+  };
+  part(2 * GW, GH, B, GH / 2, 0, 0, Math.PI / 2, s * 0.09, -0.05);
+  for (const z of [-GW, GW]) part(GD, GH, s * (L + GD / 2), GH / 2, z, 0, 0, Math.sign(z) * 0.05, 0);
+  part(GD, 2 * GW, s * (L + GD / 2), GH, 0, -Math.PI / 2, 0, -0.10, 0);
+  return hit.value;
+}
+
 function goals(scene) {
   const part_ = shapes('tor'), nets = [], look = (color, roughness, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness, vertexColors: true });
   const mats = { tor: new THREE.MeshPhysicalMaterial({ color: 0xf6f8fa, roughness: 0.3, clearcoat: 0.6, clearcoatRoughness: 0.2, emissive: 0x23262b }), alu: look(0xb9c1cb, 0.4, 0.5), huelse: look(0xe8ecf0, 0.5), gewicht: look(0x16203a, 0.7), tornaht: look(0x8b95a3, 0.5) };
   for (const s of [-1, 1]) {
-    const hit = { value: new THREE.Vector4(0, 0, 0, 0) }, X = s * L, B = s * (L + GD), mat = netMaterial(hit, s);
+    const X = s * L;
     for (const [n, g] of Object.entries(part_)) { const m = new THREE.Mesh(g, mats[n]); m.position.x = X; m.rotation.y = s > 0 ? 0 : Math.PI; m.castShadow = n === 'tor'; m.receiveShadow = true; scene.add(m); }
-    const part = (w, h, x, y, z, rx, ry, sagN, sagY) => {
-      const g = new THREE.PlaneGeometry(w, h, Math.ceil(w * 5), Math.ceil(h * 5)), uv = g.attributes.uv, sag = new Float32Array(uv.count * 3);
-      for (let i = 0; i < uv.count; i++) { const a = uv.getX(i), b = uv.getY(i), k = Math.sin(a * Math.PI) * Math.sin(b * Math.PI) ** 0.8, fold = Math.sin(a * w * 5.1) * 0.02 * Math.sin(b * Math.PI); sag[i * 3 + 1] = sagY * k; sag[i * 3 + 2] = sagN * k + fold; uv.setXY(i, a * w, b * h); }
-      g.setAttribute('sag', new THREE.BufferAttribute(sag, 3)); const m = new THREE.Mesh(g, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, 0); scene.add(m);
-    };
-    part(2 * GW, GH, B, GH / 2, 0, 0, Math.PI / 2, s * 0.09, -0.05);
-    for (const z of [-GW, GW]) part(GD, GH, s * (L + GD / 2), GH / 2, z, 0, 0, Math.sign(z) * 0.05, 0);
-    part(GD, 2 * GW, s * (L + GD / 2), GH, 0, -Math.PI / 2, 0, -0.10, 0);
-    nets.push(hit.value);
+    nets.push(hang(scene, { L, GW, GH, GD }, s));
   }
   return nets;
 }
@@ -244,15 +252,16 @@ function wallScreen() {
 }
 
 export function buildStadium(scene, quality) {
-  const low = quality === 'low', phone = quality === 'auto', heaven = sky(scene), turf = pitch(scene), nets = goals(scene), ads = boards(scene, phone), wall = wallScreen(), joy = [0.1, 0.1], time = { value: 0 };
-  let arena = null, group = null;
+  const low = quality === 'low', phone = quality === 'auto', full = new THREE.Group(), heaven = sky(scene), turf = pitch(full), nets = goals(full), ads = boards(full, phone), wall = wallScreen(), joy = [0.1, 0.1], time = { value: 0 };
+  let arena = null, group = null, small = null; scene.add(full);      // full: Rasen, Tore und Banden der Stadien · small: Netze auf der Straße
   return {
     board: wall.draw,                                          // Videowände: { n, c } = Tor für Team n in Farbe c, null = Logo
-    near: ads.near,                                            // Glaswand vor der TV-Kamera
+    get near() { return arena.near || ads.near; },             // Glaswand oder Zaun vor der TV-Kamera
     /** Tauscht die Kulisse aus. Rasen, Tore und Banden bleiben und bekommen nur andere Farben. */
     change(look) {
-      if (group) { group.removeFromParent(); group.traverse(o => { o.geometry?.dispose(); for (const m of [o.material].flat()) if (m) { if (m.map !== wall.tex) m.map?.dispose(); m.emissiveMap?.dispose(); m.dispose(); } o.dispose?.(); }); }
+      if (group) { group.removeFromParent(); group.traverse(o => { o.geometry?.dispose(); for (const m of [o.material].flat()) if (m) { if (m.map !== wall.tex) m.map?.dispose(); m.emissiveMap?.dispose(); m.dispose(); } o.dispose?.(); }); group.userData.paint?.dispose(); }
       group = new THREE.Group(); scene.add(group); heaven.set(look.sky, look.key[2]); turf(look.pitch);
+      full.visible = !look.street; small = null; if (look.street) { arena = buildStreet(group, look, { low, phone, noise: tex.noise }); small = [-1, 1].map(s => hang(group, STREET, s)); arena.near?.removeFromParent(); fuse(group); if (arena.near) { fuse(arena.near); group.add(arena.near); } return; }
       ads.plain(!!look.ground); arena = look.ground ? buildGround(group, look) : buildArena(group, look, { low, phone, noise: tex.noise }); if (arena.screen) screens(group, wall, arena.screen); if (look.trees) trees(group, low, phone); if (look.city) city(group); if (look.rain) rain(group, low || phone, time); fuse(group);
     },
     joy(team, v) { if (team < 0) { joy[0] = Math.max(joy[0], v); joy[1] = Math.max(joy[1], v); } else joy[team] = Math.max(joy[team], v); },
@@ -262,10 +271,10 @@ export function buildStadium(scene, quality) {
     mirror(on) { for (const o of arena.hide) o.visible = !on; if (on) arena.crowd.all(); },
     get people() { return arena.crowd; },
     get mood() { return Math.max(joy[0], joy[1]); },
-    netHit(ball, power) { const n = nets[ball.x > 0 ? 1 : 0]; n.set(ball.x, ball.y, ball.z, Math.min(0.75, power)); },
+    netHit(ball, power) { const n = (small || nets)[ball.x > 0 ? 1 : 0]; n.set(ball.x, ball.y, ball.z, Math.min(0.75, power)); },
     update(dt, cam) {
       time.value += dt; heaven.time.value += dt; arena.update(dt, cam); for (const k of [0, 1]) joy[k] = Math.max(0.1, joy[k] - dt * 0.16); arena.crowd.uniforms.uJoy.value.set(joy[0], joy[1]);
-      for (const n of nets) n.w *= Math.exp(-dt * 2.6);
+      for (const n of small || nets) n.w *= Math.exp(-dt * 2.6);
       for (const t of ads) t.offset.x = (t.offset.x + dt * 0.012) % 1;
     },
   };

@@ -6,6 +6,7 @@ import { Friends, MAX } from './friends.js';
 import { Profiles } from './profiles.js';
 import { cleanName, reserved } from '../shared/names.js';
 import { RANKED, rankCode } from '../shared/progress.js';
+import { ROOM_MODES, sizeOf, kindOf } from '../shared/street.js';
 
 const GROUP = 4, DOWN = 'Freunde sind gerade nicht verfügbar. Bitte später erneut versuchen.', GONE = 'Diese Einladung ist nicht mehr gültig', NOBODY = 'Spieler nicht gefunden';
 /** Höchstens so viele Aktionen je Zeitraum und Profil. Für einen Internetanschluss gilt das Vierfache, dort spielen vielleicht mehrere. */
@@ -164,9 +165,9 @@ export class Social {
   }
   /** Private Lobby für die ganze Gruppe. Wer gerade nicht kann, bekommt eine Einladung, sobald er wieder frei ist. */
   gather(g, c, d) {
-    const no = t => c.send?.('err', t); if (busy(c) || c.ticket?.hit) return no('Dein Match läuft noch'); const mode = g.m.length > 2 ? '2' : ['1', '2', 'duel'].includes(String(d.mode)) ? String(d.mode) : '1'; this.stop(g.m.map(p => p.pid)); let r = c.room; if (own(r) && r.match) this.rooms.finish(r);
+    const no = t => c.send?.('err', t); if (busy(c) || c.ticket?.hit) return no('Dein Match läuft noch'); const mode = g.m.length > 2 ? (kindOf(d.mode) === 'street' ? 's2' : '2') : ROOM_MODES.includes(String(d.mode)) ? String(d.mode) : '1'; this.stop(g.m.map(p => p.pid)); let r = c.room; if (own(r) && r.match) this.rooms.finish(r);
     if (!own(r) || this.rooms.host(r) !== c) { this.rooms.leave(c); if (this.rooms.closing) return no('Der Server startet gleich neu. Bitte in einer Minute erneut versuchen.'); r = this.rooms.create(mode, false); if (!r) return no('Der Server ist gerade voll. Bitte später erneut versuchen.'); c.home = ''; this.rooms.seat(r, c); }
-    if (r.mode !== mode && r.members.length <= (mode === '2' ? 4 : 2)) { r.mode = mode; this.rooms.rebalance(r); }
+    if (r.mode !== mode && r.members.length <= sizeOf(mode)) { r.mode = mode; this.rooms.rebalance(r); }
     for (const p of g.m) { if (p.pid === c.pid) continue; const o = this.pick(p); if (o?.room === r) continue; const t = this.stuck(p, o, r) || this.rooms.shut(r); if (t) { c.send?.('note', t); continue; } this.rooms.leave(o); o.home = ''; this.rooms.seat(r, o); } this.rooms.push(r);
   }
 
@@ -207,7 +208,7 @@ export class Social {
   }
 
   /** Anpfiff: Alle Menschen im Match merken sich gegenseitig für „Zuletzt gespielt“. */
-  met(r) { this.friends.meet(r.mode, r.ranked ? 'rank' : r.cup ? 'cup' : r.quick ? 'quick' : 'lobby', r.log.map(e => ({ pid: e.pid, name: e.name, look: e.look, team: e.team }))); for (const e of r.log) this.full.add(e.pid); }
+  met(r) { this.friends.meet(kindOf(r.mode), r.ranked ? 'rank' : r.cup ? 'cup' : r.quick ? 'quick' : 'lobby', r.log.map(e => ({ pid: e.pid, name: e.name, look: e.look, team: e.team }))); for (const e of r.log) this.full.add(e.pid); }
   /** Profil gelöscht: Freundschaften, Anfragen und Spuren bei anderen verschwinden mit. */
   wipe(c) { const p = this.friends.of(c.pid), near = [...p.f.keys(), ...p.o.keys(), ...p.i.keys(), ...p.met.map(m => m[0])]; this.leave(c.pid); for (const v of [...this.invites.values()]) if (v.from === c.pid || v.to === c.pid) this.invites.delete(v.id); this.friends.erase(c.pid); for (const b of [c.pid, ...near]) this.full.add(b); this.due = 0; }
   report() { let f = 0; for (const p of this.friends.people.values()) f += p.f.size; return { freundschaften: f / 2, gruppen: this.groups.size, einladungen: this.invites.size, ...(this.friends.fault ? { stoerung: 1 } : {}) }; }

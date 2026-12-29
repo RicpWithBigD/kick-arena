@@ -1,4 +1,5 @@
 // Match-Simulation. Läuft auf dem Server (online) und im Browser (solo) mit exakt demselben Code.
+// Straßenfußball (street.js) läuft mit denselben Phasen auf einem kleineren Platz.
 // Phasen: cd (Countdown) · play · goal · foul · fk (Standard) · duel (Freistoß-Duell) · end
 import { L, GW, TICK, ACT, BR, createRng } from './core.js';
 import { createBall, placeBall, flyBall, collideArena, goalAt, ballSpeed } from './ball.js';
@@ -8,6 +9,7 @@ import { createKeeper, resetKeeper, stepKeeper, keeperContact } from './keeper.j
 import { createRef, callFoul, stepFoul, stepRef, botSetPiece } from './referee.js';
 import { startDuel, stepDuel, duelGoal, wallContact, packDuel } from './duel.js';
 import { startDrill, stepDrill, drillGoal, packDrill } from './drill.js';
+import { STREET, START, startStreet, trace, scorer, counts, goalKick, stumble, won, onField } from './street.js';
 import { thinkBot } from './bot.js';
 import { startParty, stepParty, finale, rate, LONG, SHORT } from './party.js';
 import { createTally, packTally } from './stats.js';
@@ -16,18 +18,21 @@ import { createWatch, inspect, refill, resumeWatch } from './fair.js';
 export const OPENING = 5.2;                                   // erster Anstoß: Einlauf-Kamera, dann Countdown ab 3
 const MAX_QUEUE = 8, KEEP = 3, CATCH_UP = 36, WINDOW = 45, HISTORY = 20;
 
-export function createMatch({ roster, time = 300, mode = 'match', level = 1, drill = null, open, seed = (Math.random() * 2 ** 32) >>> 0 }) {
-  const m = { mode, level, rng: createRng(seed), time: 0, tl: time, ph: 'cd', ct: OPENING, ot: 0, sc: [0, 0], gl: 0, round: 0,
+export function createMatch(o) { const m = { field: o.mode === 'street' ? STREET : null }; return onField(m, () => build(m, o)); }
+function build(m, { roster, time = 300, mode = 'match', level = 1, drill = null, open, seed = (Math.random() * 2 ** 32) >>> 0 }) {
+  Object.assign(m, { mode, level, rng: createRng(seed), time: 0, tl: time, ph: 'cd', ct: OPENING, ot: 0, sc: [0, 0], gl: 0, round: 0,
     p: roster.map(createPlayer), g: [createKeeper(0), createKeeper(1)], b: createBall(), rf: createRef(),
-    order: roster.map((_, i) => i), kicks: 0, touch: -1, shot: null, ownT: 9, foul: null, fk: null, duel: null, drill: null, events: [], past: [], full: time, tally: roster.map(createTally), goals: [], flow: { who: -1, prev: -1, pass: -1 }, stats: { shots: [0, 0], saves: [0, 0], fouls: [0, 0], poss: [0, 0] } };
+    order: roster.map((_, i) => i), kicks: 0, touch: -1, shot: null, ownT: 9, foul: null, fk: null, duel: null, drill: null, street: null, events: [], past: [], full: time, tally: roster.map(createTally), goals: [], flow: { who: -1, prev: -1, pass: -1 }, stats: { shots: [0, 0], saves: [0, 0], fouls: [0, 0], poss: [0, 0] } });
   m.emit = (type, who = -1, a = 0, b = 0, c) => {
     m.events.push(c === undefined ? [type, who, a, b] : [type, who, a, b, c]); if (type === 'post') m.wood = m.time; count(m, type, who, a, b, c);
     if (m.events.length > 60) m.events.shift();
     const p = m.p[who];
+    if (m.street && p && ['shot', 'pass', 'block', 'tackle'].includes(type)) trace(m, who);
     if (type === 'shot' && p) m.stats.shots[p.team]++;
     if (type === 'foul' && p) m.stats.fouls[p.team]++;
     if ((type === 'save' || type === 'catch') && m.shot) { m.stats.saves[1 - m.p[m.shot.by].team]++; m.shot = null; }
   };
+  if (mode === 'street') startStreet(m);
   kickoff(m);
   if (mode === 'duel') startDuel(m); else if (drill) startDrill(m, drill, open);
   return m;
@@ -53,7 +58,7 @@ function kickoff(m) {
   for (const p of m.p) {
     const k = seen[p.team]++, s = p.team ? 1 : -1;
     if (p.off && p.back <= m.round) { p.off = p.yc = p.fc = p.wn = 0; m.emit('back', m.p.indexOf(p)); }      // Strafe verbüßt, neuer Anfang
-    if (p.off) resetPlayer(p, s * 5, 20, Math.PI); else resetPlayer(p, s * (k ? 13 : 8), size === 1 ? 0 : k ? -5 : 5, p.team ? -Math.PI / 2 : Math.PI / 2);
+    if (m.street) resetPlayer(p, s * START[k][0], size === 1 ? 0 : START[k][1], p.team ? -Math.PI / 2 : Math.PI / 2); else if (p.off) resetPlayer(p, s * 5, 20, Math.PI); else resetPlayer(p, s * (k ? 13 : 8), size === 1 ? 0 : k ? -5 : 5, p.team ? -Math.PI / 2 : Math.PI / 2);
   }
   placeBall(m.b, 0, 0); m.g.forEach(resetKeeper); m.shot = null; afresh(m);
 }
@@ -144,7 +149,7 @@ function stepPlayers(m, dt) {
     if (started) startAct(m, p, started);
   }
   for (const k of m.order) if (!m.p[k].off) { actions(m, m.p[k], m.p[k].i, m.p[k] === kicker); }
-  if (m.ph === 'play') for (const k of m.order) resolveTackle(m, m.p[k], (p, q, angle) => callFoul(m, p, q, angle));
+  if (m.ph === 'play') for (const k of m.order) resolveTackle(m, m.p[k], (p, q, angle) => (m.street ? stumble(p) : callFoul(m, p, q, angle)));
   separate(m);
 }
 
@@ -184,7 +189,8 @@ function stepBall(m, dt) {
   return 0;
 }
 
-export function stepMatch(m, dt = TICK) {
+export function stepMatch(m, dt = TICK) { onField(m, () => step(m, dt)); }
+function step(m, dt) {
   if (m.ph === 'end') return;
   remember(m); m.time += dt;
   for (const p of m.p) if (!p.bot) { if (p.fp) refill(p.fp); nextInput(m, p); }
@@ -198,7 +204,7 @@ export function stepMatch(m, dt = TICK) {
   if (m.ph === 'goal') {
     m.ct -= dt; stepBall(m, dt);
     stepParty(m, dt); if (m.party.t > 1.2 && m.ct > 0.3 && allSkip(m)) m.ct = 0.3;
-    if (m.ct <= 0) { if (m.ot) ending(m); else { kickoff(m); m.ph = 'cd'; m.ct = 2; } }
+    if (m.ct <= 0) { if (m.ot || (m.street && won(m))) ending(m); else { kickoff(m); m.ph = 'cd'; m.ct = 2; } }
     return;
   }
   if (m.ph === 'fk') botSetPiece(m, dt);
@@ -207,7 +213,7 @@ export function stepMatch(m, dt = TICK) {
   stepPlayers(m, dt);
   if (m.ph === 'foul') return;
   if (m.ph === 'play') {
-    controlBall(m, dt);
+    controlBall(m, dt); if (m.street && m.b.own >= 0) trace(m, m.b.own);
     if (m.b.own >= 0) m.stats.poss[m.p[m.b.own].team] += dt;
     if (!m.drill) m.tl -= dt;
     if (m.tl <= 0 && !m.ot) {
@@ -221,10 +227,10 @@ export function stepMatch(m, dt = TICK) {
   if (m.ph === 'fk') { m.ct -= dt; if (m.ct <= 0 || m.kicks > m.fk.kicks) m.ph = 'play'; }
   if (!goal) return;
   if (m.duel) return duelGoal(m); if (m.drill) return drillGoal(m, goal);
-  const team = goal - 1, by = m.touch >= 0 ? m.touch : m.shot ? m.shot.by : -1;
+  const team = goal - 1, last = m.touch >= 0 ? m.touch : m.shot ? m.shot.by : -1, by = m.street ? scorer(m, team, last) : last; if (m.street && !counts(m, team, by)) return goalKick(m, team, by);
   m.sc[team]++; m.gl = team; m.ph = 'goal'; m.round++; const own = m.p[by] && m.p[by].team !== team ? 1 : 0, kind = own ? 0 : rate(m, by, team), far = m.shot?.by === by ? Math.min(60, Math.round(m.shot.d)) : 0;
   m.ct = kind ? LONG : SHORT; m.b.own = -1; m.p.forEach(p => { p.skip = p.i.sk; }); startParty(m, team, by, kind);
-  m.emit('goal', by, own, kind + far * 10, !own && by >= 0 ? m.flow.prev : -1);
+  m.emit('goal', by, own, kind + far * 10, !own && by >= 0 && (!m.street || m.flow.who === by) ? m.flow.prev : -1);
 }
 
 const round2 = v => Math.round(v * 100) / 100;

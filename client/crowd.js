@@ -79,7 +79,8 @@ function material(uniforms, far) {
 
 /** people: [{ x, y, z, yaw, who, scale, seed, side, calm, wild, top, leg, team, hair, shade, rank }]. side: 0/1 = Team, 2 = immer in Bewegung (wild), -1 = immer ruhig (calm).
  *  Farben sind THREE.Color, rank 0..1 bestimmt, wer beim Ausdünnen zuerst fehlt (-1 = nie). */
-export function buildCrowd(parent, people, far = [11, 30]) {
+/** near(x, z): Abstand, unter dem niemand gezeichnet wird, je nach Standort der Kamera (Straßenplatz) */
+export function buildCrowd(parent, people, far = [11, 30], near = null) {
   const n = people.length, F = new Float32Array(n * 8), U = new Uint32Array(n * 3), B = new Uint8Array(U.buffer), uniforms = { uTime: { value: 0 }, uJoy: { value: new THREE.Vector2(0.1, 0.1) } }, count = new Uint32Array(D.info.people.length), who = new Uint8Array(n), rank = new Float32Array(n);
   const dye = (i, o, c) => { B[i * 12 + o] = Math.sqrt(Math.min(1, c.r)) * 255; B[i * 12 + o + 1] = Math.sqrt(Math.min(1, c.g)) * 255; B[i * 12 + o + 2] = Math.sqrt(Math.min(1, c.b)) * 255; };
   people.forEach((p, i) => { F.set([p.x, p.y, p.z, p.yaw, p.scale, p.seed, p.side, D.clips[p.calm] + 16 * D.clips[p.wild]], i * 8); dye(i, 0, p.top); dye(i, 4, p.leg); dye(i, 8, p.team); B[i * 12 + 3] = p.shade * 255; B[i * 12 + 7] = p.hair * 255; who[i] = p.who; rank[i] = p.rank; count[p.who]++; });
@@ -93,10 +94,10 @@ export function buildCrowd(parent, people, far = [11, 30]) {
   const slots = slot.flat(), eye = new THREE.Vector3(9e9, 0, 0), dir = new THREE.Vector3(), now = new THREE.Vector3(), mat = new THREE.Matrix4(), fr = new THREE.Frustum(); let share = 1, dirty = true, fov = 0;
   /** Verteilt alle Personen neu auf die Detailstufen. cam = null: alle ringsum in der einfachsten Stufe (für die Spiegelungen). */
   const sort = cam => {
-    for (const s of slots) s.n = 0; const L = D.lods - 1, zoom = cam ? (Math.tan(cam.fov * Math.PI / 360) / 0.4245) ** 2 : 1, a = far[0] ** 2 / zoom, b = far[1] ** 2 / zoom, P = cam ? fr.setFromProjectionMatrix(mat.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)).planes : null;
+    for (const s of slots) s.n = 0; const L = D.lods - 1, close = cam && near ? near(cam.position.x, cam.position.z) ** 2 : 0, zoom = cam ? (Math.tan(cam.fov * Math.PI / 360) / 0.4245) ** 2 : 1, a = far[0] ** 2 / zoom, b = far[1] ** 2 / zoom, P = cam ? fr.setFromProjectionMatrix(mat.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)).planes : null;
     for (let i = 0; i < n; i++) {
       if (rank[i] >= share) continue; const o = i * 8, x = F[o], y = F[o + 1] + 0.9, z = F[o + 2]; let lod = L;
-      if (P) { let out = false; for (let k = 0; k < 4; k++) { const p = P[k]; if (p.normal.x * x + p.normal.y * y + p.normal.z * z + p.constant < -3.2) { out = true; break; } } if (out) continue; const d = (x - cam.position.x) ** 2 + (y - cam.position.y) ** 2 + (z - cam.position.z) ** 2; lod = L === 2 ? (d < a ? 0 : d < b ? 1 : 2) : d < a ? 0 : 1; }
+      if (P) { let out = false; for (let k = 0; k < 4; k++) { const p = P[k]; if (p.normal.x * x + p.normal.y * y + p.normal.z * z + p.constant < -3.2) { out = true; break; } } if (out) continue; const d = (x - cam.position.x) ** 2 + (y - cam.position.y) ** 2 + (z - cam.position.z) ** 2; if (d < close) continue; lod = L === 2 ? (d < a ? 0 : d < b ? 1 : 2) : d < a ? 0 : 1; }
       const s = slot[who[i]][lod], t = s.n++, q = t * 8, r = t * 3, v = i * 3; for (let k = 0; k < 8; k++) s.F[q + k] = F[o + k]; s.U[r] = U[v]; s.U[r + 1] = U[v + 1]; s.U[r + 2] = U[v + 2];
     }
     for (const s of slots) { s.g.instanceCount = s.n; s.mesh.visible = s.n > 0; if (!s.n) continue; s.f.clearUpdateRanges(); s.f.addUpdateRange(0, s.n * 8); s.f.needsUpdate = true; s.u.clearUpdateRanges(); s.u.addUpdateRange(0, s.n * 12); s.u.needsUpdate = true; }

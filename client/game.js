@@ -72,6 +72,7 @@ export class Game {
       p: b.p.map((q, j) => { const o = a.p[j]; return { x: mix(o[0], q[0]) + q[3] * ahead, z: mix(o[1], q[1]) + q[4] * ahead, ry: o[2] + wrap(q[2] - o[2]) * f, vx: q[3], vz: q[4], act: q[5], off: q[6], yc: q[7], rc: q[8], st: q[9] }; }),
       g: b.g.map((q, j) => { const o = a.g[j]; return { x: mix(o[0], q[0]), y: mix(o[1], q[1]), z: mix(o[2], q[2]), act: q[3], dz: q[4], off: q[5] }; }),
       r: { x: mix(a.r[0], b.r[0]), z: mix(a.r[1], b.r[1]), ry: a.r[2] + wrap(b.r[2] - a.r[2]) * f, vx: span ? (b.r[0] - a.r[0]) / span : 0, vz: span ? (b.r[1] - a.r[1]) / span : 0, act: b.r[3] } };
+    if (this.mode === 'street') v.street = 1;
     if (b.d) { v.duel = b.d; if (b.d.st === 'prep') this.spot = [b.b[0], b.b[2]]; v.duel.bx = this.spot?.[0] ?? b.b[0]; v.duel.bz = this.spot?.[1] ?? b.b[2]; }
     // Training: Standards und Torwartübungen sehen aus wie das Freistoß-Duell (v.set: Kamera und Bedienung für ruhende Bälle)
     if (b.dr) { v.drill = b.dr; [v.drill.bx, v.drill.bz] = b.dr.at; const k = this.drill.kind; if (k === 'free' || k === 'pen' || k === 'save' || (k === 'open' && b.dr.open.spot)) v.set = { ...b.dr, sh: k === 'save' ? -1 : 0, st: b.ph !== 'play' ? 'aim' : b.dr.st === 'result' ? 'result' : 'flight' }; } else v.set = v.duel;

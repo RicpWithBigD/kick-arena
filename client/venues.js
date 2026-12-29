@@ -33,3 +33,11 @@ export const PRACTICE = {
   pitch: { tint: [1.12, 1.14, 0.98], out: [0.25, 0.235, 0.20], apron: [0.05, 0.13, 0.075], rough: 0.94 }, fog: [0xe2c3a2, 60, 240], exposure: 0.92, env: 0.8,
   key: [0xffdcae, 4.1, [-30, 27, 26]], fill: [0xcfdcff, 0.4, 0.4, 0.25], hemi: [0xcfdcff, 0x5c6a3c, 1.1], sound: { crowd: 0, wet: 0.04, rain: 0 },
 };
+
+/** Straßenplatz (client/street.js): später Nachmittag zwischen Häusern. Gehört nur zum Straßenkick und steht nicht zur Auswahl. */
+export const STREETS = {
+  street: 1, flood: 0, top: 10,
+  sky: { low: [0.62, 0.72, 0.82], top: [0.06, 0.24, 0.66], glow: [0.18, 0.12, 0.06], stars: 0, cloud: 0.7, cloudCol: [1, 0.93, 0.85], sunCol: [1, 0.82, 0.5] },
+  pitch: { tint: [1, 1, 1], out: [0.25, 0.23, 0.2], apron: [0.2, 0.1, 0.05], rough: 0.95 }, fog: [0xd9c6ae, 60, 240], exposure: 0.92, env: 0.75,
+  key: [0xffe3b8, 4.2, [-26, 38, 22]], fill: [0xcfdfff, 0.4, 0.35, 0.25], hemi: [0xc9ddff, 0x8a6a4a, 1.05], sound: { crowd: 0.28, wet: 0.08, rain: 0 },
+};

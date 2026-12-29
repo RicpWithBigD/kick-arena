@@ -177,10 +177,19 @@ Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 97 %** (Schätz
 - Geprüft: `test/career.test.js` (12 Tests), `npm run careersim` (180 Karrieren zu 30 Saisons, Stand nach jedem Spieltag gespeichert und neu gelesen, ohne Regelverstoß), 7 neue Angriffe in `tools/angriff.js`. Im Browser am lokalen Server: eine Saison mit 14 Spieltagen (Ergebnisse vorgegeben, nicht ausgespielt), Neuladen im Spiel, Aufgeben, Serverneustart, PC und nachgebildetes Handy quer und hochkant
 - Karriere am öffentlichen Server mit eigenen, danach gelöschten Testprofilen (simulierter Spieler): Saisonstart in beiden Modi, ein Ligaspiel in echter Dauer mit Verbindungsabbruch und Rückkehr, Aufgabe als 0:3, erfundene Ergebnisse abgelehnt, Stand nach neuer Verbindung gleich. Profile, Käufe, Freunde und Chat haben die Veröffentlichung überstanden, Training, Turnier, Gegnersuche und Gruppen laufen. Ob ein Karrierestand eine Veröffentlichung bei Railway übersteht, zeigt erst das nächste Update (lokaler Neustart ist geprüft)
 
+### Straßenkick (neuer Spielmodus, 29.12.2026, noch nicht veröffentlicht)
+- Kleiner, bunter Platz (36 × 22 m statt 60 × 36 m) zwischen Häusern, Tore 2,3 × 1,35 m, Bande rundum. 1 gegen 1 oder 2 gegen 2 ohne Torwart und ohne Fouls. Wer zuerst 5 Tore hat, gewinnt; sonst entscheiden 4 Minuten, bei Gleichstand das nächste Tor
+- Tore zählen nur, wenn der Schütze im farbigen Halbkreis (8 m) am Ball war. Sonst wäre jeder Anstoß ein Schuss auf das leere Tor
+- Spielbar gegen Bots (auch 2 gegen 2), online über die Schnellsuche (1 gegen 1) und in privaten Lobbys (1 gegen 1, 2 gegen 2, Gruppen zu dritt oder viert). XP, Münzen, Saison und eigene Zeile in der Statistik, zwei Erfolge, keine Rangpunkte
+- Dieselbe Physik, Steuerung und Vorausberechnung wie sonst. Normale Modi rechnen Schritt für Schritt gleich wie vorher (134.022 Schritte verglichen)
+- Geprüft: `test/street.test.js` (15 Tests). Bots: 1 gegen 1 im Mittel 7,6 Tore in gut 2 Minuten, 300 Spiele 159:141. Im Browser am lokalen Server: Partie gegen Bots, Schnellsuche und Vierer-Lobby mit zwei Fenstern (Spielende vorgegeben, nicht ausgespielt), PC und nachgebildetes Handy quer und hochkant
+
 ## Nicht am echten Gerät bzw. im echten Einsatz geprüft
 - Controller, Klang, Spielgefühl durch Menschen, Partien zwischen echten Menschen über das Internet (nur mit simulierten Spielern geprüft), schwächere PCs
 
 ## Bekannte Lücken
+- Straßenkick: noch nicht von Menschen gespielt, nicht auf einem echten Smartphone. Größe des Halbkreises, Zahl der Tore und Stärke der Bots sind Startwerte aus der Simulation
+- Straßenkick: 2 gegen 2 online nur über private Lobby oder Gruppe, keine Rangliste, keine Turniere und keine Karriere auf der Straße. Bewusst so: Eine weitere Warteschlange würde die wenigen Suchenden aufteilen
 - Karriere: noch nicht von Menschen gespielt, nicht auf einem echten Smartphone. Ob die Schwierigkeit je Liga und die Belohnungen passen, muss sich beim Spielen zeigen; die Simulation nimmt Siegchancen nur an
 - Karriere: braucht eine Verbindung, der Mitspieler im 2 gegen 2 ist immer ein Bot. Gemeinsam mit Freunden geht noch nicht. Jede Liga hat zehn Vereine, sie wiederholen sich also von Saison zu Saison
 - Training: noch nicht von Menschen durchgespielt, nicht auf einem echten Smartphone und nicht mit einem echten Controller. Die Medaillengrenzen stammen von künstlichen Spielern und sind Startwerte; Gold in „Richtungswechsel“, „In den Winkel“ und der dritten Passübung hat in der letzten Messung keiner von ihnen erreicht. Grenzen später nur senken
@@ -234,9 +243,11 @@ Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 97 %** (Schätz
 1. ~~Fundament~~ 2. ~~Umbau in Module~~ 3. ~~Fairness, Torwart, Ball, Bots (erste Runde)~~ 5. ~~Freistoß-Duell~~
 4. Grafik: Grundlage steht. Halbrealistische Figuren, Torjubel und Zeitlupe fertig. Grafik 1.0 (Licht, Rasen, Stadion, Stoff, Gang) fertig. Visual Polish 1.1 (Kamera, Anzeigen, Schussbewegung) fertig. Character Development 1.0 (neue Figuren und Bewegungen) fertig. Stadium & Atmosphere 1.0 (Stadion, Publikum, Licht) fertig. Match Presentation 1.0 (Regie, Jubel, Wiederholung) fertig. Player Roster 1.0 (zwölf Spieler, Umkleide) fertig. Offen: Mimik, Torwartbewegungen
 6. Multiplayer: Paketverlust, Verzögerungsausgleich und Gegnersuche fertig. Offen: Partien mit echten Spielern über das Internet
-7. Ausbau: Tastenbelegung, Trikots, Klänge, Stadien, Touch, wählbares Aussehen, Saisonpass, Shop, Training und Karriere fertig. Offen: Inhalte für Saison 3
+7. Ausbau: Tastenbelegung, Trikots, Klänge, Stadien, Touch, wählbares Aussehen, Saisonpass, Shop, Training, Karriere und Straßenkick fertig. Offen: Inhalte für Saison 3
 
 ## Entscheidungen
+- 29.12.2026: Neuer Modus ist Straßenkick, nicht Elfmeterschießen. Das Freistoß-Duell ist schon ein Wechsel aus Schießen und Halten, ein Elfmeterschießen wäre fast dasselbe. Der kleine Platz spielt sich anders und nutzt Physik, Bots, Figuren und Lobbys weiter.
+- 29.12.2026: Straßenkick gibt keine Rangpunkte. Ohne Torwart und auf kleinem Feld entscheidet anderes Können, die Rangliste bliebe sonst nicht vergleichbar.
 - 29.12.2026: Die Karriere läuft gegen Bots statt gegen Menschen. Eine Liga mit festem Spielplan bräuchte sonst sieben Menschen, die über Wochen zur gleichen Zeit spielen; dafür gibt es Rangliste und Turniere.
 - 29.12.2026: Ligaspiele laufen auf dem Server, obwohl nur ein Mensch mitspielt. So kann niemand Ergebnisse melden, die nicht gespielt wurden. Nachteil: Die Karriere braucht eine Verbindung.
 - 29.12.2026: Von den Referenzbildern der Karriere übernommen ist der Aufbau (Übersicht aus Karten, Tabelle mit farbigen Zonen und Pfeilen). Namen, Farben, Trikots und Symbole sind eigene.

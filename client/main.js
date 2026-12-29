@@ -1,7 +1,9 @@
 // Einstieg: verbindet Menüs, Eingabe, Netzwerk, Match und Grafik.
 import { World, css } from './world.js';
 import { VENUES, cleanVenue, pickVenue } from '../shared/venues.js';
-import { LOOKS, PRACTICE } from './venues.js';
+import { LOOKS, PRACTICE, STREETS } from './venues.js';
+import { loadStreet, streetReady } from './street.js';
+import { STREET, TARGET, STREET_TIME, ROOM_MODES, sizeOf, kindOf } from '../shared/street.js';
 import { KITS, OPEN, getKit, pickKits, cleanKit, cleanNumber } from '../shared/kits.js';
 import { PLAYERS, HAIR, TINT, BOOTS, GEAR, FACE, NECK, LIMB, BUILD, cleanLook, defaultLook, CHEERS, AVATARS, FRAMES, EMBLEMS, BADGE, PART, dressRoster } from '../shared/roster.js';
 import { WARE } from '../shared/shop.js';
@@ -24,7 +26,7 @@ import { Touch, phone, staged, targetFrom } from './touch.js';
 import { shotSpread } from '../shared/kick.js';
 import { REASONS, SECOND } from '../shared/referee.js';
 import { sound, unlock, setVolume, crowd, bake, listen, setVenue, background, testSound, debugAudio, health } from './audio.js';
-import { L, clamp, wrap } from '../shared/core.js';
+import { L, FULL, useField, clamp, wrap } from '../shared/core.js';
 import { SHOTS, POSE } from './stage.js';
 import { logo, icon, badge } from './icons.js';
 import { crest, esc, portrait, seats, slots, lobbyLine, levelBar, statsView, report, resultView, rematchLine } from './views.js';
@@ -94,28 +96,33 @@ const me = () => game && game.me >= 0 ? game.roster[game.me] : null;
 
 // ---------- Match ----------
 let home = 0;      // zuletzt gezeigtes Stadion
-function ground(i) { if (i === 'training') { world.setVenue(i); setVenue(PRACTICE.sound); return; } home = i = LOOKS[i] ? i : 0; world.setVenue(i); setVenue(LOOKS[i].sound); }
+function ground(i) {
+  useField(i === 'street' ? STREET : FULL);      // Kamera, Zielhilfe und Vorausberechnung rechnen ab hier mit diesem Platz
+  if (i === 'street') { world.setVenue(i); setVenue(STREETS.sound); if (!streetReady()) loadStreet().then(() => { if (game?.mode === 'street') world.setVenue(i, true); }).catch(() => say('Der Straßenplatz konnte nicht ganz geladen werden.')); return; }
+  if (i === 'training') { world.setVenue(i); setVenue(PRACTICE.sound); return; } home = i = LOOKS[i] ? i : 0; world.setVenue(i); setVenue(LOOKS[i].sound);
+}
 function begin(o) {
   gained = null; res = null; touch.hide(false); if (!o.solo) endSeek();
   game = new Game({ ...o, send: (k, d) => net.send(k, d) }); director.reset(game); clearTimeout(tor.t); for (const e of ['#caption', '#wipe']) $(e).classList.remove('on'); game.kits = o.kits || [0, 2]; game.car = o.car || null; input.reset(); hudOld = {}; resultAt = 0; playT = 0;
-  ground(o.venue); world.setup(o.roster, o.me, o.mode === 'duel', game.kits); show('game'); $('#duel').style.display = o.mode === 'duel' ? 'flex' : 'none'; $('#role').textContent = ''; $('#big').textContent = ''; $('#banner').classList.remove('on'); $('#cardBox').className = '';
+  ground(o.mode === 'street' ? 'street' : o.venue); world.setup(o.roster, o.me, o.mode === 'duel', game.kits); show('game'); $('#duel').style.display = o.mode === 'duel' ? 'flex' : 'none'; $('#role').textContent = ''; $('#big').textContent = ''; $('#banner').classList.remove('on'); $('#cardBox').className = '';
   const duo = o.roster.length === 2 && !o.drill && !o.car; for (const t of [0, 1]) { const e = $('#n' + t), c = getKit(game.kits[t]).jersey; e.textContent = duo ? o.roster.find(r => r.team === t).name : teamName(t); e.style.setProperty('--c', css(c)); }
   $('#hud').classList.toggle('drills', !!o.drill); if (o.drill) { $('#keys').style.opacity = 1; return; } drills.leave();
   refreshKeys(); $('#keys').style.opacity = 1; const tips = +store.get('tips', 0); if (touch.active && o.mode !== 'duel' && tips < 4) { store.set('tips', tips + 1); say('Zielen: „Schuss“ halten, in die gewünschte Richtung ziehen, loslassen.'); } else if (touch.active && innerHeight > innerWidth) say('Quer gehalten siehst du mehr vom Platz.');
-  if (o.mode === 'duel') $('#keys').textContent = ''; else caption(duo ? `${$('#n0').textContent} – ${$('#n1').textContent}` : `${teamName(0)} – ${teamName(1)}`, VENUES[world.venue] + (o.car ? ` · ${league.title(o.car)}` : o.rated ? ' · Ranglistenspiel' : !o.solo && lobby?.cup ? ` · ${roundName(lobby.cup.r, lobby.cup.of)}` : ''), css(getKit(game.kits[0]).jersey), 2300);
+  if (o.mode === 'duel') $('#keys').textContent = ''; else caption(duo ? `${$('#n0').textContent} – ${$('#n1').textContent}` : `${teamName(0)} – ${teamName(1)}`, (o.mode === 'street' ? `Wer zuerst ${TARGET} Tore hat, gewinnt · Tore zählen nur aus dem orangen Halbkreis` : VENUES[world.venue]) + (o.car ? ` · ${league.title(o.car)}` : o.rated ? ' · Ranglistenspiel' : !o.solo && lobby?.cup ? ` · ${roundName(lobby.cup.r, lobby.cup.of)}` : ''), css(getKit(game.kits[0]).jersey), 2300);
 }
-function solo(mode) {
+async function solo(mode) {
+  if (kindOf(mode) === 'street' && !streetReady()) try { await loadStreet(); } catch { return say('Der Straßenplatz konnte nicht geladen werden. Bitte prüfe die Verbindung.'); }
   lastSolo = mode; soloAt = performance.now(); if (lobby) { net.send('leave'); lobby = null; }
-  const n = mode === '2' ? 2 : 1, roster = [{ peer: 'me', name: playerName(), team: 0, nr: opt.nr, look: opt.look }];
+  const n = sizeOf(mode) / 2, roster = [{ peer: 'me', name: playerName(), team: 0, nr: opt.nr, look: opt.look }];
   for (let i = 1; i < n * 2; i++) roster.push({ peer: 'b' + i, name: 'Bot ' + i, team: i < n ? 0 : 1, bot: 1 });
-  begin({ roster: dressRoster(roster, any(PLAYERS.length)), me: 0, mode: mode === 'duel' ? 'duel' : 'match', solo: true, level: opt.level, venue: pickVenue(opt.venue), kits: pickKits(opt.kit, opt.rival < 0 ? null : opt.rival) });
+  begin({ roster: dressRoster(roster, any(PLAYERS.length)), me: 0, mode: mode === 'duel' || kindOf(mode) === 'street' ? kindOf(mode) : 'match', ...(kindOf(mode) === 'street' && { time: STREET_TIME }), solo: true, level: opt.level, venue: pickVenue(opt.venue), kits: pickKits(opt.kit, opt.rival < 0 ? null : opt.rival) });
 }
 function toMenu() { if (!seek || lobby) net.send('leave'); lobby = null; idle(); show('main'); }
 const playerName = () => { if (!$('#name').value.trim()) setTimeout(() => pals.hello(), 400); const n = $('#name').value.trim().slice(0, 12) || 'Spieler' + Math.floor(Math.random() * 90 + 10); $('#name').value = n; store.set('name', n); return n; };
 
 /** Abpfiff: Ergebnis aus dem Endstand bauen. Online steht es schon im Profil auf dem Server, Solo wird es hier auf dem Gerät gezählt. */
 function finish(s) {
-  const { roster, kits, solo: alone, me: own } = game, duo = roster.length === 2 && !game.car, mode = game.mode === 'duel' ? 'duel' : roster.length > 2 ? '2' : '1';
+  const { roster, kits, solo: alone, me: own } = game, duo = roster.length === 2 && !game.car, mode = game.mode === 'duel' || game.mode === 'street' ? game.mode : roster.length > 2 ? '2' : '1';
   const teams = [0, 1].map(k => ({ name: duo ? roster.find(r => r.team === k).name : teamName(k), color: tint(kits[k]) })), r = report({ roster, me: own, mode, s, teams });
   const folk = alone ? [] : roster.flatMap((q, j) => (j === own || q.bot ? [] : [{ peer: q.peer, name: q.name, look: q.look, rk: q.rk ?? -1, same: q.team === roster[own]?.team ? 1 : 0 }]));      // wen man nach dem Match melden kann
   res = { ...r, folk, solo: alone, mode, ranked: !alone && !!lobby?.ranked, cup: (!alone && lobby?.cup) || null, car: game.car || null, cast: roster.filter(q => q.team === r.w).map(q => ({ kit: kits[q.team], nr: q.nr || PLAYERS[q.look[0]].nr, name: q.name, look: q.look })) };
@@ -131,13 +138,14 @@ function onEvent([type, who, a, b, c], v) {
     const team = game?.mode === 'duel' ? p.team : v.s.gl; world.celebrate(team, v.b);
     if (loud) {
       sound.goal(!me() || me().team === team ? 1 : 0, v.b); banner('TOR!', game.mode === 'duel' ? 1500 : 900, game.mode === 'duel' ? p.name : '');
-      if (game.mode !== 'duel') { const kind = GOALS[b % 10], far = Math.floor(b / 10), min = Math.floor(((game.car ? 180 : 300) - v.s.tl) / 60) + 1; tor(a ? `Eigentor: ${p.name}` : p ? p.name : teamName(team), [v.s.ot ? 'Verlängerung' : `${min}. Minute`, kind, far > 8 && b % 10 !== 3 ? `${far} m` : '', game.roster[c] ? `Vorlage ${game.roster[c].name}` : ''].filter(Boolean).join(' · '), css(getKit(game.kits[team]).jersey)); }
+      if (game.mode !== 'duel') { const kind = GOALS[b % 10], far = Math.floor(b / 10), min = Math.floor(((game.car ? 180 : game.mode === 'street' ? STREET_TIME : 300) - v.s.tl) / 60) + 1; tor(a ? `Eigentor: ${p.name}` : p ? p.name : teamName(team), [v.s.ot ? 'Verlängerung' : `${min}. Minute`, kind, far > 8 && b % 10 !== 3 ? `${far} m` : '', game.roster[c] ? `Vorlage ${game.roster[c].name}` : ''].filter(Boolean).join(' · '), css(getKit(game.kits[team]).jersey)); }
     }
     return;
   }
   if (['shot', 'post', 'save'].includes(type)) world.stadium.joy(-1, { shot: 0.32, post: 0.65, save: 0.6 }[type]);
   if (!loud) return;
   if (type === 'miss') { sound.miss(); banner('KEIN TOR', 1700, p?.name || ''); } else if (type === 'golden') { sound.whistle(); banner('GOLDEN GOAL', 2200, 'Das nächste Tor entscheidet'); } else if (type === 'sudden') banner('SUDDEN DEATH', 2000);
+  else if (type === 'far') { sound.miss(); banner.quiet = performance.now() + 1500; banner('ZÄHLT NICHT', 1500, 'Tore gelten nur aus dem orangen Halbkreis'); }
   else if (type === 'foul') { sound.foul(); banner('FOUL', 1500, p?.name || ''); }
   else if (type === 'back') { if (v.s.ph !== 'end') banner(who === game.me ? 'DU BIST ZURÜCK' : 'WIEDER DABEI', 1700, who === game.me ? 'Platzverweis abgelaufen' : p?.name || ''); }
   else if (type === 'card' && p) {
@@ -153,7 +161,7 @@ function hud(v, dt) {
   text('#s0', s.sc[0], 1.5); text('#s1', s.sc[1], 1.5); $('#clock').classList.toggle('hot', !s.d && s.ph === 'play' && (s.ot || s.tl < 30)); text('#clock', s.d ? (s.ph === 'end' ? 'Endstand' : s.d.n < 10 ? (innerWidth < innerHeight ? '' : 'Runde ') + `${Math.floor(s.d.n / 2) + 1}/5` : 'Sudden Death') : s.ot ? 'Golden Goal' : `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`);
   if (v.drill) return drillHud(v, dt);
   world.stadium.board(s.ph === 'goal' && !s.d ? { n: teamName(s.gl), c: css(getKit(game.kits[s.gl]).jersey) } : null);
-  const n = s.ph === 'cd' && s.ct <= 3 ? Math.ceil(s.ct) : 0; if (n && hudOld['#big'] !== String(n)) sound.count(); text('#big', n ? String(n) : '', 1.7);
+  const n = s.ph === 'cd' && s.ct <= 3 && !(performance.now() < banner.quiet) ? Math.ceil(s.ct) : 0; if (n && hudOld['#big'] !== String(n)) sound.count(); text('#big', n ? String(n) : '', 1.7);
   let role = ''; touch.hide(staged(v, game.me)); touch.show(s.d ? (s.d.sh === game.me ? 'shooter' : 'keeper') : game.roster.length > 2 ? 'duo' : 'solo');
   if (s.ph === 'fk') role = s.fk[0] === game.me ? (s.fk[1] ? 'Elfmeter: zielen und schießen' : 'Freistoß: zielen und schießen') : s.fk[1] ? 'Elfmeter' : 'Freistoß'; else if (p?.off) role = 'Platzverweis: Du bist nach dem nächsten Tor zurück'; else if (s.ph !== 'foul' && s.ph !== 'end' && !s.d) { const out = v.p.flatMap((q, j) => (q.off ? [game.roster[j].name] : [])); if (out.length) role = `${out.join(' und ')} ${out.length > 1 ? 'fehlen' : 'fehlt'} bis zum nächsten Tor`; }
   if (s.ph === 'goal' && !game.solo && director.scene?.skip) role = 'Weiter, sobald alle übersprungen haben';
@@ -312,7 +320,7 @@ function drawLobby() {
   const d = lobby; if (!d) return; const mine = d.players.find(p => p.id === net.id), host = d.host === net.id, e = $('#lobby'); e.classList.toggle('four', d.size > 2); e.classList.toggle('guest', !host || !!d.quick); e.classList.toggle('soon', !!d.soon);
   $('#lobbyTitle').textContent = d.quick ? 'Gegner gesucht' : 'Lobby'; $('#lobbyCode').style.display = d.quick ? 'none' : ''; $('#lobbyCode b').textContent = d.code;
   const kits = lobbyKits(), l = $('#slots'); l.innerHTML = slots(d, net.id); l.querySelectorAll('.slot').forEach(s => { const k = kits[s.classList.contains('t1') ? 1 : 0]; if (k !== null) s.style.setProperty('--c', tint(k)); });
-  $('#host').style.display = host && !d.quick ? '' : 'none'; $('#lobbyVenue').value = d.venue; $$('#lobbyMode button').forEach(b => { const m = b.dataset.a.slice(5); b.classList.toggle('on', m === d.mode); b.disabled = d.players.length > (m === '2' ? 4 : 2); });
+  $('#host').style.display = host && !d.quick ? '' : 'none'; $('#lobbyVenue').value = d.venue; $$('#lobbyMode button').forEach(b => { const m = b.dataset.a.slice(5); b.classList.toggle('on', m === d.mode); b.disabled = d.players.length > sizeOf(m); }); $('#lobbyVenue').parentElement.style.display = kindOf(d.mode) === 'street' ? 'none' : ''; if (kindOf(d.mode) === 'street') loadStreet().catch(() => {});
   $$('#lobbyLevel button').forEach((b, i) => b.classList.toggle('on', i === d.level)); $('#lobbyLevel').style.display = d.fill[0] + d.fill[1] ? '' : 'none';
   const r = $('#readyBtn'); r.style.display = host && !d.quick || d.quick && mine?.ready ? 'none' : ''; r.classList.toggle('on', !!mine?.ready); r.classList.toggle('primary', !mine?.ready); r.textContent = mine?.ready ? 'Bereit, doch nicht?' : 'Bereit';
   e.classList.toggle('locked', !!d.seek); const duo = $('#duoBtn'); duo.style.display = host && !d.quick && d.mode === '2' && d.players.length === 2 ? '' : 'none'; duo.disabled = !d.players.every(p => p.on && (p.ready || p.id === d.host));
@@ -375,7 +383,7 @@ function drawMain() {
   const on = profile?.hist?.length, h = on ? profile.hist : soloStats.hist, l = h[0]; $('#form').innerHTML = !l ? '' : `<p>${on ? 'Letzte Online-Spiele' : 'Letzte Solo-Spiele'}</p><div class="run">${h.slice(0, 5).map(r => `<i class="${r.w ? 'w' : ''}">${r.w ? 'S' : 'N'}</i>`).join('')}</div><strong>${l.sc[0]} : ${l.sc[1]}</strong><p>${l.w ? 'Sieg' : 'Niederlage'}${l.vs.length ? ' gegen ' + l.vs.map(esc).join(' & ') : ''}</p>`;
 }
 function drawPlay() {
-  $('#play').dataset.vs = opt.bots; mark('against', opt.bots); drawLevel(); $('#playHint span').textContent = pals.size > 2 ? 'Zu dritt oder viert spielt eure Gruppe in einer privaten Lobby. In der Rangliste spielt ihr zu zweit.' : pals.size > 1 ? (pals.leads ? 'Ihr seid zu zweit in der Gruppe: „2 gegen 2“ startet die Suche für euch beide.' : 'Du bist in einer Gruppe. Die Suche startet, wer sie leitet.') : 'Gegner mit ähnlich vielen Punkten werden automatisch gesucht. Je länger es dauert, desto größer darf der Unterschied sein.';
+  loadStreet().catch(() => {}); $('#play').dataset.vs = opt.bots; mark('against', opt.bots); drawLevel(); $('#playHint span').textContent = pals.size > 2 ? 'Zu dritt oder viert spielt eure Gruppe in einer privaten Lobby. In der Rangliste spielt ihr zu zweit.' : pals.size > 1 ? (pals.leads ? 'Ihr seid zu zweit in der Gruppe: „2 gegen 2“ startet die Suche für euch beide.' : 'Du bist in einer Gruppe. Die Suche startet, wer sie leitet.') : 'Gegner mit ähnlich vielen Punkten werden automatisch gesucht. Je länger es dauert, desto größer darf der Unterschied sein.';
   for (const m of RANKED) { const b = $(`#play [data-a="pick:${m}"]`), e = profile?.r[m]; b.querySelectorAll('.tagline, .myrk').forEach(q => q.remove()); const on = !opt.bots && !!e; b.classList.toggle('ranked', on); b.classList.toggle('busy', on && seek?.mode === m); if (on) b.insertAdjacentHTML('beforeend', rankedTag(e, seek?.mode === m)); }
 }
 // ---------- Rangliste ----------
@@ -388,7 +396,7 @@ function drawRank() {
   $('#rankBody').innerHTML = ladder.view ? tiersView(e || emptyProgress().r['1']) : !net.online && !d ? '<p class="empty">Die Rangliste erscheint, sobald der Server erreichbar ist.</p>' : boardView(d); if (!world) return; world.modelKit = opt.kit * 2;
   $$('#rankBody img[data-look]').forEach(i => { const l = cleanLook(i.dataset.look.split('.').map(Number)) || defaultLook(0), src = world.thumb(l, 'head', u => { i.src = u; }, i); if (src) i.src = src; });
 }
-function drawFriends() { mark('newMode', Math.max(0, MODES.indexOf(opt.lobbyMode))); pals.draw(); }
+function drawFriends() { mark('newMode', Math.max(0, ROOM_MODES.indexOf(opt.lobbyMode))); pals.draw(); }
 let profTab = 0;
 function drawProfile() {
   mark('profTab', profTab); const soloTab = profTab === 3, p = profile; $('#profXp').innerHTML = p ? `${levelBar(p.xp)}<small>${nextReward(p.xp)}</small>` : 'Online-Profil erscheint, sobald der Server erreichbar ist.'; $('#title').innerHTML = p ? titleOptions(p) : ''; $('#title').disabled = !p?.since;
@@ -478,7 +486,7 @@ const league = createLeague({ net, say, put, store, screen: () => screen, profil
 const drills = createDrills({ net, say, put, sound, store, input, touch, show, cast, pause, screen: () => screen, game: () => game, profile: () => profile, kits: () => pickKits(opt.kit, opt.rival < 0 ? null : opt.rival), me: () => ({ peer: 'me', name: playerName(), nr: opt.nr, look: opt.look }),
   dress: list => dressRoster(list, any(PLAYERS.length)), begin: o => { soloAt = performance.now(); if (lobby) { net.send('leave'); lobby = null; } begin(o); }, stop: () => { game = null; director.reset(null); }, confetti: c => { if (!calm.matches) world.stage.confetti(c); } });
 const act = {
-  goods: v => shop.enter(+v, screen), ...drills.act, ...league.act, ...shop.act, ...pass.act, ...pals.act, ...chat.act, ...fair.act, quick: m => (RANKED.includes(m) ? search(m) : join({ kind: 'quick', mode: m })), unseek: () => net.send('unseek'), accept: v => seek?.id && net.send('accept', { id: seek.id, yes: +v }), practice: () => seek && solo(seek.mode), seekDuo: () => search('2', 1), create: () => join({ kind: 'create', mode: opt.lobbyMode }), go: show, back, against: v => { opt.bots = +v; store.set('vs', v); if (screen === 'play') drawPlay(); else show('play'); }, pick: m => (opt.bots ? solo(m) : act.quick(m)), newMode: m => { opt.lobbyMode = m; store.set('lobbyMode', m); drawFriends(); },
+  goods: v => shop.enter(+v, screen), ...drills.act, ...league.act, ...shop.act, ...pass.act, ...pals.act, ...chat.act, ...fair.act, quick: m => (RANKED.includes(m) ? search(m) : join({ kind: 'quick', mode: m })), unseek: () => net.send('unseek'), accept: v => seek?.id && net.send('accept', { id: seek.id, yes: +v }), practice: () => seek && solo(seek.mode), seekDuo: () => search('2', 1), create: () => join({ kind: 'create', mode: opt.lobbyMode }), go: show, back, against: v => { opt.bots = +v; store.set('vs', v); if (screen === 'play') drawPlay(); else show('play'); }, pick: m => { if (opt.bots) return solo(m); if (m !== 's2') return act.quick(m); join({ kind: 'create', mode: m }); say('Zu viert läuft der Straßenkick in einer privaten Lobby: Freunde einladen oder Bots einsetzen.'); }, newMode: m => { opt.lobbyMode = m; store.set('lobbyMode', m); drawFriends(); },
   bot: v => net.send('set', { bot: v.split('.').map(Number) }), kick: id => net.send('kick', { id }), lobbyLevel: l => net.send('set', { level: +l }), board: m => { ladder.mode = m; ladder.data = null; ladder.view = 0; if (screen === 'rank') { ask(); drawRank(); } else show('rank'); }, ranks: v => { ladder.view = +v; $('#rankBody').scrollTop = 0; drawRank(); }, page: p => { ask(p === 'me' ? p : +p); $('#rankBody').scrollTop = 0; }, stats: v => { profTab = +v; $('#profBody').scrollTop = 0; drawProfile(); },
   link: () => (net.online ? net.send('link') : say('Server nicht erreichbar')), secret, claim: () => { const c = $('#claimCode').value.trim(), k = /^(?:KA-)?([0-9a-f]{48})$/i.exec(c)?.[1].toLowerCase(); if (c.length === 8 || k) { const go = () => net.send('claim', k ? { key: k } : { code: c }); if (profile?.xp) sure('#claimBtn', go, 'Ersetzt das Profil auf diesem Gerät. Weiter?'); else go(); } else say('Ein Code hat 8 Zeichen, ein Schlüssel beginnt mit KA-'); }, wipe: () => sure('#wipeBtn', () => { if (!net.online) return say('Server nicht erreichbar'); net.send('wipe'); $('#name').value = ''; store.set('name', ''); pals.hello(); }), wipeSolo: () => sure('#wipeSoloBtn', () => { soloStats = emptyStats(); store.set('solo', '{}'); drawProfile(); }),
   code: () => { const c = $('#code').value.trim().toUpperCase(); cupWant = c; cupGo = 1; if (c.length === 6) join({ kind: 'code', code: c }); else say('Der Code hat 6 Zeichen'); },

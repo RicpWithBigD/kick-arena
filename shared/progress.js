@@ -56,6 +56,8 @@ export const ACHIEVEMENTS = [
   got('set1', 'Ruhender Ball', 'Triff in einem 1 gegen 1 oder 2 gegen 2 direkt per Freistoß', 1, p => p.best.fk, 'aim'),
   got('set25', 'Freistoßkünstler', 'Verwandle 25 Freistöße, das Freistoß-Duell zählt mit', 25, p => p.best.fk + p.m.duel.g, 'aim'),
   got('wall', 'Die Wand', 'Halte 20 Schüsse im Freistoß-Duell', 20, p => p.m.duel.sv, 'glove'),
+  got('str1', 'Bolzplatz', 'Gewinne ein Straßenspiel', 1, p => p.m.street.w, 'ball'),
+  got('str25', 'König der Straße', 'Gewinne 25 Straßenspiele', 25, p => p.m.street.w, 'cup'),
   got('assist10', 'Spielmacher', 'Bereite 10 Tore vor', 10, p => human(p).a, 'swap'),
   got('team10', 'Teamspieler', 'Gewinne 10 Matches im 2 gegen 2', 10, p => p.m['2'].w, 'friends'),
   got('tackle50', 'Abräumer', 'Erobere 50 Bälle', 50, p => human(p).tk, 'swap'),
@@ -147,4 +149,4 @@ export function applyResult(p, r) {
   return { id: r.id, mode: r.mode, bots: r.bots ? 1 : 0, xp, parts: xpParts(r), lv: [lv, levelOf(p.xp).lv], rk, why: rk ? '' : r.why || '', ach };
 }
 /** Warum ein Online-Match keine Bewertungspunkte brachte. */
-export const WHY = { duel: 'Freistoß-Duelle zählen nicht für die Rangliste', lobby: 'Private Lobbys zählen nicht für die Rangliste', cup: 'Turniere zählen nicht für die Rangliste', car: 'Ligaspiele zählen nicht für die Rangliste', bots: 'Matches mit Bots zählen nicht für die Rangliste', net: 'Ihr spielt am selben Internetanschluss, deshalb ohne Rangpunkte', often: 'Heute schon oft gegeneinander gespielt, deshalb ohne Rangpunkte', fresh: 'Heute schon genug Siege gegen neue Spieler gewertet', fault: 'Rangpunkte konnten nicht berechnet werden' };
+export const WHY = { duel: 'Freistoß-Duelle zählen nicht für die Rangliste', street: 'Straßenspiele zählen nicht für die Rangliste', lobby: 'Private Lobbys zählen nicht für die Rangliste', cup: 'Turniere zählen nicht für die Rangliste', car: 'Ligaspiele zählen nicht für die Rangliste', bots: 'Matches mit Bots zählen nicht für die Rangliste', net: 'Ihr spielt am selben Internetanschluss, deshalb ohne Rangpunkte', often: 'Heute schon oft gegeneinander gespielt, deshalb ohne Rangpunkte', fresh: 'Heute schon genug Siege gegen neue Spieler gewertet', fault: 'Rangpunkte konnten nicht berechnet werden' };

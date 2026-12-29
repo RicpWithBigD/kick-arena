@@ -79,8 +79,8 @@ export const REPEAT = 3;
 /** Was ein Match zu den Aufgaben beiträgt. r wie bei applyResult (shared/progress.js), foes: heutige Gegner einschließlich dieses Matches. day: gilt nur für Tagesaufgaben, dort zählen auch Online-Matches gegen Bots. */
 export function eventsOf(r, foes) {
   const none = why => ({ why, day: {}, all: {} }); if (r.left || (r.ff && r.sec < 60)) return none('short'); const near = r.bots ? 0 : Math.max(0, ...(r.foes || []).map(f => foes?.c[f] || 0)); if (near > REPEAT) return none('often');
-  const st = r.st, duel = r.mode === 'duel', e = { n: 1, g: Math.min(5, st.g || 0) }; if (duel) { e.duel = 1; e.sv = Math.min(5, st.sv || 0); } else { e.sh = Math.min(12, st.sh || 0); e.tk = Math.min(10, st.tk || 0); if (r.mode === '2') { e.m2 = 1; e.ps = Math.min(15, st.ps || 0); e.a = Math.min(5, st.a || 0); } } if (r.bots) return { why: 'bots', day: e, all: {} };
-  const lead = r.sc[0] - r.sc[1], w = r.w && (!r.ff || lead > 0) ? 1 : 0, zero = w && !r.ff && !r.sc[1] ? 1 : 0, hat = !duel && st.g >= 3 ? 1 : 0, big = w && !r.ff && !duel && lead >= 3 ? 1 : 0;      // geschenkte Siege nach einer Aufgabe zählen nur bei Führung
+  const st = r.st, duel = r.mode === 'duel', street = r.mode === 'street', e = { n: 1, g: Math.min(5, st.g || 0) }; if (duel) { e.duel = 1; e.sv = Math.min(5, st.sv || 0); } else { e.sh = Math.min(12, st.sh || 0); e.tk = Math.min(10, st.tk || 0); if (r.mode === '2') { e.m2 = 1; e.ps = Math.min(15, st.ps || 0); e.a = Math.min(5, st.a || 0); } } if (r.bots) return { why: 'bots', day: e, all: {} };
+  const lead = r.sc[0] - r.sc[1], w = r.w && (!r.ff || lead > 0) ? 1 : 0, zero = w && !r.ff && !r.sc[1] ? 1 : 0, hat = !duel && !street && st.g >= 3 ? 1 : 0, big = w && !r.ff && !duel && !street && lead >= 3 ? 1 : 0;      // geschenkte Siege nach einer Aufgabe zählen nur bei Führung
   Object.assign(e, { w, zero, hat, big, show: zero || hat || big ? 1 : 0, fresh: near <= 1 ? 1 : 0, rk: r.rk ? 1 : 0, rw: r.rk && w ? 1 : 0 }); return { why: '', day: e, all: e };
 }
 const KEYS = ['n', 'g', 'duel', 'sv', 'sh', 'tk', 'm2', 'ps', 'a', 'w', 'zero', 'hat', 'big', 'show', 'fresh', 'rk', 'rw', 'days', 'cupn', 'cupr'];

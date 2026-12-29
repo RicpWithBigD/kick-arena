@@ -5,7 +5,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { buildStadium, tex } from './stadium.js';
-import { LOOKS, PRACTICE } from './venues.js';
+import { LOOKS, PRACTICE, STREETS } from './venues.js';
 import { Props } from './practice.js';
 import { Figure, DUMMY, WALL, FONT, lookReady } from './figure.js';
 import { getKit, pickOthers } from '../shared/kits.js';
@@ -14,7 +14,7 @@ import { L, W, GD, BR, ACT, clamp } from '../shared/core.js';
 import { chase, viewFor, setPiece } from './camera.js';
 import { Stage } from './stage.js';
 
-const lookOf = i => (i === 'training' ? PRACTICE : LOOKS[i]);
+const lookOf = i => (i === 'training' ? PRACTICE : i === 'street' ? STREETS : LOOKS[i]);
 const DUEL = { shooter: 1, keeper: 1 };                        // Rollenwechsel im Duell: Schnitt statt Flug über den Platz
 export const css = h => '#' + h.toString(16).padStart(6, '0');
 
@@ -127,9 +127,9 @@ export class World {
 
   clear() { for (const f of [...this.players, ...this.keepers, ...this.wall, this.ref]) if (f) this.retire(f); this.players = []; this.keepers = []; this.wall = []; this.ref = null; }
 
-  /** Stadion wechseln (Index aus shared/venues.js oder 'training'): Kulisse, Licht, Himmel und Nebel. */
-  setVenue(i) {
-    if (i === this.venue) return; this.venue = i;
+  /** Stadion wechseln (Index aus shared/venues.js oder 'training', 'street'): Kulisse, Licht, Himmel und Nebel. */
+  setVenue(i, again = false) {
+    if (i === this.venue && !again) return; this.venue = i;
     const v = lookOf(i), k = this.key; this.stadium.change(v); if (this.auto) { this.stadium.thin(TIERS[this.tier].crowd); this.meas.t = -1.5; this.meas.n = 0; }
     k.color.set(v.key[0]); k.intensity = v.key[1]; k.position.set(...v.key[2]); this.fills.forEach((l, j) => { l.color.set(v.fill[0]); l.intensity = v.fill[j + 1]; l.castShadow = this.quality === 'high' && v.fill[j + 1] > 0.8; });
     this.hemi.color.set(v.hemi[0]); this.hemi.groundColor.set(v.hemi[1]); this.hemi.intensity = v.hemi[2];
@@ -256,7 +256,7 @@ export class World {
     const b = v.b;
     v.p.forEach((p, j) => { const f = this.players[j]; f.root.visible = p.off !== 2; if (f.root.visible) f.update({ ...p, act: p.act || (p.off === 1 ? ACT.GLOOM : 0), y: 0, own: v.s?.ow === j, ...(v.set && (v.ph === 'duel' || v.drill) && j === v.set.sh ? this.runUp(v.set, p, dt) : null), alert: v.set ? 0 : clamp(1.3 - Math.hypot(p.x - b.x, p.z - b.z) / 22, 0, 1), wind: j === this.me ? this.wind : 0 }, dt, b); f.tag.visible = !this.closeup && this.me >= 0 && !(v.set && j === this.me) && !(v.drill && j); });
     v.g.forEach((g, j) => { const f = this.keepers[j]; f.root.visible = !g.off; if (!g.off) f.update({ x: g.x, y: g.y, z: g.z, ry: g.x > 0 ? -Math.PI / 2 : Math.PI / 2, vx: 0, vz: 0, act: g.act, dz: g.dz, goalie: 1 }, dt, b); });
-    if (v.r) { this.ref.root.visible = !v.duel && !v.drill; this.ref.update({ ...v.r, y: 0 }, dt, b); this.card.visible = v.r.act === ACT.REF_CARD || v.r.act === ACT.REF_POCKET; this.card.material.color.set(v.fc === 2 ? 0xe11d2e : 0xffd400); this.card.scale.setScalar(this.card.scale.x + ((v.r.act === ACT.REF_CARD ? (this.closeup ? 1.25 : 2.6) : 1) - this.card.scale.x) * Math.min(1, dt * 9)); }
+    if (v.r) { this.ref.root.visible = !v.duel && !v.drill && !v.street; this.ref.update({ ...v.r, y: 0 }, dt, b); this.card.visible = v.r.act === ACT.REF_CARD || v.r.act === ACT.REF_POCKET; this.card.material.color.set(v.fc === 2 ? 0xe11d2e : 0xffd400); this.card.scale.setScalar(this.card.scale.x + ((v.r.act === ACT.REF_CARD ? (this.closeup ? 1.25 : 2.6) : 1) - this.card.scale.x) * Math.min(1, dt * 9)); }
     this.cards(v); const by = v.ph === 'foul' && v.fc ? v.p[v.s?.fw] : null, g = this.guilty; g.visible = !!by && (!this.closeup || this.mode === 'scene pair'); if (by) { g.position.x = by.x; g.position.z = by.z; g.scale.setScalar(1 + Math.sin(this.time * 7) * 0.08); if (v.r.act === ACT.REF_CARD || v.r.act === ACT.REF_WARN || by.off) g.material.color.set(['', '#ffd400', '#e11d2e', '#ff9f43'][v.fc]); else g.material.color.set(0xffffff); }
     if (v.duel) this.wall.forEach((f, i) => { const w = v.duel.w[i]; f.update({ x: w[0], z: w[1], y: 0, ry: Math.atan2(v.duel.bx - w[0], v.duel.bz - w[1]), vx: 0, vz: 0, act: WALL }, dt, b); });
     const prev = this.ball.position, dx = b.x - prev.x, dz = b.z - prev.z, d = Math.hypot(dx, dz);

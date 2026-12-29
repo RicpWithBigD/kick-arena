@@ -6,7 +6,7 @@ import { Replay } from './replay.js';
 
 const CUT = 0.55, REPLAY = 3.5, LOSER = 3.5;                  // Torszene: so lange bleibt das Spielbild, dann Jubel, dann Wiederholung oder Gegner
 export const FINAL = 4.8;                                     // Abpfiff bis zur Ergebnistafel
-const X = L - 0.6, Z = W - 0.6, inside = (x, z) => [clamp(x, -X, X), clamp(z, -Z, Z)];
+const inside = (x, z) => { const X = L - 0.6, Z = W - 0.6; return [clamp(x, -X, X), clamp(z, -Z, Z)]; };      // Maße erst beim Aufruf lesen: Auf der Straße ist der Platz kleiner
 
 export class Director {
   /** at(art, nr): Lage einer gezeichneten Figur { x, z, ry, head }, art = 'p' Spieler, 'g' Torwart, 'r' Schiedsrichter. */
@@ -91,7 +91,7 @@ export class Director {
     if (kind === 'p' && s.mate) for (const [k, p] of v.p.entries()) if (k !== j && !p.off && this.game.roster[k].team === this.game.roster[j].team && Math.hypot(p.x - f.x, p.z - f.z) < 1.2) near = [k, p];
     if (near) { at.x = (f.x + near[1].x) / 2; at.z = (f.z + near[1].z) / 2; want = Math.PI / 2; far = 3.9; }
     far -= Math.min(0.5, this.sceneT * 0.18); if (this.aspect < 0.8) far *= 1.12;
-    const others = [...v.p.flatMap((p, k) => (p.off || (kind === 'p' && k === j) || k === near?.[0] ? [] : [p])), ...v.g.filter((g, k) => !g.off && !(kind === 'g' && k === j)), ...(v.r && !v.duel ? [v.r] : [])];
+    const others = [...v.p.flatMap((p, k) => (p.off || (kind === 'p' && k === j) || k === near?.[0] ? [] : [p])), ...v.g.filter((g, k) => !g.off && !(kind === 'g' && k === j)), ...(v.r && !v.duel && !v.street ? [v.r] : [])];
     let best = this.ang, low = 1e9;
     for (let i = 0; i < 24; i++) {
       const a = i * Math.PI / 12, sx = Math.sin(a), sz = Math.cos(a), [x, z] = inside(at.x + vx + sx * far, at.z + vz + sz * far), d = Math.hypot(x - at.x - vx, z - at.z - vz);

@@ -2,6 +2,7 @@
 import { L, W, GW, clamp, wrap, laneClear, attackDir } from './core.js';
 import { canKick, pass } from './kick.js';
 import { flyBall, collideArena, solveRoll } from './ball.js';
+import { inZone } from './street.js';
 
 // Schwierigkeit: Denkpause, Zielfehler, Zweikampfhäufigkeit, Tempo
 export const LEVELS = [
@@ -32,7 +33,7 @@ function reachBall(list, p) {
 /** Torchance 0 bis 1 aus dem Winkel, unter dem das Tor zu sehen ist. Verstellte Schussbahn zählt ein Drittel. */
 function goalChance(foes, q, team) {
   const dx = L - q.x * (team ? -1 : 1), open = Math.abs(Math.atan2(GW - q.z, dx) - Math.atan2(-GW - q.z, dx));
-  return clamp(open * 1.1 - 0.1, 0, 1) * (laneClear(foes, q, { x: team ? -L : L, z: 0 }, team, 0.7) ? 1 : 0.35);
+  return clamp(open * 1.1 * Math.sqrt(3.6 / GW) - 0.1, 0, 1) * (laneClear(foes, q, { x: team ? -L : L, z: 0 }, team, 0.7) ? 1 : 0.35);
 }
 
 /** Sicherheit eines flachen Passes in Sekunden: Vorsprung des Balls vor dem schnellsten Gegner entlang des Weges. */
@@ -56,12 +57,13 @@ function gaps(m, p, g) {
 
 export function aimAtGoal(m, p, lv, pw) {
   const dir = attackDir(m, p), g = m.g[dir > 0 ? 1 : 0], r = m.rng, miss = lv.aim * (m.duel ? 0.6 : 1);      // ruhender Ball: genauer
+  if (m.street) { Object.assign(p.i, { m: 1, tx: dir * L, tz: (r() < 0.5 ? -1 : 1) * GW * 0.5 + r.gauss() * miss * 0.5, ty: clamp(0.55 + r.gauss() * miss * 0.3, 0.3, 2), pw, sh: p.i.sh + 1 }); return; }      // kleines leeres Tor: flach und mittiger
   const [low, high] = gaps(m, p, g), side = Math.abs(low - high) > 0.06 && r() < 0.85 ? (low > high ? -1 : 1) : r() < 0.5 ? -1 : 1;      // Ecke mit der größeren Lücke neben dem Torwart
   Object.assign(p.i, { m: 1, tx: dir * L, tz: side * (GW - 1) + r.gauss() * miss, ty: clamp((m.duel ? 1.75 : r() < 0.55 ? 0.65 : 1.55) + r.gauss() * miss * 0.5, 0.3, 3), pw, sh: p.i.sh + 1 });
 }
 
 function withBall(m, p, dt, lv, mates, foes) {
-  const a = p.ai, dir = p.team ? -1 : 1, goal = { x: dir * L, z: 0 }, r = m.rng, d = dist(p, goal);
+  const a = p.ai, b = m.b, dir = p.team ? -1 : 1, goal = { x: dir * L, z: 0 }, r = m.rng, d = dist(p, goal);
   const near = foes.reduce((s, o) => Math.min(s, dist(o, p)), 99);
   a.hold = (a.hold || 0) + dt;
   const asked = mates.find(q => !q.bot && q.i.rq);
@@ -70,12 +72,12 @@ function withBall(m, p, dt, lv, mates, foes) {
   a.t = (a.t || 0) - dt;
   if (a.t <= 0) {
     a.t = lv.think * (0.7 + r() * 0.6);
-    const keeper = m.g[p.team ? 0 : 1], chance = goalChance(foes, p, p.team) * clamp(Math.max(...gaps(m, p, keeper)) / 0.16, 0.3, 1), ready = a.hold > 0.3 && canKick(m, p) && Math.abs(wrap(Math.atan2(goal.x - p.x, -p.z) - p.ry)) < 1.3;
+    const keeper = m.g[p.team ? 0 : 1], open = goalChance(foes, p, p.team), chance = m.street ? (inZone(p.team, b.x, b.z) ? open + Math.min(0.5, a.hold * 0.1) : 0) : open * clamp(Math.max(...gaps(m, p, keeper)) / 0.16, 0.3, 1), ready = a.hold > 0.3 && canKick(m, p) && Math.abs(wrap(Math.atan2(goal.x - p.x, -p.z) - p.ry)) < 1.3;
     let best = null, value = 0, square = 0;
     if (mates.length && a.hold > 0.25 && canKick(m, p)) for (const q of mates) {
       const dq = dist(p, q); if (dq < 4 || dq > 26) continue;
       const safe = passMargin(foes, p, q); if (safe < 0.04) continue;
-      const theirs = goalChance(foes, q, q.team), space = Math.min(...foes.map(o => dist(o, q)), 10);
+      const theirs = m.street && !inZone(q.team, q.x, q.z) ? 0 : goalChance(foes, q, q.team), space = Math.min(...foes.map(o => dist(o, q)), 10);
       const v = Math.min(safe, 0.6) * 0.8 + space * 0.06 + (d - dist(q, goal)) * 0.05 + (theirs - chance) * 1.4 + (near < 2.6 ? 0.55 : 0);
       if (v > value) { value = v; best = q; square = theirs; }
     }
@@ -91,6 +93,7 @@ function withBall(m, p, dt, lv, mates, foes) {
       if (!keeper.off) s -= Math.max(0, 2.2 - Math.hypot(keeper.x - x, keeper.z - z)) * 0.9;      // am Torwart vorbei statt in ihn hinein
       for (const o of foes) s -= Math.max(0, 2.9 - Math.hypot(o.x + o.vx * 0.25 - x, o.z + o.vz * 0.25 - z)) * 0.85 + Math.max(0, 1.9 - Math.hypot(o.x - (p.x + x) / 2, o.z - (p.z + z) / 2)) * 0.6;
       if (Math.abs(z) > W - 1.2 || Math.abs(x) > L - 1) s -= 2;
+      if (m.street) s -= Math.max(0, 3.2 - Math.hypot(-dir * L - x, z)) * 1.4 + Math.max(0, 2.4 - Math.hypot(-dir * L - (p.x + x) / 2, (p.z + z) / 2)) * 1.4;      // nicht mit dem Ball durchs eigene leere Tor
       if (s > top) { top = s; a.h = h; }
     }
     const front = foes.find(o => dist(o, p) < 1.9 && Math.abs(wrap(Math.atan2(o.x - p.x, o.z - p.z) - p.ry)) < 0.8);
@@ -126,6 +129,7 @@ export function thinkBot(m, p, dt) {
   // Absichern: freien Gegner decken, sonst Raum vor dem Tor schließen
   const mark = foes.filter(o => o !== carrier).sort((u, v) => dist(u, own) - dist(v, own))[0];
   const t = mark || b;
+  if (m.street) { const x = b.x - own.x, z = b.z - own.z, d = Math.hypot(x, z) || 1, k = clamp(d * 0.3, 1.4, 3.4) / d; return go(p, own.x + x * k, own.z + z * k, dist(p, own) > 6 && p.st > 0.2, lv, 0.4); }      // kein Torwart: Der zweite Mann steht zwischen Ball und leerem Tor
   go(p, t.x + (own.x - t.x) * 0.22, t.z + (own.z - t.z) * 0.22, dist(p, t) > 7 && p.st > 0.3, lv, 0.6);
 }
 

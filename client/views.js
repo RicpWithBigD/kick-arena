@@ -9,7 +9,7 @@ export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCode
 export const portrait = (p, tier = '') => { const l = p.look || [0, 0, 0, 0, 0], ava = avatar(l[6]), f = l[7] | 0; return `<span class="hex${tier === '' ? '' : ' tier' + tier}${f ? ' f' + f : ''}">${ava || `<img alt="" data-look="${esc(l.join('.'))}">`}</span>`; };
 /** Emblem neben dem Namen */
 export const crest = p => emblem(p.look?.[8]);
-export const MODE = { 1: '1 gegen 1', 2: '2 gegen 2', duel: 'Freistoß-Duell', bots: 'Gegen Bots' };
+export const MODE = { 1: '1 gegen 1', 2: '2 gegen 2', duel: 'Freistoß-Duell', bots: 'Gegen Bots', street: 'Straßenkick', s1: 'Straßenkick 1 gegen 1', s2: 'Straßenkick 2 gegen 2' };
 const pct = (a, b) => (a + b ? Math.round(a / (a + b) * 100) : 50), many = (n, one, more) => `${n} ${n === 1 ? one : more}`;
 
 // ---------- Lobby ----------
@@ -40,7 +40,7 @@ const row = h => `<li class="${h.w ? 'won' : 'lost'}"><b>${h.w ? 'Sieg' : h.left
 /** s: Statistik (shared/stats.js) · groups: welche Modi · empty: Text, solange nichts gespielt wurde */
 export function statsView(s, groups, empty) {
   const t = total(s, groups); if (!t.n) return `<p class="empty">${empty}</p>`;
-  const tile = (v, n) => `<div><b>${v}</b><span>${n}</span></div>`, two = s.m['2'].n + s.m.bots.n > 0;
+  const tile = (v, n) => `<div><b>${v}</b><span>${n}</span></div>`, two = s.m['2'].n + s.m.bots.n + s.m.street.n > 0;
   return `<div class="tiles6">${tile(t.w, 'Siege')}${tile(t.l, 'Niederlagen')}${tile(winRate(t), 'Siegquote')}${tile(t.g, 'Tore')}${tile(t.a, 'Vorlagen')}${tile(t.n ? (t.g / t.n).toFixed(1).replace('.', ',') : '–', 'Tore je Spiel')}</div>
     <h2>Nach Spielmodus</h2><div class="scrollx"><table class="modes"><thead><tr><th>Modus</th>${['Spiele', 'Siege', 'Niederl.', 'Tore', 'Vorl.', 'Schüsse', 'Ballgew.', 'Paraden'].map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${groups.filter(g => s.m[g].n).map(g => `<tr><th>${MODE[g]}</th>${['n', 'w', 'l', 'g', 'a', 'sh', 'tk', 'sv'].map(k => `<td>${k === 'sv' && g !== 'duel' && g !== 'bots' || k === 'a' && !two || (g === 'duel' && (k === 'a' || k === 'tk')) ? '–' : s.m[g][k]}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
     <h2>Letzte Spiele</h2><ul class="hist">${s.hist.map(row).join('')}</ul>`;
@@ -49,14 +49,14 @@ export function statsView(s, groups, empty) {
 // ---------- Ergebnis ----------
 /** Alles, was die Ergebnistafel zeigt, aus dem Endstand des Servers. teams: Anzeigename und Farbe je Team. */
 export function report({ roster, me, mode, s, teams }) {
-  const w = s.sc[0] > s.sc[1] ? 0 : 1, mine = roster[me], won = mine ? mine.team === w : null, st = s.s, duel = mode === 'duel';
-  return { w, won, duel, sc: s.sc, teams, title: won === null ? `${teams[w].name} gewinnt` : won ? 'Sieg' : 'Niederlage', note: duel ? (s.d?.res?.[0]?.length > 5 ? 'Entschieden im Sudden Death' : 'Freistoß-Duell') : s.ot ? 'Entschieden durch Golden Goal' : 'Endstand',
+  const w = s.sc[0] > s.sc[1] ? 0 : 1, mine = roster[me], won = mine ? mine.team === w : null, st = s.s, duel = mode === 'duel', street = mode === 'street';
+  return { w, won, duel, street, sc: s.sc, teams, title: won === null ? `${teams[w].name} gewinnt` : won ? 'Sieg' : 'Niederlage', note: duel ? (s.d?.res?.[0]?.length > 5 ? 'Entschieden im Sudden Death' : 'Freistoß-Duell') : s.ot ? 'Entschieden durch Golden Goal' : street ? 'Straßenkick' : 'Endstand',
     players: roster.map((r, j) => ({ j, name: r.name, team: r.team, bot: !!r.bot, me: j === me, st: readTally(st?.pl?.[j]) })).sort((a, b) => (a.team !== w) - (b.team !== w) || b.st.g - a.st.g || b.st.a - a.st.a || a.j - b.j),
     goals: (st?.goals || []).map(([t, by, as, sec, own]) => ({ t, by: roster[by]?.name ?? '', as: roster[as]?.name ?? '', min: Math.floor(Math.max(0, sec) / 60) + 1, own: !!own })),
-    rounds: duel && s.d ? roster.map((r, j) => ({ name: r.name, team: r.team, res: s.d.res[j] || [] })) : null, bars: st && !duel ? [['Ballbesitz', pct(st.poss[0], st.poss[1]), 100 - pct(st.poss[0], st.poss[1]), ' %'], ['Schüsse', ...st.shots, ''], ['Paraden', ...st.saves, ''], ['Fouls', ...st.fouls, '']] : [] };
+    rounds: duel && s.d ? roster.map((r, j) => ({ name: r.name, team: r.team, res: s.d.res[j] || [] })) : null, bars: st && !duel ? [['Ballbesitz', pct(st.poss[0], st.poss[1]), 100 - pct(st.poss[0], st.poss[1]), ' %'], ['Schüsse', ...st.shots, ''], ...(street ? [] : [['Paraden', ...st.saves, ''], ['Fouls', ...st.fouls, '']])] : [] };
 }
 export function resultView(r) {
-  const col = r.duel ? [['g', 'Treffer'], ['sv', 'Paraden']] : [['g', 'Tore'], ...(r.players.length > 2 ? [['a', 'Vorlagen']] : []), ['sh', 'Schüsse'], ...(r.players.length > 2 ? [['ps', 'Pässe']] : []), ['tk', 'Ballgewinne'], ['fl', 'Fouls']], c = t => `style="--c:${esc(r.teams[t].color)}"`;
+  const col = r.duel ? [['g', 'Treffer'], ['sv', 'Paraden']] : [['g', 'Tore'], ...(r.players.length > 2 ? [['a', 'Vorlagen']] : []), ['sh', 'Schüsse'], ...(r.players.length > 2 ? [['ps', 'Pässe']] : []), ['tk', 'Ballgewinne'], ...(r.street ? [] : [['fl', 'Fouls']])], c = t => `style="--c:${esc(r.teams[t].color)}"`;
   const cards = p => '<i class="y"></i>'.repeat(p.st.y) + '<i class="r"></i>'.repeat(p.st.r);
   return `<div class="final"><div ${c(0)}><span>${esc(r.teams[0].name)}</span></div><b>${r.sc[0]}<i>:</i>${r.sc[1]}</b><div ${c(1)}><span>${esc(r.teams[1].name)}</span></div></div><div id="resGain"></div>
     ${r.goals.length ? `<ul class="goals">${r.goals.map(g => `<li class="t${g.t}" ${c(g.t)}><b>${g.min}.</b> ${g.own ? `Eigentor ${esc(g.by)}` : esc(g.by) || 'Tor'}${g.as ? `<small>Vorlage ${esc(g.as)}</small>` : ''}</li>`).join('')}</ul>` : ''}
