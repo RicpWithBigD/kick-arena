@@ -193,11 +193,12 @@ Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 97 %** (Schätz
 - Chrome 159, Edge 159, Firefox 162 und WebKit 27.2 (Rechner, bei Chrome und WebKit auch nachgestelltes Handy quer und hochkant): Menüseiten, Shop, Solo-Matches, Neuladen; dazu ein gemeinsames Match aller vier Browser
 - Behoben: zweites Fenster desselben Profils kannte neue Ergebnisse nicht · ältere Fassung überschrieb neuere · gelöschtes Profil kam durch ein laufendes Match zurück · zwei gewertete Spiele desselben Profils über eine Revanche · vergessene Verbindungen nach Turniermatches · „Verbindung stockt“ nach jedem Abpfiff · Trennung beim ersten Laden · unlesbare Auswahlfelder in WebKit
 
-### Prüfung „Performance, Security & Anti-Cheat 1.0“ (29.12.2026, Zweig `feature/audit-1.0`, nicht veröffentlicht)
+### Prüfung „Performance, Security & Anti-Cheat 1.0“ (29.12.2026, Zweig `feature/audit-1.0`, online seit 29.12.2026 als `e7bc1d1`, zusammen mit der Gesamtprüfung)
 - Geschlossen, jeweils vorher am eigenen Server nachgewiesen: Speicher füllen mit nie abgeholten Downloads (3.132 auf 75 MB), unbegrenzter Datenverbrauch, Flut von Botspielen (240 auf 12), XP-Vervielfachung mit mehreren Fenstern (620 auf 58 XP), Belohnung fürs Herumstehen, Nachrichtenstau, Protokollflut. Tabelle und Restrisiken: `docs/SICHERHEIT.md`
 - Spielerdaten: Profile werden vor dem Umbenennen wirklich auf den Datenträger geschrieben (Stromausfall, nur Codeanalyse), Warnung bei wenig Platz, Wiederherstellung aus der Tagessicherung als Test. Nebenbei behoben: Fehler beim Buchen wurden seit der Gesamtprüfung nicht mehr abgefangen
 - Erster Besuch (Chrome, RTX 2060): Menü nach 3,6 statt 8,0 s, Stillstand 2,3 statt 9,2 s. Die Grafikkarte übersetzt ihre Programme jetzt nebeneinander (`order()`, `prepare()` in `client/world.js`), das Bild ist gleich. Erster Straßenkick: längster Ruck 0,55 statt 2,45 s. Handy-Nachbildung (Rechenzeit vierfach gebremst): Menü nach 4,3 statt 8,6 s. Bildrate im Spiel unverändert
 - Geprüft: 450 Tests, 47 Angriffe, neun Zufallsdurchläufe mit Kassenbuch, Turniere, Freunde, Karriere, Netz, vier Browser, 40 Matches gleichzeitig
+- Öffentlich geprüft (simulierte Spieler, eigene Testprofile): Profile, Kauf, Karriere, Freunde und Chat überstehen den Neustart; Gegnersuche, Turnier, Training, Karriere, Straßenkick; Herumstehen zählt nicht. Menü beim ersten Besuch nach 6,7 s (PC) und 4,6 s (Handy-Nachbildung)
 
 ## Nicht am echten Gerät bzw. im echten Einsatz geprüft
 - Controller, Klang, Spielgefühl durch Menschen, Partien zwischen echten Menschen über das Internet (nur mit simulierten Spielern geprüft), schwächere PCs

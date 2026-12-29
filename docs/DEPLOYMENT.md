@@ -110,6 +110,9 @@ Ohne diese Schritte ist die Moderation ganz abgeschaltet, Meldungen werden trotz
 
 Die Anmeldung endet nach 30 Minuten ohne Aktion, spätestens nach 8 Stunden, und nach fünf Fehlversuchen ist 15 Minuten Pause. Zugang entziehen: ID aus `MODERATORS` löschen. Jede Entscheidung braucht eine Begründung und steht unter „Protokoll“. Schutz und Restrisiken: `docs/SICHERHEIT.md`.
 
+### Spielerdaten auf den eigenen PC sichern
+Eigene Sicherungen des Volumes gibt es bei Railway nur im Pro-Tarif. Kostenlos geht es mit Railways Kommandozeile (`@railway/cli`): anmelden mit `railway login`, vorübergehend einen SSH-Schlüssel hinterlegen (`railway ssh keys add`), dann `railway volume files download / <Zielordner>` (Ziel außerhalb des Projekts, enthält private Nachrichten). Danach Schlüssel entfernen und `railway logout`. Die Befehle `upload`, `delete` und `rename` nie benutzen. Zuletzt am 29.12.2026 vor der Veröffentlichung von `e7bc1d1`.
+
 ### Wenn der Speicherplatz knapp wird
 `/health?json` nennt den freien Platz als `platzMB` und die Auslastung durch Matches als `last` (0 bis 1). Unter 40 MB meldet das Protokoll „Speicher fast voll“, neue Spieler und neue Tagessicherungen warten dann, damit der Fortschritt der vorhandenen Spieler weiter gespeichert werden kann. Abhilfe: Volume vergrößern.
 
