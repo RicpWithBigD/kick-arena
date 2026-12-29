@@ -2,14 +2,14 @@
 
 Neu erzeugen: `.\art\build.ps1` (Anleitung in `art/README.md`; zum Spielen nicht nötig).
 
-## Spieler (`players.glb`, `heads.glb`, `face*`, `head_n`, `scalp`, `body*`, `hair`, `kit*`)
+## Spieler (`players.glb`, `heads.glb`, `face*`, `head_n`, `scalp`, `body*`, `hair`, `kit*`, `gear*`, `scalp2`)
 
 Grundkörper, Gesichtsformen, Hautbilder, Augenbrauen und Wimpern stammen aus dem MakeHuman-Projekt (https://www.makehumancommunity.org) und wurden für Kick Arena umgeformt, neu bemalt und verkleinert.
 
 - Quellen: https://github.com/makehumancommunity/makehuman (Ordner `makehuman/data`) und Paket `makehuman_system_assets_cc0.zip`
 - Lizenz: CC0 1.0 (gemeinfrei). Nutzung, Veränderung und Verkauf sind ohne Namensnennung erlaubt.
 - Alle zwölf Spieler sind erfunden, ihre Gesichter sind aus den Grundformen gemischt und stellen keine echten Personen dar.
-- Frisuren, Bärte, Trikots, Hosen, Stutzen, Handschuhe und Schuhe sind eigene, berechnete Formen ohne echte Vereins- oder Markenzeichen.
+- Frisuren, Bärte, Trikots, Hosen, Stutzen, Handschuhe, Schuhe und alle Teile aus dem Shop (Brillen, Masken, Schals, Bandagen, Armling) sind eigene, berechnete Formen ohne echte Vereins- oder Markenzeichen.
 
 ## Bewegungen (`moves.glb`)
 

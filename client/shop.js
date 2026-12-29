@@ -23,7 +23,7 @@ export function createShop(app) {
   const top = () => { $('#shopBody').scrollTop = 0; }, again = () => { draw(); app.cast(); };
   const act = {
     shopTab: v => { tab = +v; sel = ''; trial = {}; top(); again(); }, shopCat: v => { set[tab].cat = +v; top(); draw(); }, shopView: v => { set[1].view = +v; top(); draw(); },
-    shopPick: v => { const k = v.replace('.', ':'), [kind, i] = itemOf(k); if (sel === k && trial[kind] !== undefined) { delete trial[kind]; sel = ''; } else { sel = k; if (!FLAT.includes(kind)) trial[kind] = i; } app.spin(0); mark(); app.cast(); },
+    shopPick: v => { const k = v.replace('.', ':'), [kind, i] = itemOf(k); if (sel === k && trial[kind] !== undefined) { delete trial[kind]; sel = ''; } else { sel = k; if (!FLAT.includes(kind)) trial[kind] = i; } app.spin(kind === 'hair' && trial.hair === i ? 0.85 : 0); mark(); app.cast(); },      // Frisuren von schräg vorn: Seiten und Hinterkopf gehören dazu
     shopReset: () => { trial = {}; sel = ''; mark(); app.cast(); },
     shopFind: kind => { tab = 0; sel = ''; set[0].cat = { kit: 1, boots: 2, hair: 3, tint: 3, face: 3, neck: 4, limb: 4, gear: 4, cheer: 5 }[kind] ?? 6; top(); again(); },
     shopWear: v => { const it = itemOf(v); app.wear(it); delete trial[it[0]]; again(); say(`${nameOf(it)} angelegt`); },

@@ -187,7 +187,7 @@ export class World {
   /** Vorschaubild für die Umkleide: sofort, wenn es schon fertig ist, sonst später über done. kind: Ausschnitt aus SNAP. el: Bild, für das es gedacht ist; ist es nicht mehr da, fällt der Auftrag weg */
   thumb(look, kind, done, el = null, kit = this.modelKit) {
     const id = [kind, kit, ...SNAP[kind][6].map(k => look[k] || 0)].join(); if (this.thumbs.has(id)) return this.thumbs.get(id);
-    this.jobs[el?.closest?.('#unlock') ? 'unshift' : 'push']({ id, look, kind, kit, done, el }); return '';      // was groß im Bild steht, kommt zuerst dran
+    const big = !!el?.closest?.('#unlock'); this.jobs.splice(big ? this.jobs.filter(j => j.big).length : this.jobs.length, 0, { id, look, kind, kit, done, el, big }); return '';      // was groß im Bild steht, kommt zuerst dran, der Reihe nach
   }
   /** Zeichnet ein Vorschaubild in die Ecke der Leinwand und liest es aus, bevor das eigentliche Bild darüberkommt. */
   snap() {

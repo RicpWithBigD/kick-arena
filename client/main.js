@@ -453,7 +453,7 @@ const fair = createFair({ net, say, put, phone, sound, pals, chat, show, name: (
 function wearItem([kind, i]) { if (kind === 'title') { net.send('title', { id: i }); if (profile) profile.title = i; return; } if (kind === 'kit') opt.kit = i; else opt.look = wearing(opt.look, [kind, i]); saveKit(); world.colors(pickKits(opt.kit, opt.rival < 0 ? null : opt.rival)); pals.hello(); }
 /** Saison (pass.js) */
 const pass = createPass({ net, say, put, sound, show, cast, calm: () => calm.matches, screen: () => screen, profile: () => profile, own: () => ({ look: opt.look, kit: opt.kit, title: profile?.title || '' }), confetti: () => { if (!calm.matches && SHOTS[world?.stage.name]) world.stage.confetti(['#1f6bff', '#c8ff3d']); },
-  wear: wearItem, hoard: () => shop.enter(1, 'season'),
+  wear: wearItem, hoard: () => shop.enter(1, 'season'), redraw: () => { if (screen === 'shop') shop.draw(); },
 });
 /** Shop und Inventar (shop.js) */
 const shop = createShop({ net, say, sure, put, sound, show, cast, screen: () => screen, profile: () => profile, level: () => myLv, now: () => pass.now(), own: () => ({ look: opt.look, kit: opt.kit, title: profile?.title || '' }), wear: wearItem, reveal: l => pass.reveal(l), spin: (v, more) => { if (world) world.stage.spin = more ? world.stage.spin + v : v; } });

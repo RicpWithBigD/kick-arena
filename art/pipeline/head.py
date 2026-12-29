@@ -79,15 +79,16 @@ def texture(B, v, look, size=1024, brow_png=None, log=print):
     pore = (h - P.blur(h, 5)) * .5 + (n1 - .5) * .035 + (n2 - .5) * .03; return out, dict(mask=mask, pos=pos, nor=nor, pore=pore * mask, beard=b, tri=tri, bar=bar, M=M)
 
 
-def scalp(B, style, size=256):
-    """Kopfhaut mit Haarstoppeln einer Frisur im Bild des Kopfes, 0..1. Gilt für alle Gesichter, weil sie sich Netz und Abwicklung teilen."""
+def scalp(B, style, size=256, shaved=False):
+    """Kopfhaut mit Haarstoppeln einer Frisur im Bild des Kopfes, 0..1. Gilt für alle Gesichter, weil sie sich Netz und Abwicklung teilen. shaved: stattdessen nur das einrasierte Muster; dort zeigt das Spiel den Hautton."""
     v = B.v; p, t, uv, w, lab = mesh(B, v); k = lab == 0; S = size * 2; tri, bar = P.raster(uv[k], (S, S)); mask = tri >= 0; pos = P.at(p, tri, bar, t[k]); X, Y, Z = np.moveaxis(pos, -1, 0); M = marks(v); ey, ez = M['eye'][1], M['eye'][2]; ax = np.abs(X)
     s = hairline(X, Y, Z, M, style); hi = step(Y, ey + style.get('from', .0), ey + style.get('to', .055)); lo = style.get('fade', 1); s = s * (lo + (1 - lo) * hi) * style.get('dark', .8)
     if style.get('rows'): q = np.abs((np.arcsin(np.clip(X / .078, -1, 1)) / np.pi * style['rows'] + .5) % 1 - .5) * 2; s = s * (.25 + .75 * step(q, .86, .62))      # Scheitel zwischen den Zöpfen
+    cut = np.zeros_like(s)
     if style.get('bolt'):                                              # Zickzack aus geraden Stücken an beiden Seiten
-        for pts in ([(-.052, .040), (-.092, .046), (-.082, .030), (-.128, .034)], [(-.060, .026), (-.090, .030), (-.084, .018)]):
-            for (a, b), (c, d) in zip(pts, pts[1:]): u = np.clip(((Z - ez - a) * (c - a) + (Y - ey - b) * (d - b)) / ((c - a) ** 2 + (d - b) ** 2), 0, 1); q = np.hypot(Z - ez - a - u * (c - a), Y - ey - b - u * (d - b)); s = s * (1 - .96 * step(q, .0027, .0015) * (ax > .035))
-    s = s * (.72 + .56 * P.noise3(pos, 900.)); s = P.spread(s, mask, 10) * 1.; s[~mask & (s > 1)] = 0; return np.clip(s.reshape(size, 2, size, 2).mean((1, 3)), 0, 1)
+        for pts in ([(-.040, .058), (-.104, .068), (-.084, .040), (-.158, .052)], [(-.052, .030), (-.098, .040), (-.086, .018), (-.140, .026)]):
+            for (a, b), (c, d) in zip(pts, pts[1:]): u = np.clip(((Z - ez - a) * (c - a) + (Y - ey - b) * (d - b)) / ((c - a) ** 2 + (d - b) ** 2), 0, 1); q = np.hypot(Z - ez - a - u * (c - a), Y - ey - b - u * (d - b)); cut = np.maximum(cut, step(q, .0050, .0022) * (ax > .035))
+    s = cut * step(s, .1, .4) if shaved else s * (1 - .96 * cut) * (.72 + .56 * P.noise3(pos, 900.)); s = P.spread(s, mask, 10) * 1.; s[~mask & (s > 1)] = 0; return np.clip(s.reshape(size, 2, size, 2).mean((1, 3)), 0, 1)
 
 
 def hairline(X, Y, Z, M, look):

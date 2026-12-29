@@ -25,7 +25,7 @@ export function createPass(app) {
     passTab: v => { if (v === '2') return app.hoard(); tab = +v; $('#passBody').scrollTop = 0; if (tab === 3) net.send('season', { a: 'past', n: past?.n }); draw(); app.cast(); },
     passStep: i => { sel = +i; draw(); center(); app.cast(); },
     passTake: v => { if (!net.online) return say('Server nicht erreichbar'); if (performance.now() < wait) return; wait = performance.now() + 1500; net.send('season', { a: 'take', step: v === 'all' ? 'all' : +v }); },
-    passWear: k => { const [kind, i] = k.split('.'), it = [kind, kind === 'title' ? i : +i]; app.wear(it); shut(); if (app.screen() === 'season') draw(); app.cast(); say(`${nameOf(it)} ausgewählt`); }, passShut: shut, passPast: n => net.send('season', { a: 'past', n: +n }),
+    passWear: k => { const [kind, i] = k.split('.'), it = [kind, kind === 'title' ? i : +i]; app.wear(it); shut(); if (app.screen() === 'season') draw(); else app.redraw(); app.cast(); say(`${nameOf(it)} ausgewählt`); }, passShut: shut, passPast: n => net.send('season', { a: 'past', n: +n }),
   };
   box.onclick = e => { if (e.target === box) shut(); }; box.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); shut(); } });
   const reveal = l => { put('#unlock > div', unlockView(l, app.own())); box.classList.add('on'); box.querySelector('.primary')?.focus({ preventScroll: true }); app.sound.found(); app.confetti(); };

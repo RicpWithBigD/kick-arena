@@ -132,16 +132,16 @@ if not QUICK:
     webp('gear_m', P.spread(np.stack([np.clip(ao, 0, 1), np.clip(G, 0, 1), np.clip(L, 0, 1)], -1), th >= 0, 8), 86); webp('gear_n', P.spread(N, ok, 8) * .5 + .5, 88); log('Schuhbilder')
 
     # ---------- Frisuren ----------
-    sheet = np.zeros((256, 1024)); ey = head.marks(B.v)['eye'][1]
+    sheet = np.zeros((256, 1024, 3)); ey = head.marks(B.v)['eye'][1]
     for i, (n, st) in enumerate(hair.EXTRA.items()):
-        sheet[:, i * 256:i * 256 + 256] = head.scalp(B, st); g = hair.groom(B, n, log)
+        sheet[:, i * 256:i * 256 + 256] = np.stack([(s := head.scalp(B, st)), np.maximum(s, head.scalp(B, st, shaved=True)), s], -1); g = hair.groom(B, n, log)      # Grün minus Rot = einrasiertes Muster
         def mk_(q):
             m = M(q[0], q[1], q[2], ONES(len(q[0]), 'head'), *q[3:])
             if st.get('hang'): k = .75 * step(m.p[:, 1], ey - .045, ey - .150)[:, None]; m.w = m.w * (1 - k) + ONES(len(m.p), 'neck') * k
             return m
         if g is None: styles.append(None); continue
         cap = lambda qs, c: [lighter(mk_(q), c) if a == 0 else mk_(q) for a, q in enumerate(qs)]; styles.append([join(cap(g[0], 1500)), join(cap(g[1], 700)), lighter(join([mk_(q) for q in g[2]]), 460)]); log(n, [len(x.t) for x in styles[-1]])
-    Image.fromarray((sheet * 255 + .5).astype('u1')).save(os.path.join(OUT, 'scalp2.webp'), quality=84, method=6)
+    Image.fromarray((sheet * 255 + .5).astype('u1')).save(os.path.join(OUT, 'scalp2.webp'), quality=92, method=6)
 
 # ---------- Export ----------
 bpy.ops.wm.read_factory_settings(use_empty=True); bpy.context.scene.render.fps = 30; ar = rig.armature(B); add, meta['tris'] = adder(ar)

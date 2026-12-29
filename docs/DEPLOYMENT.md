@@ -62,6 +62,7 @@ Kosten laut Railway (Stand 27.12.2026): 0,15 $ je GB und Monat für belegten Pla
 - `.journal/`: Matches, die gerade gebucht werden. Nach einem Absturz holt der Server sie beim Start nach. Normalerweise leer
 - `.sicherung/JJJJ-MM-TT.json.gz`: tägliche Sicherung aller Profile, 14 Tage. Sie liegt auf demselben Volume, schützt also nicht vor dessen Verlust
 - `.freunde/`: Freundschaften, Anfragen und Blockierungen. `stand.json` ist der Gesamtstand, `log.jsonl` jede Änderung seitdem, `sicherung/` je Tag eine Kopie (14 Tage). Einen beschädigten Stand ersetzt der Server selbst aus der letzten Sicherung
+- Münzen, gekaufte Gegenstände und die angelegte Ausrüstung stehen ebenfalls im Profil (`ab/`, Felder `coins`, `own`, `look`, `kit`, `nr`, `eq`), ohne eigene Datei. Profile von vor dem Shop bekommen beim ersten Lesen 150 Münzen Startguthaben
 - `.saison/<Nummer>.json`: Bestenliste je beendeter Saison, eine kleine Datei. Der eigene Fortschritt, abgeholte Belohnungen und die Sammlung stehen im Profil (`ab/`). War der Server beim Wechsel aus, holt er ihn beim Start nach; die Plätze der Rangliste fehlen nur, wenn er eine ganze Saison lang aus war
 
 `/health?json` nennt unter `saison` die laufende Nummer (`nr`), die restlichen Tage (`rest`) und die Zahl der Archive (`archiv`). Der Saisonwechsel richtet sich allein nach der Uhr des Servers und braucht keine Veröffentlichung.

@@ -18,6 +18,9 @@ Stand 29.12.2026 (Fair Play 1.0, Saison 1.0). Grundsatz: Der Server rechnet das 
 | Belohnung doppelt abholen, auch gleichzeitig | jede Stufe steht je Saison einmal im Profil, Abholungen laufen nacheinander | `server/profiles.js` (`redeem()`) | Test, Angriff über Verbindung |
 | Uhr verstellen | Tag, Woche und Saison kommen nur aus der Serveruhr und laufen nur vorwärts | `shared/season.js` (`roll()`) | Test, Angriff über Verbindung |
 | Nicht Freigespieltes tragen | `fitLook()` und `fitKit()` am Server | `shared/season.js` | Test über Verbindung |
+| Preis, Guthaben oder Besitz vorgeben | Der Browser sendet nur Gegenstand und angezeigten Preis; stimmt der Preis nicht mit der Liste des Servers überein, passiert nichts | `shared/shop.js` (`buy()`) | Test, Angriff über Verbindung |
+| Doppelt oder gleichzeitig kaufen, ins Minus kaufen | Käufe eines Profils laufen nacheinander, Abzug und Gegenstand stehen in einem Schreibvorgang; Guthaben ist immer Einnahmen minus Ausgaben | `server/profiles.js` | Test, Angriff über Verbindung |
+| Münzen erspielen ohne zu spielen | Buchung nur mit dem Match, 150 je Tag, 20 gegen Bots, Abschlag beim selben Gegner, nichts bei Aufgabe | `shared/shop.js` (`matchPay()`) | Test, Simulation |
 | Aufgaben unter Freunden erspielen | höchstens 3 Matches am Tag gegen denselben Gegner zählen, geschenkte Siege nur bei Führung | `shared/season.js` (`eventsOf()`) | Test, Simulation |
 | Irreführende Namen („Admin“, unsichtbare Zeichen) | `cleanName()`, `reserved()` | `shared/names.js` | Test, Angriff über Verbindung |
 | Meldungen missbrauchen | Grenzen je Tag, keine Folge ohne Mensch, missbräuchliche Meldungen werden vermerkt | `server/guard.js` | Test, Angriff über Verbindung |
