@@ -1,5 +1,5 @@
 // Ablauf von Shop und Inventar im Browser: auswählen, anprobieren, kaufen, an- und ablegen. HTML: wares.js, Regeln: shared/shop.js, Wahrheit: server/shop.js und server/profiles.js.
-import { bare, coins, filterView, infoView, itemOf, purseView, shelfView, shopLine, stockView } from './wares.js';
+import { CATS, bare, coins, filterView, infoView, hoard, itemOf, purseView, shelfView, shopLine, stockView } from './wares.js';
 import { nameOf, wearing, worn } from './season.js';
 import { PART } from '../shared/roster.js';
 import { WARE } from '../shared/shop.js';
@@ -13,8 +13,8 @@ export function createShop(app) {
   /** Was die Figur gerade zeigt: eigene Ausrüstung plus Anprobe */
   const dressed = () => { const own = app.own(); let look = own.look; for (const kind in trial) if (PART[kind]) look = wearing(look, [kind, trial[kind]]); return { look, kit: trial.kit ?? own.kit }; };
   function draw() {
-    const q = p(), own = app.own(), e = $('#shop'); e.dataset.tab = tab; $$('#shopTabs button').forEach((b, i) => b.classList.toggle('on', i === tab)); $('#purse').innerHTML = q ? coins(q.coins.b) : ''; if (tab === 2) { put('#shopBody', purseView(q, app.now())); return; }
-    const s = set[tab]; put('#shopFilter', filterView(tab, s, q)); put('#shopBody', tab ? stockView(q, own, s, sel) : shelfView(q, own, s, sel)); info();
+    const q = p(), own = app.own(), e = $('#shop'); e.dataset.tab = tab; $('#shop h1').textContent = ['Shop', 'Inventar', 'Münzen'][tab]; $$('#shopTabs button').forEach((b, i) => b.classList.toggle('on', i === tab)); $('#purse').innerHTML = q ? coins(q.coins.b) : ''; if (tab === 2) { put('#shopBody', purseView(q, app.now())); return; }
+    const s = set[tab]; put('#shopFilter', filterView(tab, s, q)); put('#shopBody', tab ? stockView(q, own, s, sel) : shelfView(q, own, s, sel, app.now())); info();
   }
   function info() { put('#shopInfo', infoView(p(), app.own(), sel, extra(), app.level())); }
   /** Auswahl nur umfärben: Neu gebaute Karten würden beim Blättern springen. */
@@ -25,7 +25,7 @@ export function createShop(app) {
     shopTab: v => { tab = +v; sel = ''; trial = {}; top(); again(); }, shopCat: v => { set[tab].cat = +v; top(); draw(); }, shopView: v => { set[1].view = +v; top(); draw(); },
     shopPick: v => { const k = v.replace('.', ':'), [kind, i] = itemOf(k); if (sel === k && trial[kind] !== undefined) { delete trial[kind]; sel = ''; } else { sel = k; if (!FLAT.includes(kind)) trial[kind] = i; } app.spin(kind === 'hair' && trial.hair === i ? 0.85 : 0); mark(); app.cast(); },      // Frisuren von schräg vorn: Seiten und Hinterkopf gehören dazu
     shopReset: () => { trial = {}; sel = ''; mark(); app.cast(); },
-    shopFind: kind => { tab = 0; sel = ''; set[0].cat = { kit: 1, boots: 2, hair: 3, tint: 3, face: 3, neck: 4, limb: 4, gear: 4, cheer: 5 }[kind] ?? 6; top(); again(); },
+    shopFind: kind => { const cat = CATS.findIndex((c, i) => i && c[1].includes(kind)), mine = hoard(p(), { cat, sort: 'new', from: 0 }).some(e => e.it[0] === kind && !worn(e.it, app.own())); tab = mine ? 1 : 0; Object.assign(set[tab], { cat, ...(mine ? { view: 1, from: 0 } : { hide: 0 }) }); sel = ''; trial = {}; top(); again(); },      // erst was man schon hat, sonst in den Shop
     shopWear: v => { const it = itemOf(v); app.wear(it); delete trial[it[0]]; again(); say(`${nameOf(it)} angelegt`); },
     shopOff: kind => { const own = app.own(), was = [kind, kind === 'kit' ? own.kit : kind === 'title' ? own.title : own.look[PART[kind]]]; app.wear([kind, bare(kind, own.look)]); delete trial[kind]; if (tab && !set[1].view) sel = ''; again(); say(`${nameOf(was)} abgelegt`); },
     shopBuy: v => { const id = v.replace('.', ':'), w = WARE.get(id); if (!net.online) return say('Server nicht erreichbar'); app.sure('#shopBuy', () => { if (performance.now() < wait) return; wait = performance.now() + 4000; net.send('shop', { a: 'buy', id, cost: w.cost }); }, `Für ${w.cost} Münzen kaufen?`); },

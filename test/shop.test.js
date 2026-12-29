@@ -12,7 +12,7 @@ import { ACHIEVEMENTS, applyCup, applyResult, cleanProgress, emptyProgress } fro
 import { BADGE, BOOTS, PART, cleanLook, defaultLook } from '../shared/roster.js';
 import { EPOCH, LISTS, PASS, PRIZE, STEPS, STEP_XP, advance, allowed, fitKit, fitLook, itemName, keyOf, roll, take } from '../shared/season.js';
 import { BOTS, DAILY, PAY, PRICE, RARE, SHOP, START, WARE, award, buy, cleanCoins, emptyCoins, pay } from '../shared/shop.js';
-import { CATS, SORTS, bare, coinPart, filterView, hoard, infoView, offers, purseView, shelfView, shopLine, source, stockView } from '../client/wares.js';
+import { CATS, SORTS, bare, coinPart, filterView, hoard, infoView, offers, purseView, shelfView, shopLine, source, spots, stockView } from '../client/wares.js';
 import { pic } from '../client/season.js';
 
 const DAY = 864e5, NOON = EPOCH + DAY / 2, wait = ms => new Promise(r => setTimeout(r, ms)), quiet = { log() {} };
@@ -115,6 +115,12 @@ test('Online: Fälschungen, Dauerfeuer und Sammelbestellungen bringen nichts', a
 });
 
 // ---------- Ansicht ----------
+test('Startseite: Highlights und Tagesauswahl wechseln pünktlich, ohne Doppelte, und verstecken nichts', () => {
+  const seen = new Set(); for (let d = 0; d < 400; d++) { const t = NOON + d * DAY, h = spots(t), all = [...h.top, ...h.daily]; assert.equal(h.top.length, 2); assert.equal(h.daily.length, 6); assert.equal(new Set(all).size, 8); for (const l of [h.top, h.daily]) assert.equal(new Set(l.map(id => WARE.get(id).kind)).size, l.length, 'jedes von anderer Art'); for (const id of all) { assert.ok(!WARE.get(id).ach); seen.add(id); } assert.ok(h.top.every(id => WARE.get(id).rare > 2));
+    assert.deepEqual(spots(t + h.day - 1).daily, h.daily); assert.notDeepEqual(spots(t + h.day).daily, h.daily); assert.deepEqual(spots(t + h.week - 1).top, h.top); assert.equal(new Date(t + h.week).getUTCDay(), 1, 'Wechsel am Montag'); assert.equal((t + h.day) % DAY, 0); }
+  assert.equal(seen.size, SHOP.filter(w => !w.ach).length, 'jedes Teil kommt einmal dran');
+  const p = rich(400), own = { look: defaultLook(4), kit: 0, title: '' }, s = { cat: 0, sort: 'pick', hide: 0 }, h = shelfView(p, own, s, '', NOON); assert.equal(new Set([...h.matchAll(/shopPick:([\w.]+)/g)].map(m => m[1])).size, SHOP.length); assert.match(h, /Neue in /); for (const other of [{ ...s, cat: 2 }, { ...s, hide: 1 }, { ...s, sort: 'cheap' }]) assert.doesNotMatch(shelfView(p, own, other, '', NOON), /shead/);
+});
 test('Ansicht: Preise, Besitz und Gründe stimmen, nichts Fremdes wird ausgeführt', () => {
   const p = rich(400), own = { look: defaultLook(4), kit: 0, title: '' }, s = { cat: 0, sort: 'pick', hide: 0 }, q = { cat: 0, sort: 'new', from: 0, view: 1 }; buy(p, 'kit:17', 150, NOON); p.own['kit:9'] = NOON - 5; p.own['title:s1a'] = NOON - 9; p.own[`emblem:${BADGE + 1}`] = 1;
   const h = shelfView(p, own, s, 'kit:17'); assert.equal((h.match(/data-a="shopPick:/g) || []).length, SHOP.length); assert.equal((h.match(/Gehört dir/g) || []).length, 1); assert.equal(offers(p, { ...s, hide: 1 }).length, SHOP.length - 1); assert.equal(offers(p, { ...s, cat: 1 }).length, 5); const cost = offers(p, { ...s, sort: 'dear' }).map(w => w.cost); assert.deepEqual(cost, [...cost].sort((a, b) => b - a));

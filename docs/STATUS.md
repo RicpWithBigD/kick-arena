@@ -159,11 +159,13 @@ Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 97 %** (Schätz
   - Geprüft: 14 eigene Tests (doppelte und gleichzeitige Käufe, falscher Preis, zu wenig Münzen, Neustart, zweites Gerät), vier Angriffe über die Verbindung, dazu im Browser am lokalen Server: kaufen, anlegen, Neustart, Ausrüstung nach geleertem Browserspeicher, zwei Matches mit simuliertem Gegner (PC und Handy-Nachbildung), 25 Saisonbelohnungen im Inventar
   - Am öffentlichen Server mit eigenen Testprofilen: 490 Saison-XP und eine abgeholte Belohnung haben das Update überstanden, sechs gleichzeitige Bestellungen ergaben genau einen Kauf, Fälschungen und Kauf ohne Guthaben wurden abgelehnt, gekauftes Trikot und Schal waren im echten Freistoß-Duell beim Gegner sichtbar, eine neue Verbindung bekam Ausrüstung und Münzen zurück. Noch nicht nachgewiesen: dass Käufe die nächste Veröffentlichung überstehen (gleiche Datei wie das Profil)
 
+- Shop, Gestaltung nach den Referenzbildern (Branch `feature/shop-1.0`, noch nicht veröffentlicht): Startseite mit zwei Highlights der Woche und sechs Teilen des Tages (`spots()`, `client/wares.js`), Karten nach Seltenheit eingefärbt, angelegte Ausrüstung als Liste mit „Wechseln“. Reine Anzeige, am Server ändert sich nichts. Geprüft in vier Fenstergrößen am lokalen Server und mit einem Test über 400 Tage
+
 ## Nicht am echten Gerät bzw. im echten Einsatz geprüft
 - Controller, Klang, Spielgefühl durch Menschen, Partien zwischen echten Menschen über das Internet (nur mit simulierten Spielern geprüft), schwächere PCs
 
 ## Bekannte Lücken
-- Shop: am öffentlichen Server nur mit eigenen, danach gelöschten Testprofilen geprüft, nicht mit echten Menschen und nicht auf einem echten Smartphone. Preise und Einnahmen sind Startwerte und müssen sich beim Spielen zeigen. Die im Auftrag genannten Referenzbilder kamen nicht an, gestaltet wurde nach der Beschreibung
+- Shop: am öffentlichen Server nur mit eigenen, danach gelöschten Testprofilen geprüft, nicht mit echten Menschen und nicht auf einem echten Smartphone. Preise und Einnahmen sind Startwerte und müssen sich beim Spielen zeigen.
 - Shop: Münzen gibt es nicht zurück, Umtausch gibt es nicht. Solo-Spiele ohne Verbindung bringen keine Münzen, weil der Server sie nicht sieht. Schal und Haarknoten sind aus nächster Nähe einfach gehalten, Stoff wird nicht simuliert
 - Saison: noch nicht mit echten Menschen und nicht auf einem echten Smartphone geprüft. Den Wechsel von Tag, Woche und Saison gab es nur mit gestellter Uhr am lokalen Server. Saisonfortschritt und Sammlung haben eine Veröffentlichung bei Railway nachweislich überstanden
 - Saison: Eigene Belohnungen gibt es für zwei Saisons. Ab Saison 3 (Beginn 22.3.2027) wiederholen sie sich, neu ist dann nur das Abzeichen. Bis dahin sollten neue Inhalte dazukommen
