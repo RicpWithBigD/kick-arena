@@ -160,7 +160,7 @@ Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 97 %** (Schätz
   - Am öffentlichen Server mit eigenen Testprofilen: 490 Saison-XP und eine abgeholte Belohnung haben das Update überstanden, sechs gleichzeitige Bestellungen ergaben genau einen Kauf, Fälschungen und Kauf ohne Guthaben wurden abgelehnt, gekauftes Trikot und Schal waren im echten Freistoß-Duell beim Gegner sichtbar, eine neue Verbindung bekam Ausrüstung und Münzen zurück. Kauf, Münzen und angelegtes Trikot haben die nächste Veröffentlichung nachweislich überstanden
 
 - Shop, Gestaltung nach den Referenzbildern (online seit 29.12.2026, Stand `22f88b0`): Startseite mit zwei Highlights der Woche und sechs Teilen des Tages (`spots()`, `client/wares.js`), Karten nach Seltenheit eingefärbt, angelegte Ausrüstung als Liste mit „Wechseln“. Reine Anzeige, am Server ändert sich nichts. Geprüft in vier Fenstergrößen am lokalen Server und mit einem Test über 400 Tage
-- Training Arena und Skill Challenges 1.0 (lokal auf `feature/training-1.0`, noch nicht online; `shared/training.js`, `shared/drill.js`, `server/training.js`, `client/drills.js`, `client/training.js`, `client/practice.js`)
+- Training Arena und Skill Challenges 1.0 (online seit 29.12.2026, Stand `c030d2f`; `shared/training.js`, `shared/drill.js`, `server/training.js`, `client/drills.js`, `client/training.js`, `client/practice.js`)
   - 18 Übungen: je 3 für Schuss, Pass, Dribbling, Freistoß, Elfmeter und Torwart, dazu freies Training mit wählbarer Situation, Torwart, Mauer und Anspielpartner
   - Jede Übung ist ein normales Match mit derselben Ballphysik, Steuerung und demselben Torwart. Punkte, Bronze, Silber, Gold und Bestwert je Übung
   - Der Browser schickt keine Punkte, sondern die Aufzeichnung der Eingaben. Der Server spielt sie mit seinem eigenen Startwert nach und bucht erst dann
@@ -168,6 +168,7 @@ Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 97 %** (Schätz
   - Eigener Trainingsplatz aus Blender (`training.glb`, 0,34 MB, lädt erst beim Öffnen) und 19 Vorschaubilder aus dem Spiel (0,57 MB)
   - Automatisch geprüft: 407 Tests (15 neu in `test/training.test.js`), `angriff` mit fünf neuen Angriffen, `drillbots`, `netcheck`, `balance`, `physics`, `loadtest`, `seasonsim`
   - Im Browser am lokalen Server: alle 18 Übungen vom künstlichen Spieler bis zur Ergebnisseite gespielt und vom Server bestätigt. Von Hand mit Tastatur und Maus: freies Training mit Laufen, Schuss, Elfmeter und neuem Ball. Handy-Nachbildung hochkant und quer: Menüs und fünf Übungen, ein Freistoß mit nachgestellter Berührung. Neunmal gestartet und beendet ohne wachsenden Speicher, Übung ohne Verbindung, danach Match und Duell gegen Bots
+  - Am öffentlichen Server mit eigenen, danach gelöschten Testprofilen (simulierter Spieler): zwei Übungen in echter Spieldauer gespielt und gebucht, Wiederholung ohne Gewinn, doppelte Abgabe, zu schnelle Abgabe und erfundene Punkte abgelehnt, Bestwerte nach neuer Verbindung da. Profile, Käufe, Freunde und Saisonfortschritt haben das Update überstanden
 
 ## Nicht am echten Gerät bzw. im echten Einsatz geprüft
 - Controller, Klang, Spielgefühl durch Menschen, Partien zwischen echten Menschen über das Internet (nur mit simulierten Spielern geprüft), schwächere PCs
