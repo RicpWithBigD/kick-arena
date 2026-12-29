@@ -129,6 +129,7 @@ export class Input {
     else if (this.was.shoot && this.charge) { s.sh++; s.pw = Math.max(0.2, this.charge); s.fs = curve ? (x < -0.25 ? -1 : x > 0.25 ? 1 : (target ? Math.sign(this.mouse.x) || 1 : 1)) : 0; this.charge = 0; if (pull) this.lock = { p: target, t: 0.3 }; if (finger) this.touch.fired(); }
     if (hit('pass')) s.p++; if (hit('tackle')) s.t++; if (hit('trick')) s.k++;
     this.was = now;
+    if (g) { const start = !!g.buttons[9]?.pressed, menu = start && !this.pads.start; this.pads.start = start; if (menu) this.onMenu?.(); }      // „Start“/„Options“ öffnet die Pause; geschlossen wird sie in menu()
     return { target, tap, usesPad: padUsed };
   }
 

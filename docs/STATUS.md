@@ -200,6 +200,7 @@ Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 97 %** (Schätz
 - Geprüft: 450 Tests, 47 Angriffe, neun Zufallsdurchläufe mit Kassenbuch, Turniere, Freunde, Karriere, Netz, vier Browser, 40 Matches gleichzeitig
 - Öffentlich geprüft (simulierte Spieler, eigene Testprofile): Profile, Kauf, Karriere, Freunde und Chat überstehen den Neustart; Gegnersuche, Turnier, Training, Karriere, Straßenkick; Herumstehen zählt nicht. Menü beim ersten Besuch nach 6,7 s (PC) und 4,6 s (Handy-Nachbildung)
 - Korrektur Torregel im Straßenkick (online seit 29.12.2026 als `ae41256`, öffentlich in zwei Browsern bestätigt): Tore zählen jetzt ab der gegnerischen Hälfte statt nur aus dem Halbkreis; lenkt der Gegner einen Schuss aus der eigenen Hälfte ins eigene Tor, zählt das Eigentor. Anzeige in zwei und vier Browsern mit dem Server verglichen, 452 Tests
+- Abnahme der öffentlichen Beta (30.12.2026, `docs/ABNAHME.md`): CONDITIONAL GO. Zwei Fehler gefunden und auf `feature/beta-abnahme` korrigiert, nicht veröffentlicht: Pause per Controller, überlagerter Text im Training im Hochformat. 453 Tests
 
 ## Nicht am echten Gerät bzw. im echten Einsatz geprüft
 - Controller, Klang, Spielgefühl durch Menschen, Partien zwischen echten Menschen über das Internet (nur mit simulierten Spielern geprüft), schwächere PCs

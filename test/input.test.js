@@ -62,3 +62,8 @@ test('Touch: Zielpunkt im Duell bleibt nach dem Loslassen stehen', t => {
   h.move(0.8, 0.8); read(); const { tz, ty } = i.state; assert.ok(tz > 2 && ty > 1.8, `${tz} ${ty}`); h.move(0, 0); read(); assert.equal(i.state.tz, tz); h.move(0, -1); read(); assert.ok(i.state.ty <= 0.3);
   h.show('keeper'); read(); assert.equal(i.state.m, 0); h.show('shooter'); read(); assert.equal(i.state.tz, 0);
 });
+test('Start am Controller öffnet die Pause einmal je Druck, auch gehalten und nach dem Weiterspielen', t => {
+  const { i, pad, state, read } = setup(t); let paused = false, n = 0; i.onMenu = () => { paused = !paused; n++; }; state.pad = pad; const frame = () => (paused ? i.menu([], null) : read()), run = k => { for (let j = 0; j < k; j++) frame(); };
+  run(3); assert.equal(n, 0); pad.buttons[9].pressed = true; run(20); assert.deepEqual([paused, n], [true, 1]); pad.buttons[9].pressed = false; run(3); assert.equal(n, 1);
+  pad.buttons[9].pressed = true; run(20); assert.deepEqual([paused, n], [false, 2]); pad.buttons[9].pressed = false; run(3); pad.buttons[9].pressed = true; run(1); assert.deepEqual([paused, n], [true, 3]);
+});
