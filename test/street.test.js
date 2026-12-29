@@ -81,6 +81,11 @@ test('Menü: Modus überall benannt, Ergebnis ohne Fouls und Paraden', () => {
   const s = { sc: [5, 3], ot: 0, s: { poss: [6, 4], shots: [9, 7], saves: [0, 0], fouls: [0, 0], pl: [[], []], goals: [] } }, r = report({ roster: [{ name: 'A', team: 0 }, { name: 'B', team: 1 }], me: 0, mode: 'street', s, teams: [{ name: 'A', color: '#00f' }, { name: 'B', color: '#f00' }] }), h = resultView(r); assert.deepEqual(r.bars.map(b => b[0]), ['Ballbesitz', 'Schüsse']); assert.doesNotMatch(h, /Foul|Parade|undefined|NaN/);
   const x = emptyStats(); addResult(x, res()); assert.match(statsView(x, GROUPS, ''), /Straßenkick/); assert.deepEqual(ROOM_MODES.map(sizeOf), [2, 4, 2, 2, 4]); assert.deepEqual(ROOM_MODES.map(kindOf), ['1', '2', 'duel', 'street', 'street']);
 });
+test('Bleiben Menschen stehen, spielen die Bots trotzdem weiter und das Match endet', () => {
+  for (const idle of [[0, 1], [0]]) for (const seed of [1, 2, 3]) {
+    const m = createMatch({ mode: 'street', roster: men(2).map((p, i) => ({ ...p, bot: idle.includes(i) ? 0 : 1 })), time: STREET_TIME, level: 1, seed }); let n = 0; while (m.ph !== 'end' && n++ < 60 * 700) { stepMatch(m); m.events.length = 0; } assert.equal(m.ph, 'end', `still: ${idle}, Startwert ${seed}`);
+  }
+});
 test('Modell: Tore und Bande passen zur Physik, Datei bleibt klein und lädt erst bei Bedarf', async () => {
   const b = readFileSync('client/assets/street.glb'); assert.ok(b.length < 1.5e6); assert.ok(statSync('client/assets/menu/street.webp').size < 9e4); const g = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(b.buffer.slice(b.byteOffset, b.byteOffset + b.length), ''), geo = {}; g.scene.traverse(o => { if (o.isMesh) { o.geometry.computeBoundingBox(); geo[o.name] = o.geometry.boundingBox; } });
   const t = geo.tor_rahmen; assert.ok(Math.abs(t.max.y - STREET.GH) < 0.08 && Math.abs(t.max.z - STREET.GW) < 0.12); const w = geo.platz_mauer; assert.ok(Math.abs(w.max.x - STREET.L) < 0.3 && Math.abs(w.min.z + STREET.W) < 0.3); assert.ok(geo.nah_zaun); assert.doesNotMatch(readFileSync('client/index.html', 'utf8'), /street\.glb/);

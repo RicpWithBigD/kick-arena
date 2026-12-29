@@ -112,7 +112,8 @@ export function thinkBot(m, p, dt) {
   const carrier = b.own >= 0 ? m.p[b.own] : null, held = m.g.find(g => g.hold > 0);
   const mine = intercept(m, p);
   // Nur ein Spieler pro Team geht zum Ball; der Vorsprung verhindert ständiges Wechseln.
-  const first = mates.every(q => mine.t + dist(p, b) * 0.02 - (a.first ? 0.25 : 0) <= intercept(m, q).t + dist(q, b) * 0.02);
+  // Auf der Straße rückt der zweite Mann nicht von selbst auf: Steht der menschliche Mitspieler nur herum, holt der Bot den Ball, sonst liegt er ewig.
+  const first = mates.every(q => (m.street && !q.bot && Math.hypot(q.vx, q.vz) < 0.5 && dist(q, b) > 1.2) || mine.t + dist(p, b) * 0.02 - (a.first ? 0.25 : 0) <= intercept(m, q).t + dist(q, b) * 0.02);
   a.first = first;
 
   if (held || (carrier && carrier.team === p.team)) return support(m, p, lv, mates, foes, held);

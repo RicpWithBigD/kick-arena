@@ -177,17 +177,20 @@ Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 97 %** (Schätz
 - Geprüft: `test/career.test.js` (12 Tests), `npm run careersim` (180 Karrieren zu 30 Saisons, Stand nach jedem Spieltag gespeichert und neu gelesen, ohne Regelverstoß), 7 neue Angriffe in `tools/angriff.js`. Im Browser am lokalen Server: eine Saison mit 14 Spieltagen (Ergebnisse vorgegeben, nicht ausgespielt), Neuladen im Spiel, Aufgeben, Serverneustart, PC und nachgebildetes Handy quer und hochkant
 - Karriere am öffentlichen Server mit eigenen, danach gelöschten Testprofilen (simulierter Spieler): Saisonstart in beiden Modi, ein Ligaspiel in echter Dauer mit Verbindungsabbruch und Rückkehr, Aufgabe als 0:3, erfundene Ergebnisse abgelehnt, Stand nach neuer Verbindung gleich. Profile, Käufe, Freunde und Chat haben die Veröffentlichung überstanden, Training, Turnier, Gegnersuche und Gruppen laufen. Ob ein Karrierestand eine Veröffentlichung bei Railway übersteht, zeigt erst das nächste Update (lokaler Neustart ist geprüft)
 
-### Straßenkick (neuer Spielmodus, 29.12.2026, noch nicht veröffentlicht)
+### Straßenkick (neuer Spielmodus, 29.12.2026)
 - Kleiner, bunter Platz (36 × 22 m statt 60 × 36 m) zwischen Häusern, Tore 2,3 × 1,35 m, Bande rundum. 1 gegen 1 oder 2 gegen 2 ohne Torwart und ohne Fouls. Wer zuerst 5 Tore hat, gewinnt; sonst entscheiden 4 Minuten, bei Gleichstand das nächste Tor
 - Tore zählen nur, wenn der Schütze im farbigen Halbkreis (8 m) am Ball war. Sonst wäre jeder Anstoß ein Schuss auf das leere Tor
 - Spielbar gegen Bots (auch 2 gegen 2), online über die Schnellsuche (1 gegen 1) und in privaten Lobbys (1 gegen 1, 2 gegen 2, Gruppen zu dritt oder viert). XP, Münzen, Saison und eigene Zeile in der Statistik, zwei Erfolge, keine Rangpunkte
 - Dieselbe Physik, Steuerung und Vorausberechnung wie sonst. Normale Modi rechnen Schritt für Schritt gleich wie vorher (134.022 Schritte verglichen)
-- Geprüft: `test/street.test.js` (15 Tests). Bots: 1 gegen 1 im Mittel 7,6 Tore in gut 2 Minuten, 300 Spiele 159:141. Im Browser am lokalen Server: Partie gegen Bots, Schnellsuche und Vierer-Lobby mit zwei Fenstern (Spielende vorgegeben, nicht ausgespielt), PC und nachgebildetes Handy quer und hochkant
+- Geprüft: `test/street.test.js` (16 Tests). Bots: 1 gegen 1 im Mittel 7,6 Tore in gut 2 Minuten, 300 Spiele 159:141. Im Browser am lokalen Server: Partie gegen Bots, Schnellsuche und Vierer-Lobby mit zwei Fenstern (Spielende vorgegeben, nicht ausgespielt), PC und nachgebildetes Handy quer und hochkant
+- Öffentlich seit 29.12.2026 (Stand 684a8f3), geprüft mit eigenen Testprofilen und simulierten Spielern: Vierer-Lobby, ein ganzes Match mit einem Menschen und drei Bots (102 s), Schnellsuche, Buchung, keine Rangpunkte. Profile, Käufe, Freunde, Chat, Saison und erstmals auch ein Karrierestand haben die Veröffentlichung überstanden
+- Dabei gefunden und lokal behoben, **noch nicht veröffentlicht**: Standen im 2 gegen 2 beide Menschen still, holte kein Bot den Ball und das Match endete nie. Jetzt gilt ein stehender Mitspieler nicht mehr als „geht zum Ball“ (`shared/bot.js`, nur Straßenkick, mit Test)
 
 ## Nicht am echten Gerät bzw. im echten Einsatz geprüft
 - Controller, Klang, Spielgefühl durch Menschen, Partien zwischen echten Menschen über das Internet (nur mit simulierten Spielern geprüft), schwächere PCs
 
 ## Bekannte Lücken
+- Auf dem öffentlichen Server bleiben fünf eigene Testprofile ohne Schlüssel zurück („Test B“, „Shop A“, „Shop B“, „Gasse A“, „Gasse B“). Sie stören nicht, lassen sich aber nicht mehr über das Spiel löschen. Prüfskripte müssen Schlüssel sofort in eine eigene Datei schreiben
 - Straßenkick: noch nicht von Menschen gespielt, nicht auf einem echten Smartphone. Größe des Halbkreises, Zahl der Tore und Stärke der Bots sind Startwerte aus der Simulation
 - Straßenkick: 2 gegen 2 online nur über private Lobby oder Gruppe, keine Rangliste, keine Turniere und keine Karriere auf der Straße. Bewusst so: Eine weitere Warteschlange würde die wenigen Suchenden aufteilen
 - Karriere: noch nicht von Menschen gespielt, nicht auf einem echten Smartphone. Ob die Schwierigkeit je Liga und die Belohnungen passen, muss sich beim Spielen zeigen; die Simulation nimmt Siegchancen nur an
