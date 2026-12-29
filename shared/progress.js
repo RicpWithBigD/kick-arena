@@ -3,6 +3,7 @@
 // XP und Bewertung sind getrennt: XP gibt es für jedes beendete Online-Match, Bewertungspunkte nur für gewertete (server/rooms.js, "rated").
 import { MODES, addResult, cleanStats, emptyStats, levelOf, total, xpParts } from './stats.js';
 import { PAID_PER_DAY, cupParts } from './cup.js';
+import { emptySeason, cleanSeason } from './season.js';
 
 // ---------- Bewertung ----------
 export const RANKED = ['1', '2'], START = 1000, FLOOR = 500, PLACE = 3;      // PLACE: so viele Spiele bis zum ersten Rang
@@ -74,25 +75,26 @@ export const ACHIEVEMENTS = [
 const IDS = new Set(ACHIEVEMENTS.map(a => a.id));
 
 // ---------- Belohnungen: nur Aussehen ----------
-/** Titel unter dem Namen. lv: ab Stufe, ach: mit Erfolg. Schuhe mit Stufe stehen in BOOTS (shared/roster.js). */
+/** Titel unter dem Namen. lv: ab Stufe, ach: mit Erfolg, pass: aus einer Saison. Schuhe mit Stufe stehen in BOOTS (shared/roster.js). */
 export const TITLES = [
   { id: 'l1', name: 'Neuling', lv: 1 }, { id: 'l4', name: 'Stammspieler', lv: 4 }, { id: 'l8', name: 'Publikumsliebling', lv: 8 }, { id: 'l12', name: 'Kapitän', lv: 12 }, { id: 'l18', name: 'Weltklasse', lv: 18 }, { id: 'l30', name: 'Legende', lv: 30 },
   ...[['win10', 'Siegertyp'], ['run5', 'Unaufhaltsam'], ['goal50', 'Torjäger'], ['goal250', 'Tormaschine'], ['five', 'Galaspieler'], ['set25', 'Freistoßkünstler'], ['wall', 'Die Wand'], ['assist10', 'Spielmacher'], ['team10', 'Teamspieler'], ['tackle50', 'Abräumer'], ['giant', 'Favoritenschreck'], ['tier4', 'Diamantkicker'], ['tier5', 'Elitekicker'], ['cupw', 'Pokalsieger'], ['cupw5', 'Pokalsammler']].map(([ach, name]) => ({ id: ach, name, ach })),
+  ...[['s1a', 'Flutlichtheld'], ['s1b', 'Nachtschwärmer'], ['s2a', 'Sturmspitze'], ['s2b', 'Wellenbrecher']].map(([id, name]) => ({ id, name, pass: 1 })),
 ];
 export const titleName = id => TITLES.find(t => t.id === id)?.name || '';
-export const titleOpen = (p, id) => { const t = TITLES.find(q => q.id === id); return !!t && (t.ach ? !!p.ach?.[t.ach] : levelOf(p.xp).lv >= t.lv); };
+export const titleOpen = (p, id) => { const t = TITLES.find(q => q.id === id); return !!t && (t.pass ? !!p.own?.['title:' + id] : t.ach ? !!p.ach?.[t.ach] : levelOf(p.xp).lv >= t.lv); };
 
 // ---------- Profil ----------
 const rating = () => ({ p: START, n: 0, w: 0, l: 0, hi: 0, t: 0 });
-/** Alles, was ein Online-Profil über die Statistik hinaus speichert. r: Bewertung je Modus, ach: Erfolge mit Zeitpunkt, title: getragener Titel, seen: gebuchte Matches, foes: heutige Gegner, cup: Turniere (n gespielt, w gewonnen, f Finals, r überstandene Runden, d/c: Tag und Anzahl für die Tagesgrenze) */
-export const emptyProgress = () => ({ ...emptyStats(), r: Object.fromEntries(RANKED.map(m => [m, rating()])), ach: {}, title: '', seen: [], foes: { d: 0, c: {} }, cup: { n: 0, w: 0, f: 0, r: 0, d: 0, c: 0 } });
+/** Alles, was ein Online-Profil über die Statistik hinaus speichert. r: Bewertung je Modus, ach: Erfolge mit Zeitpunkt, title: getragener Titel, seen: gebuchte Matches, foes: heutige Gegner, cup: Turniere (n gespielt, w gewonnen, f Finals, r überstandene Runden, d/c: Tag und Anzahl für die Tagesgrenze) · s, past, own: Saison (shared/season.js) */
+export const emptyProgress = () => ({ ...emptyStats(), r: Object.fromEntries(RANKED.map(m => [m, rating()])), ach: {}, title: '', seen: [], foes: { d: 0, c: {} }, cup: { n: 0, w: 0, f: 0, r: 0, d: 0, c: 0 }, ...emptySeason() });
 const int = (v, lo, hi) => (Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : null);
 export function cleanProgress(raw) {
   const p = { ...emptyProgress(), ...cleanStats(raw) }; if (!raw || typeof raw !== 'object') return p;
   for (const m of RANKED) { const e = raw.r?.[m], o = p.r[m]; if (!e) continue; o.p = int(e.p, FLOOR, 5000) ?? START; for (const k of ['n', 'w', 'l']) o[k] = int(e[k], 0, 1e9) ?? 0; o.hi = int(e.hi, 0, 5000) ?? 0; o.t = int(e.t, 0, 1e14) ?? 0; }
   if (raw.ach && typeof raw.ach === 'object') for (const [id, t] of Object.entries(raw.ach)) if (IDS.has(id) && Number.isFinite(t)) p.ach[id] = t;
   for (const k in p.cup) p.cup[k] = int(raw.cup?.[k], 0, 1e9) ?? 0;
-  if (titleOpen(p, raw.title)) p.title = raw.title;
+  Object.assign(p, cleanSeason(raw)); if (titleOpen(p, raw.title)) p.title = raw.title;
   if (Array.isArray(raw.seen)) p.seen = raw.seen.filter(s => typeof s === 'string').map(s => s.slice(0, 24)).slice(-SEEN);
   if (raw.foes?.c && typeof raw.foes.c === 'object') p.foes = { d: int(raw.foes.d, 0, 1e6) ?? 0, c: Object.fromEntries(Object.entries(raw.foes.c).slice(0, 400).map(([k, n]) => [k.slice(0, 12), int(n, 0, 999) ?? 0])) };
   return p;

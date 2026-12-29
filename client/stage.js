@@ -10,6 +10,9 @@ const HOME = [-15, 3.5], BALL = 0.125, NORTH = Math.PI / 2;            // Wer in
 /** yaw: Blickrichtung der Kamera · eye: Augenhöhe · y: Mitte des Ausschnitts · h/w: Meter, die in die freie Fläche passen müssen · fov: Bildwinkel (klein = ruhiger Hintergrund) */
 export const SHOTS = {
   main: { at: HOME, yaw: NORTH, eye: 1.3, y: 1.27, h: 1.34, w: 1.05, fov: 33 },
+  season: { at: HOME, yaw: NORTH + 0.3, eye: 1.25, y: 1.0, h: 2.16, w: 1.0, fov: 28 },
+  seasonHead: { at: HOME, yaw: NORTH + 0.3, eye: 1.55, y: 1.52, h: 0.86, w: 0.7, fov: 26 },
+  seasonFeet: { at: HOME, yaw: NORTH + 0.3, eye: 0.62, y: 0.3, h: 0.74, w: 0.8, fov: 26 },
   play: { at: HOME, yaw: NORTH + 0.42, eye: 1.4, y: 1.22, h: 1.5, w: 0.86, fov: 30 },
   friends: { at: HOME, yaw: NORTH - 0.5, eye: 1.4, y: 1.22, h: 1.5, w: 0.86, fov: 30 },
   profile: { at: HOME, yaw: NORTH - 0.3, eye: 1.5, y: 1.16, h: 1.62, w: 1.1, fov: 27 },

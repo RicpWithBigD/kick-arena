@@ -1,14 +1,14 @@
 // Turniere als HTML und Text: Übersicht, Anmeldung, Turnierbaum, Rundenansicht fürs Handy, Spiele, Match-Detail, Siegerehrung, Aufrufleiste.
 // Reine Funktionen ohne Browser (test/menu.test.js). Der Server liefert den ganzen Stand (view() in server/cups.js), hier wird nichts entschieden. Restzeiten füllt main.js in [data-due] ein.
 import { icon, badge } from './icons.js';
-import { esc, MODE, ago } from './views.js';
+import { ago, crest, esc, MODE, portrait } from './views.js';
 import { gainView } from './ladder.js';
 import { LEAST, NONE, champion, perTeam, roundName, teamName } from '../shared/cup.js';
 import { rankByCode } from '../shared/progress.js';
 
 const many = (n, one, more) => `${n} ${n === 1 ? one : more}`, SHORT = { Finale: 'Finale', Halbfinale: 'HF', Viertelfinale: 'VF', Achtelfinale: 'AF' };
 const units = (d, n) => (d.mode === '2' ? many(n, 'Team', 'Teams') : `${n} Spieler`), full = d => d.teams.filter(t => t.m.length === perTeam(d.mode)).length;
-const face = p => `<span class="hex"><img alt="" data-look="${esc((p.look || [0, 0, 0, 0, 0]).join('.'))}"></span>`, rank = p => (p.rk >= 0 ? rankByCode(p.rk | 0).name : 'ohne Rang');
+const face = p => portrait(p), rank = p => (p.rk >= 0 ? rankByCode(p.rk | 0).name : 'ohne Rang');
 export const myMatch = d => (d?.me && d.st === 'play' ? d.rounds[d.me.r]?.[d.me.i] : null);
 /** Steckt man noch drin: angemeldet oder im laufenden Turnier nicht ausgeschieden */
 export const inCup = d => !!d?.me && !d.me.gone && (d.st === 'join' || (d.st === 'play' && !d.me.out));
@@ -30,7 +30,7 @@ export function cupState(d) {
   if (d.st === 'end') { const c = champion(d.rounds); return c < 0 ? 'Kein Sieger: Zum Schluss ist niemand mehr angetreten' : ''; }
   const l = d.rounds.flat(), live = l.filter(m => m.st === 'live').length, call = l.filter(m => m.st === 'call').length, r = d.rounds.findIndex(q => q.some(m => m.st !== 'done')); return [roundName(r, d.rounds.length), live ? many(live, 'Spiel läuft', 'Spiele laufen') : '', call ? many(call, 'Spiel ruft', 'Spiele rufen') : ''].filter(Boolean).join(' · ');
 }
-const seat = (d, p, i, first) => `<div class="cp${p.on ? '' : ' off'}">${face(p)}<span><b>${esc(p.name)}${p.host ? icon('crown') : ''}</b><small>${p.on ? `Stufe ${p.lv | 0} · ${rank(p)}` : 'gerade nicht da'}</small></span>${badge(p.rk ?? -1, 0)}${first && d.me?.host && d.st === 'join' && i !== d.me.team ? `<button class="mini" data-a="cupKick:${i}" aria-label="${esc(teamName(d.teams[i]))} entfernen">${icon('close')}</button>` : ''}</div>`;
+const seat = (d, p, i, first) => `<div class="cp${p.on ? '' : ' off'}">${face(p)}<span><b>${esc(p.name)}${crest(p)}${p.host ? icon('crown') : ''}</b><small>${p.on ? `Stufe ${p.lv | 0} · ${rank(p)}` : 'gerade nicht da'}</small></span>${badge(p.rk ?? -1, 0)}${first && d.me?.host && d.st === 'join' && i !== d.me.team ? `<button class="mini" data-a="cupKick:${i}" aria-label="${esc(teamName(d.teams[i]))} entfernen">${icon('close')}</button>` : ''}</div>`;
 /** Teilnehmer und freie Plätze */
 export function entrants(d) {
   const two = d.mode === '2', free = d.st === 'join' ? d.size - d.teams.length : 0;

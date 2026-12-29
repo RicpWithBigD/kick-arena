@@ -1,7 +1,7 @@
 // Gegnersuche als HTML und Text: Suchleiste, gefundenes Match, Gegenüberstellung vor dem Anpfiff, Ranglistenkarten der Moduswahl.
 // Reine Funktionen ohne Browser (test/menu.test.js). Alle Werte kommen vom Server, hier wird nichts berechnet, was zählt.
 import { badge } from './icons.js';
-import { esc } from './views.js';
+import { crest, esc } from './views.js';
 import { rankInfo } from './ladder.js';
 import { FLOOR, WHY, rankByCode } from '../shared/progress.js';
 
@@ -23,7 +23,7 @@ export const pips = s => Array.from({ length: s.need | 0 }, (_, i) => `<i class=
 
 /** Ein Team der Gegenüberstellung. */
 export function versusTeam(d, t, me) {
-  return d.players.filter(p => p.team === t).map(p => { const r = p.rk >= 0 ? rankByCode(p.rk | 0) : null; return `<div class="vp tier${r ? r.tier : -1}${p.id === me ? ' mine' : ''}">${badge(p.rk ?? -1, p.n | 0)}<div><b>${esc(p.name)}</b><strong>${r ? r.name : 'Einstufung'}</strong><small>${num(p.p | 0)} Punkte<span> · ${p.w | 0} ${p.w === 1 ? 'Sieg' : 'Siege'} · ${p.l | 0} ${p.l === 1 ? 'Niederlage' : 'Niederlagen'}</span></small></div><em class="${p.on ? 'ok' : 'off'}">${p.on ? 'Bereit' : 'Verbindung weg'}</em></div>`; }).join('');
+  return d.players.filter(p => p.team === t).map(p => { const r = p.rk >= 0 ? rankByCode(p.rk | 0) : null; return `<div class="vp tier${r ? r.tier : -1}${p.id === me ? ' mine' : ''}">${badge(p.rk ?? -1, p.n | 0)}<div><b>${esc(p.name)}${crest(p)}</b><strong>${r ? r.name : 'Einstufung'}</strong><small>${num(p.p | 0)} Punkte<span> · ${p.w | 0} ${p.w === 1 ? 'Sieg' : 'Siege'} · ${p.l | 0} ${p.l === 1 ? 'Niederlage' : 'Niederlagen'}</span></small></div><em class="${p.on ? 'ok' : 'off'}">${p.on ? 'Bereit' : 'Verbindung weg'}</em></div>`; }).join('');
 }
 /** Worum es geht: Punkte für Sieg und Niederlage oder der Grund, warum es keine gibt. */
 export function stakeLine(d, me) {

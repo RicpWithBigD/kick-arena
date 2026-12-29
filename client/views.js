@@ -1,9 +1,14 @@
 // Inhalte von Lobby, Profil und Ergebnis als HTML. Reine Funktionen ohne Browser (test/menu.test.js): Eingabe sind nur echte Match- und Profildaten.
 import { icon } from './icons.js';
+import { avatar, emblem } from './crests.js';
 import { TALLY, readTally, levelOf, total, SUMS } from '../shared/stats.js';
 import { rankByCode, titleName } from '../shared/progress.js';
 
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+/** Gesicht eines Spielers mit Profilbild und Rahmen. p.look wie in shared/roster.js · tier: Rangfarbe des Rands */
+export const portrait = (p, tier = '') => { const l = p.look || [0, 0, 0, 0, 0], ava = avatar(l[6]), f = l[7] | 0; return `<span class="hex${tier === '' ? '' : ' tier' + tier}${f ? ' f' + f : ''}">${ava || `<img alt="" data-look="${esc(l.join('.'))}">`}</span>`; };
+/** Emblem neben dem Namen */
+export const crest = p => emblem(p.look?.[8]);
 export const MODE = { 1: '1 gegen 1', 2: '2 gegen 2', duel: 'Freistoß-Duell', bots: 'Gegen Bots' };
 const pct = (a, b) => (a + b ? Math.round(a / (a + b) * 100) : 50), many = (n, one, more) => `${n} ${n === 1 ? one : more}`;
 
@@ -15,7 +20,7 @@ export function seats(d) {
 export function slots(d, me) {
   const host = d.host === me, state = p => (!p.on ? ['off', 'Verbindung weg'] : p.stay ? ['wait', 'sieht das Ergebnis an'] : p.id === d.host && !d.quick ? ['ok', 'Gastgeber'] : p.ready ? ['ok', 'Bereit'] : ['wait', 'Nicht bereit']);
   return seats(d).map(({ t, p, bot }) => {
-    if (p) { const [c, text] = state(p), kick = host && !p.on ? `<button class="mini" data-a="kick:${esc(p.id)}" aria-label="Platz von ${esc(p.name)} freigeben">${icon('close')}</button>` : ''; return `<div class="slot t${t}${p.id === me ? ' mine' : ''}"><b>${p.id === d.host ? icon('crown') : ''}<span>${esc(p.name)}</span></b><small>${p.rk >= 0 ? rankByCode(p.rk | 0).name : `Stufe ${p.lv | 0}`}${titleName(p.title) ? ' · ' + titleName(p.title) : ''}${p.id === me ? ' · du' : ''}</small><em class="${c}">${p.swap ? 'möchte tauschen' : text}</em>${kick}</div>`; }
+    if (p) { const [c, text] = state(p), kick = host && !p.on ? `<button class="mini" data-a="kick:${esc(p.id)}" aria-label="Platz von ${esc(p.name)} freigeben">${icon('close')}</button>` : ''; return `<div class="slot t${t}${p.id === me ? ' mine' : ''}"><b>${p.id === d.host ? icon('crown') : ''}<span>${esc(p.name)}</span>${crest(p)}</b><small>${p.rk >= 0 ? rankByCode(p.rk | 0).name : `Stufe ${p.lv | 0}`}${titleName(p.title) ? ' · ' + titleName(p.title) : ''}${p.id === me ? ' · du' : ''}</small><em class="${c}">${p.swap ? 'möchte tauschen' : text}</em>${kick}</div>`; }
     if (bot) return `<div class="slot t${t} bot"><b>${icon('bot')}<span>Bot</span></b><small>${['Leicht', 'Normal', 'Schwer'][d.level] || 'Normal'}</small><em class="ok">Bereit</em>${host ? `<button class="mini" data-a="bot:${t}.-1" aria-label="Bot aus Team ${t + 1} entfernen">${icon('close')}</button>` : ''}</div>`;
     return `<div class="slot t${t} free${d.quick ? ' seek' : ''}"><b><span>${d.quick ? 'Gegner wird gesucht' : 'Freier Platz'}</span></b>${!d.quick && host ? `<button data-a="bot:${t}.1">${icon('plus')}Bot</button>` : ''}</div>`;
   }).join('');

@@ -34,7 +34,7 @@ export class Mover {
   constructor(root, bones, clips, info, rest, variant = 0) {
     this.b = bones; this.clips = clips; this.info = info; this.variant = variant; this.mixer = new THREE.AnimationMixer(root); this.act = new Map(); this.layers = []; this.phase = variant * 0.37; this.now = variant * 3.1;
     this.v = 0; this.way = { fwd: 1, back: 0, left: 0, right: 0 }; this.veer = this.lean = this.bank = this.brake = this.wind = this.sv = 0; this.vf = 0; this.ry = this.z = null; this.state = 0; this.own = false; this.headY = this.headX = 0;
-    this.keep = ['hips', 'spine', 'chest', 'neck', 'head'].map(n => [bones[n], quat()]); this.hip = vec(); this.fresh = true;
+    this.cheer = null; this.keep = ['hips', 'spine', 'chest', 'neck', 'head'].map(n => [bones[n], quat()]); this.hip = vec(); this.fresh = true;
     const J = n => vec().setFromMatrixPosition(rest[n].clone().invert()), foot = S => { const f = J('foot' + S), t = J('toe' + S); return [[f.x, 0, -0.045], [t.x, 0, t.z], [t.x, 0.012, t.z + 0.058]].map(p => vec().set(...p).applyMatrix4(rest['foot' + S])); };
     this.sole = { L: foot('L'), R: foot('R') };
     for (const n of ['idle', 'walk']) this.clip(n);
@@ -46,6 +46,8 @@ export class Mover {
     return a;
   }
 
+  /** Eigener Torjubel (CHEERS in shared/roster.js), ohne Angabe je Figur ein anderer. */
+  joy(clip) { this.cheer = clip && this.clips[clip] ? full(clip) : null; }
   /** Aktion starten; laufende Aktionen klingen aus. */
   start(o, state, side = '') { for (const l of this.layers) l.to = 0; this.layers.push({ o, state, name: o.clip + side, t: o.at ?? 0, w: 0, to: 1 }); if (this.layers.length > 4) this.layers.shift(); }
 
@@ -74,7 +76,7 @@ export class Mover {
 
     // Aktionen aus dem Spielzustand
     if (s.act !== this.state) {
-      this.state = s.act; let o = s.goalie ? KEEPER[s.act] : PLAYER[s.act], side = ''; if (Array.isArray(o)) o = o[this.variant % o.length];
+      this.state = s.act; let o = s.goalie ? KEEPER[s.act] : PLAYER[s.act], side = ''; if (o === CHEER && this.cheer) o = this.cheer; if (Array.isArray(o)) o = o[this.variant % o.length];
       if (o?.side) side = -s.dz * sin >= 0 ? 'L' : 'R'; for (const l of this.layers) if (l.o.hold) l.to = 0; if (o) { this.start(o, s.act, side); if (this.sharp) this.layers[this.layers.length - 1].w = 1; }
     } this.sharp = false;
     if (s.own && !this.own && speed < 2.6 && !busy) this.start({ clip: 'touch', fade: 0.07, out: 0.16, max: 0.85 }, 0); this.own = !!s.own;

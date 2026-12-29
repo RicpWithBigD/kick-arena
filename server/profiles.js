@@ -12,6 +12,7 @@ import path from 'node:path';
 import { RANKED, cleanProgress, applyCup, applyResult, titleOpen } from '../shared/progress.js';
 import { GROUPS, levelOf, total } from '../shared/stats.js';
 import { cleanLook } from '../shared/roster.js';
+import { advance, fitKit, fitLook, roll, take } from '../shared/season.js';
 import { cleanName } from '../shared/names.js';
 import { Board } from './board.js';
 
@@ -26,7 +27,7 @@ export async function save(f, data) {
 
 export class Profiles {
   /** dir: Ordner für die Dateien, ohne Angabe nur im Arbeitsspeicher (Tests). keep: Überstehen die Dateien ein Update des Servers? Der Browser zeigt sonst einen Hinweis. */
-  constructor({ dir = null, keep = false, linkMs = 600000, log = console.error } = {}) { Object.assign(this, { dir, keep, linkMs, log, cache: new Map(), jobs: new Map(), links: new Map(), tags: new Map(), owners: new Map(), faces: new Map(), want: new Map(), opening: false, busy: new Set(), board: new Board(id => this.tag(id)), ready: Promise.resolve() }); }
+  constructor({ dir = null, keep = false, linkMs = 600000, clock = Date.now, log = console.error } = {}) { Object.assign(this, { dir, keep, linkMs, clock, log, cache: new Map(), jobs: new Map(), links: new Map(), tags: new Map(), owners: new Map(), faces: new Map(), want: new Map(), opening: false, busy: new Set(), board: new Board(id => this.tag(id)), ready: Promise.resolve() }); }
 
   static newKey() { return randomBytes(24).toString('hex'); }
   static id(key) { return KEY.test(key) ? createHash('sha256').update(key).digest('hex').slice(0, 32) : null; }
@@ -50,8 +51,11 @@ export class Profiles {
   }
   /** Interne Kennung zu einer Spieler-ID */
   whois(text) { return this.owners.get(Profiles.parse(text).tag) || null; }
+  /** Aussehen und Trikot, wie sie jemand wirklich tragen darf. Alles, was der Server verschickt oder speichert, läuft hier durch: Der Browser kann sich nichts selbst freischalten. */
+  fit(id, look) { const f = this.faces.get(id); return fitLook(look, f?.lv || 1, f?.own); }
+  fitKit(id, kit) { return fitKit(kit, this.faces.get(id)?.own); }
   /** Öffentliches Gesicht eines Profils für Rangliste, Suche und Freundesliste. Nach jeder Änderung am Profil aufrufen. */
-  note(id, p) { this.board.put(id, p); this.pin(id, p.tag); const t = total(p, GROUPS); this.faces.set(id, { name: p.name, look: p.look, lv: levelOf(p.xp).lv, title: p.title, r: Object.fromEntries(RANKED.map(m => [m, { p: p.r[m].p, n: p.r[m].n, w: p.r[m].w, l: p.r[m].l }])), n: t.n, w: t.w, g: t.g, cups: p.cup.w, at: p.hist[0]?.t || p.since || p.reg }); }
+  note(id, p) { this.board.put(id, p); this.pin(id, p.tag); const t = total(p, GROUPS); this.faces.set(id, { name: p.name, look: p.look, lv: levelOf(p.xp).lv, title: p.title, r: Object.fromEntries(RANKED.map(m => [m, { p: p.r[m].p, n: p.r[m].n, w: p.r[m].w, l: p.r[m].l }])), n: t.n, w: t.w, g: t.g, cups: p.cup.w, at: p.hist[0]?.t || p.since || p.reg, own: p.own, s: p.s, past: p.past }); }
   file(id) { return path.join(this.dir, id.slice(0, 2), id + '.json'); }
 
   // ---------- Start, Sicherung ----------
@@ -92,7 +96,7 @@ export class Profiles {
     if (this.dir) try { raw = JSON.parse(await readFile(this.file(id), 'utf8')); } catch (e) {
       if (e instanceof SyntaxError) { this.log('Profil beschädigt, wird beiseitegelegt:', id.slice(0, 6)); await rename(this.file(id), this.file(id) + '.defekt').catch(() => {}); raw = await this.rescue(id); if (raw) await save(this.file(id), JSON.stringify(raw)).catch(() => {}); } else if (e.code !== 'ENOENT') throw e;      // Lesefehler: lieber nichts anzeigen, als mit leeren Werten zu überschreiben
     }
-    if (TAG.test(raw?.tag)) this.pin(id, raw.tag); return { reg: Number(raw?.reg) || 0, tag: TAG.test(raw?.tag) ? raw.tag : '', name: cleanName(raw?.name), since: Number(raw?.since) || 0, look: cleanLook(raw?.look), ...cleanProgress(raw) };
+    if (TAG.test(raw?.tag)) this.pin(id, raw.tag); const q = cleanProgress(raw); return { reg: Number(raw?.reg) || 0, tag: TAG.test(raw?.tag) ? raw.tag : '', name: cleanName(raw?.name), since: Number(raw?.since) || 0, look: fitLook(cleanLook(raw?.look), levelOf(q.xp).lv, q.own), ...q };
   }
   async read(id) {
     let p = this.cache.get(id); if (p) { this.cache.delete(id); this.cache.set(id, p); return p; } p = await this.fetch(id); this.cache.set(id, p);
@@ -102,9 +106,11 @@ export class Profiles {
   async write(id, p) { p.tag = this.tag(id); if (this.dir) await save(this.file(id), JSON.stringify(p)); }
 
   /** Das eigene Profil, wie es der Browser bekommt. */
-  view(id, p) { return { name: p.name, since: p.since, tag: this.tag(id), xp: p.xp, m: p.m, best: p.best, r: p.r, ach: p.ach, title: p.title, cup: p.cup, hist: p.hist, keep: this.keep ? 1 : 0 }; }
+  view(id, p) { return { name: p.name, since: p.since, tag: this.tag(id), xp: p.xp, m: p.m, best: p.best, r: p.r, ach: p.ach, title: p.title, cup: p.cup, hist: p.hist, s: p.s, past: p.past, own: p.own, now: this.clock(), keep: this.keep ? 1 : 0 }; }
   /** Für den Server: Ansicht fürs Senden und die Werte, mit denen gewertet wird. */
-  card(id) { return this.queue(id, async () => { const p = await this.read(id); return this.pair(id, p); }); }
+  card(id) { return this.queue(id, async () => this.pair(id, await this.today(id))); }
+  /** Profil auf dem Stand von heute. Endete inzwischen eine Saison, liegen deren Belohnungen jetzt in der Sammlung; das wird gleich gespeichert. Klappt das nicht, rechnet der nächste Aufruf dasselbe noch einmal aus. */
+  async today(id) { const p = await this.read(id); if (roll(p, this.clock())) { this.note(id, p); await this.write(id, p).catch(e => this.log('Saisonwechsel nicht gespeichert', id.slice(0, 6), e.message)); } return p; }
   pair(id, p) { return { view: this.view(id, p), info: { xp: p.xp, title: p.title, r: structuredClone(p.r), foes: structuredClone(p.foes) } }; }
   load(id) { return this.card(id).then(c => c.view); }
   /** Gibt es dieses Profil schon? */
@@ -116,7 +122,7 @@ export class Profiles {
   register(id, name, look) {
     const w = this.want.get(id); if (w) { Object.assign(w, { name, look }); return w.job; } const e = { name, look }; this.want.set(id, e);
     return e.job = this.queue(id, async () => {
-      const p = await this.read(id); this.want.delete(id); const old = [p.name, p.look, p.reg], next = [e.name, e.look || p.look, p.reg || p.since || Date.now()]; if (this.faces.has(id) && p.reg && p.name === next[0] && String(p.look) === String(next[1])) return true;
+      const p = await this.read(id); this.want.delete(id); const old = [p.name, p.look, p.reg], next = [e.name, fitLook(e.look, levelOf(p.xp).lv, p.own) || p.look, p.reg || p.since || Date.now()]; if (this.faces.has(id) && p.reg && p.name === next[0] && String(p.look) === String(next[1])) return true;
       [p.name, p.look, p.reg] = next; try { await this.write(id, p); } catch (x) { [p.name, p.look, p.reg] = old; this.log('Spieler nicht gespeichert', id.slice(0, 6), x.message); return false; } this.note(id, p); return true;
     }).finally(() => { if (this.want.get(id) === e) this.want.delete(id); });
   }
@@ -126,8 +132,8 @@ export class Profiles {
   record(id, name, result, look = null) {
     return this.queue(id, async () => {
       const p = await this.read(id), last = (result.cup === 1 && result.wins !== undefined ? applyCup : applyResult)(p, result); let ok = true;
-      if (last) { p.name = name; p.since ||= result.t; if (look) p.look = look; this.note(id, p); try { await this.write(id, p); } catch (e) { ok = false; this.log('Profil nicht gespeichert', id.slice(0, 6), e.message); } }
-      const c = this.pair(id, p); if (last) Object.assign(c.view, { gain: last.xp, last }); return { ...c, ...c.view, ok };
+      if (last) { advance(p, result, last); p.name = name; p.since ||= result.t; if (look) p.look = fitLook(look, levelOf(p.xp).lv, p.own); this.note(id, p); try { await this.write(id, p); } catch (e) { ok = false; this.log('Profil nicht gespeichert', id.slice(0, 6), e.message); } }
+      roll(p, this.clock()); const c = this.pair(id, p); if (last) Object.assign(c.view, { gain: last.xp, last }); return { ...c, ...c.view, ok };
     });
   }
   async post(id, list) {
@@ -137,8 +143,15 @@ export class Profiles {
   book(id, list) {
     const job = (async () => { if (this.dir) try { await save(path.join(this.dir, '.journal', id + '.json'), JSON.stringify({ id, list })); } catch (e) { this.log('Journal', e.message); } return this.post(id, list); })(); this.busy.add(job); job.finally(() => this.busy.delete(job)).catch(() => {}); return job;
   }
+  /** Belohnungen der laufenden Saison abholen. step: Stufe oder 'all'. took: was davon neu ist. Gilt erst, wenn es gespeichert ist; ein zweiter Versuch liefert nichts mehr. */
+  redeem(id, step) {
+    return this.queue(id, async () => {
+      const p = await this.today(id), old = [p.s.got, p.own]; p.s.got = [...p.s.got]; p.own = { ...p.own }; const took = take(p, step, this.clock());
+      if (took.length) try { await this.write(id, p); } catch (e) { [p.s.got, p.own] = old; this.log('Belohnung nicht gespeichert', id.slice(0, 6), e.message); throw e; } if (took.length) this.note(id, p); return { ...this.pair(id, p), took };
+    });
+  }
   /** Titel tragen, sofern freigespielt; leer = keiner. */
-  wear(id, title) { return this.queue(id, async () => { const p = await this.read(id); if (p.since && p.title !== title && (title === '' || titleOpen(p, title))) { p.title = title; this.note(id, p); await this.write(id, p); } return this.pair(id, p); }); }
+  wear(id, title) { return this.queue(id, async () => { const p = await this.today(id); if (p.since && p.title !== title && (title === '' || titleOpen(p, title))) { p.title = title; this.note(id, p); await this.write(id, p); } return this.pair(id, p); }); }
   remove(id) { return this.queue(id, async () => { this.cache.delete(id); this.board.remove(id); this.faces.delete(id); if (this.dir) await rm(this.file(id), { force: true }); }); }
 
   /** Einmaliger Code, mit dem ein zweites Gerät dasselbe Profil übernimmt. */

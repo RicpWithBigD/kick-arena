@@ -87,7 +87,7 @@ export class Cups {
   hush(list, message) { const here = this.here(); for (const p of list) for (const c of here.get(p.pid) || []) c.send('note', message); }
 
   /** Angaben eines Teilnehmers. Name, Stufe und Rang stehen beim Beitritt fest, Trikot und Aussehen folgen vor jedem Match. */
-  entry(c, d) { this.rooms.dress(c, d); return { pid: c.pid, name: c.name, look: c.look, kit: c.kit, nr: c.nr, pts: 0, rk: -1, lv: levelOf(c.xp).lv, gone: 0, pl: 0, wn: 0, paid: 0 }; }
+  entry(c, d) { this.rooms.dress(c, d); return { pid: c.pid, name: c.name, look: this.rooms.style(c), kit: this.rooms.profiles.fitKit(c.pid, c.kit), nr: c.nr, pts: 0, rk: -1, lv: levelOf(c.xp).lv, gone: 0, pl: 0, wn: 0, paid: 0 }; }
   code() { for (;;) { const c = Array.from({ length: 6 }, () => LETTERS[randomInt(32)]).join(''); if (!this.find(c) && !this.rooms.rooms.has(c)) return c; } }
   /** Ohne geladenes Profil fehlen Rang und Stufe: kurz nachladen, dann noch einmal. */
   known(c, again) { if (c.rate) return true; if (!again) { c.send?.('err', 'Dein Profil lädt noch. Bitte gleich noch einmal versuchen.'); return false; } this.rooms.profiles.card(c.pid).then(q => { this.rooms.take(c, q); again(); }, () => c.send?.('err', 'Dein Profil konnte nicht geladen werden. Bitte erneut versuchen.')); return false; }
@@ -184,7 +184,7 @@ export class Cups {
     const s = this.seat(t, c.pid), no = m => c.send?.('err', m); if (!s || s.p.gone || t.st !== 'play') return; const at = spot(t.rounds, s.i), m = at.m, h = this.state(t), k = key(at.r, at.i);
     if (m.st === 'live') return this.back(c, t, s, h.rooms.get(k), no); if (m.st !== 'call') return this.show(c, t);
     if (d.no) { h.ready.get(k)?.delete(c.pid); this.touch(t); return; } if (busy(c)) return no('Dein anderes Match läuft noch');
-    this.rooms.leave(c); this.rooms.dress(c, { ...d, name: s.p.name }); Object.assign(s.p, { look: c.look, kit: c.kit, nr: c.nr }); if (!h.ready.has(k)) h.ready.set(k, new Map()); h.ready.get(k).set(c.pid, c); this.due = 0; this.touch(t);
+    this.rooms.leave(c); this.rooms.dress(c, { ...d, name: s.p.name }); Object.assign(s.p, { look: this.rooms.style(c), kit: this.rooms.profiles.fitKit(c.pid, c.kit), nr: c.nr }); if (!h.ready.has(k)) h.ready.set(k, new Map()); h.ready.get(k).set(c.pid, c); this.due = 0; this.touch(t);
   }
   /** Zurück auf den eigenen Platz: nach geschlossenem Browser oder verspätet zu einem Match, das für einen selbst schon ein Bot begonnen hat. */
   back(c, t, s, room, no) {
@@ -192,7 +192,7 @@ export class Cups {
     if (!old && room.log.some(e => e.pid === c.pid)) return no('Du hast dieses Match verlassen. In der nächsten Runde bist du wieder dabei.'); this.rooms.leave(c); this.rooms.dress(c, { ...c, name: s.p.name }); const team = t.rounds[room.cup.r][room.cup.i].a === s.i ? 0 : 1;
     if (old) { old.send?.close?.(4001, 'An anderer Stelle geöffnet'); old.send = null; old.room = null; this.rooms.tokens.delete(old.token); Object.assign(c, { room, team, j: old.j, ready: 1, gone: 0 }); room.members[room.members.indexOf(old)] = c; for (const e of room.log) if (e.c === old) e.c = c; if (m) this.rooms.setBot(m, c.j, false); }
     else {
-      Object.assign(c, { room, team, j: -1, ready: 1, gone: 0 }); room.members.push(c); if (!m) room.fill[team]--; else { c.j = room.roster.findIndex((x, j) => x.team === team && x.bot && !room.members.some(p => p.j === j)); Object.assign(room.roster[c.j], { peer: c.id, name: c.name, bot: 0, stand: 0 }); this.rooms.setBot(m, c.j, false); room.log.push({ c, j: c.j, pid: c.pid, name: c.name, look: c.look, team, rate: c.rate, foes: c.foes, net: c.net, left: 0, done: 0, base: { ...m.tally[c.j] }, from: m.time }); this.rooms.social.met(room); }
+      Object.assign(c, { room, team, j: -1, ready: 1, gone: 0 }); room.members.push(c); if (!m) room.fill[team]--; else { c.j = room.roster.findIndex((x, j) => x.team === team && x.bot && !room.members.some(p => p.j === j)); Object.assign(room.roster[c.j], { peer: c.id, name: c.name, bot: 0, stand: 0 }); this.rooms.setBot(m, c.j, false); room.log.push({ c, j: c.j, pid: c.pid, name: c.name, look: this.rooms.style(c), team, rate: c.rate, foes: c.foes, net: c.net, left: 0, done: 0, base: { ...m.tally[c.j] }, from: m.time }); this.rooms.social.met(room); }
     }
     if (m) { this.rooms.sendStart(room, c); this.rooms.note(room, `${c.name} ist zurück`, c); } this.rooms.push(room); this.touch(t);
   }
@@ -218,7 +218,7 @@ export class Cups {
   /** Belohnung für alle, deren Turnier vorbei ist. Die Kennung im Profil verhindert eine zweite Buchung, auch nach einem Absturz dazwischen. */
   reward(t, now) {
     const h = this.state(t), list = [], who = [];
-    t.teams.forEach((x, n) => { const s = spot(t.rounds, n); if (!s || (t.st !== 'end' && !s.out)) return; for (const p of x.m) { if (p.paid || h.paying.has(p.pid)) continue; if (!p.pl) { p.paid = 1; continue; } h.paying.add(p.pid); who.push(p); list.push({ pid: p.pid, name: p.name, look: p.look, res: { cup: 1, id: t.uid + '-c', t: now, mode: t.mode, name: t.name, place: placeName(t.rounds, n), wins: p.wn, final: s.r === t.rounds.length - 1 ? 1 : 0, won: s.won && p.wn ? 1 : 0, fair: t.fair } }); } });
+    t.teams.forEach((x, n) => { const s = spot(t.rounds, n); if (!s || (t.st !== 'end' && !s.out)) return; for (const p of x.m) { if (p.paid || h.paying.has(p.pid)) continue; if (!p.pl) { p.paid = 1; continue; } h.paying.add(p.pid); who.push(p); list.push({ pid: p.pid, name: p.name, look: p.look, res: { cup: 1, id: t.uid + '-c', t: this.rooms.clock(), mode: t.mode, name: t.name, place: placeName(t.rounds, n), wins: p.wn, final: s.r === t.rounds.length - 1 ? 1 : 0, won: s.won && p.wn ? 1 : 0, fair: t.fair } }); } });
     if (!list.length) return; this.rooms.profiles.book(`${t.uid}-c-${who[0].pid.slice(0, 8)}`, list).then(done => { const here = this.here(); done.forEach((q, i) => { h.paying.delete(who[i].pid); if (!q.view) return; who[i].paid = 1; for (const c of here.get(who[i].pid) || []) this.rooms.take(c, q); }); this.store(t); }).catch(e => this.log('Turnierbelohnung', e));
   }
 

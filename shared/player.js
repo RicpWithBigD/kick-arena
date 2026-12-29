@@ -17,7 +17,7 @@ export function cleanInput(d) {
 }
 
 export function createPlayer(r) {
-  return { team: r.team ? 1 : 0, name: r.name, peer: r.peer, bot: r.bot ? 1 : 0,
+  return { team: r.team ? 1 : 0, name: r.name, peer: r.peer, bot: r.bot ? 1 : 0, show: r.look?.[5] ? 1 : 0,      // show: hat einen eigenen Jubel gewählt, zählt nur nach einem Tor (party.js)
     x: 0, z: 0, ry: 0, vx: 0, vz: 0, st: 1, tired: 0, has: 0,
     stun: 0, tk: 0, tkcd: 0, tkHit: 0, tkD: 0, trk: 0, trkcd: 0, tt: 0, tdx: 0, tdz: 0,
     kcd: 0, act: 0, actT: 0, want: null, last: { sh: 0, p: 0, t: 0, k: 0 }, i: emptyInput(), queue: [], ack: 0, idle: 0, low: 99, lowT: 0, mark: null,

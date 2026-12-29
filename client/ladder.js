@@ -2,8 +2,9 @@
 // Reine Funktionen ohne Browser (test/menu.test.js). Alle Werte kommen vom Server; hier wird nur angezeigt.
 import { CUP_WHY } from '../shared/cup.js';
 import { icon, badge } from './icons.js';
-import { esc, levelBar } from './views.js';
+import { crest, esc, levelBar, portrait } from './views.js';
 import { ACHIEVEMENTS, PLACE, RANKED, START, STEP, TIERS, TITLES, WHY, count, placed, share, rankByCode, rankOf, titleName, titleOpen } from '../shared/progress.js';
+import { gainPart } from './season.js';
 import { BOOTS } from '../shared/roster.js';
 import { levelOf } from '../shared/stats.js';
 
@@ -20,7 +21,7 @@ export function rankCard(e, mode, spot = 0) {
 // ---------- Weltrangliste ----------
 export function boardView(d) {
   if (!d) return '<p class="empty">Rangliste wird geladen …</p>'; if (!d.total) return `<p class="empty">Noch ist niemand eingestuft. Spiele ${PLACE} Matches über „Spielen“ im ${NAME[d.mode]}, dann stehst du hier als Erstes.</p>`;
-  const row = r => `<tr class="${r.me ? 'me ' : ''}${r.pos < 4 ? 'p' + r.pos : ''}"><td>${num(r.pos)}</td><th><span class="hex tier${rankByCode(r.rk).tier}"><img alt="" data-look="${esc((r.look || []).join('.'))}"></span><span class="who"><b>${esc(r.name)}${r.me ? '<em>du</em>' : ''}</b><small>Stufe ${r.lv | 0}${titleName(r.title) ? ' · ' + esc(titleName(r.title)) : ''}<i>${esc(r.tag)}</i></small></span></th><td class="rk"><span>${badge(r.rk)}<b>${rankByCode(r.rk).name}</b></span></td><td>${num(r.w)}</td><td>${num(r.l)}</td><td class="pts">${num(r.p)}</td></tr>`;
+  const row = r => `<tr class="${r.me ? 'me ' : ''}${r.pos < 4 ? 'p' + r.pos : ''}"><td>${num(r.pos)}</td><th>${portrait(r, rankByCode(r.rk).tier)}<span class="who"><b>${esc(r.name)}${crest(r)}${r.me ? '<em>du</em>' : ''}</b><small>Stufe ${r.lv | 0}${titleName(r.title) ? ' · ' + esc(titleName(r.title)) : ''}<i>${esc(r.tag)}</i></small></span></th><td class="rk"><span>${badge(r.rk)}<b>${rankByCode(r.rk).name}</b></span></td><td>${num(r.w)}</td><td>${num(r.l)}</td><td class="pts">${num(r.p)}</td></tr>`;
   const go = (p, i, label, off) => `<button data-a="page:${p}" aria-label="${label}" ${off ? 'disabled' : ''}>${i}</button>`, me = d.rows.some(r => r.me);
   return `<table class="ladder"><thead><tr><th scope="col">Platz</th><th scope="col">Spieler</th><th scope="col">Rang</th><th scope="col"><abbr title="Siege">S</abbr></th><th scope="col"><abbr title="Niederlagen">N</abbr></th><th scope="col">Punkte</th></tr></thead><tbody>${d.rows.map(row).join('')}</tbody></table>
     <nav class="pager" aria-label="Seiten">${go(0, 'Spitze', 'Zur Spitze der Rangliste', !d.page)}${go(d.page - 1, icon('back'), 'Vorige Seite', !d.page)}<span>${d.page + 1} von ${num(d.pages)}</span>${go(d.page + 1, icon('next'), 'Nächste Seite', d.page >= d.pages - 1)}${d.spot ? go('me', 'Mein Platz', 'Seite mit meinem Platz', me) : ''}</nav>`;
@@ -52,7 +53,7 @@ export function overview(p) {
 }
 
 // ---------- Nach dem Match ----------
-/** l: Buchung des Servers (applyResult in shared/progress.js) · p: Profil danach */
+/** l: Buchung des Servers (applyResult in shared/progress.js, l.s aus shared/season.js) · p: Profil danach */
 export function gainView(l, p) {
   const up = l.lv[1] > l.lv[0], gifts = [...rewardsFor(...l.lv).map(r => `${r[1]} „${r[2]}“`), ...l.ach.flatMap(id => TITLES.filter(t => t.ach === id).map(t => `Titel „${t.name}“`))]; let rank = '';
   if (l.rk) {
@@ -60,5 +61,5 @@ export function gainView(l, p) {
     rank = `<section class="grk tier${r.tier}">${badge(r.code, e.n)}<div><b>${r.code >= 0 && was < 0 ? `Eingestuft: ${r.name}` : move > 0 ? `Aufstieg: ${r.name}` : move < 0 ? `Abstieg: ${r.name}` : r.name}</b><strong class="${l.rk.d < 0 ? 'down' : 'up'}">${signed(l.rk.d)}<small>${num(l.rk.to)} Punkte</small></strong>${bar(r.part)}<span>${r.line}</span></div></section>`;
   } else rank = l.why ? `<section class="grk none"><p>${(l.cup ? CUP_WHY : WHY)[l.why] || ''}</p></section>` : '';
   return `<div class="gains"><section class="gxp"><b class="gain">${l.xp ? `+${l.xp} XP` : 'Keine XP'}</b><p>${l.parts.map(([n, v]) => `<span>${esc(n)} <em>${signed(v)}</em></span>`).join('')}</p>${levelBar(p.xp)}${up ? `<strong class="lvup">Stufe ${l.lv[1]} erreicht</strong>` : ''}</section>${rank}
-    ${l.ach.length || gifts.length ? `<section class="gach">${l.ach.map(id => ACHIEVEMENTS.find(a => a.id === id)).filter(Boolean).map(a => `<span title="${esc(a.text)}">${icon(a.icon)}${a.name}</span>`).join('')}${gifts.length ? `<small>Freigespielt: ${gifts.join(', ')}</small>` : ''}</section>` : ''}</div>`;
+    ${l.ach.length || gifts.length ? `<section class="gach">${l.ach.map(id => ACHIEVEMENTS.find(a => a.id === id)).filter(Boolean).map(a => `<span title="${esc(a.text)}">${icon(a.icon)}${a.name}</span>`).join('')}${gifts.length ? `<small>Freigespielt: ${gifts.join(', ')}</small>` : ''}</section>` : ''}${gainPart(l.s, p.now)}</div>`;
 }

@@ -1,7 +1,7 @@
 // Freunde, Anfragen, Suche, Spielerkarte, Einladungen und Gruppe als HTML. Reine Funktionen ohne Browser (test/menu.test.js), Ablauf: friends.js.
 // Alle Angaben kommen vom Server, fremde Namen und Kennungen laufen immer durch esc().
 import { badge, icon } from './icons.js';
-import { esc, ago, MODE } from './views.js';
+import { ago, crest, esc, MODE, portrait } from './views.js';
 import { rankInfo } from './ladder.js';
 import { rankByCode, titleName } from '../shared/progress.js';
 
@@ -18,7 +18,7 @@ export const sorted = l => { const by = (a, b) => (a.name + a.id < b.name + b.id
 /** Wie jemand zu mir steht: 'friend' | 'in' (hat angefragt) | 'out' (angefragt) | 'block' | '' */
 export const bond = (d, id) => (['friends', 'in', 'out', 'blocks'].find(k => d?.[k].some(p => p.id === id)) || '').replace('friends', 'friend').replace('blocks', 'block');
 
-export const face = p => `<span class="hex tier${p.rk >= 0 ? Math.floor(p.rk / 3) : -1}"><img alt="" data-look="${esc((p.look || [0, 0, 0, 0, 0]).join('.'))}"></span>`;
+export const face = p => portrait(p, p.rk >= 0 ? Math.floor(p.rk / 3) : -1);
 const under = p => [p.rk >= 0 ? rankByCode(p.rk | 0).name : `Stufe ${p.lv | 0}`, titleName(p.title)].filter(Boolean).join(' · ');
 const btn = (a, text, cls = '', label = '') => `<button data-a="${a}"${cls ? ` class="${cls}"` : ''}${label ? ` aria-label="${esc(label)}"` : ''}>${text}</button>`;
 /** Knopf „Nachricht“ mit der Zahl der ungelesenen. n: Zahl */
@@ -71,7 +71,7 @@ export function metView(d, x, now = Date.now()) {
 /** Spielerkarte. c: Antwort des Servers · d: Freundesdaten · x: { group, out } */
 export function cardView(c, d, x) {
   const p = { ...c, ...d?.friends.find(q => q.id === c.id) }, b = bond(d, c.id), id = esc(c.id), pal = b === 'friend', r = m => { const e = c.r?.[m]; if (!e) return ''; const i = rankInfo(e); return `<div class="tier${i.tier}">${badge(i.code, e.n)}<span><small>${MODE[m]}</small><b>${i.name}</b></span></div>`; }, cell = (v, t) => `<div><b>${v | 0}</b><span>${t}</span></div>`;
-  return `<header>${face(p)}<div><b>${esc(p.name)}</b><small>${[`Stufe ${p.lv | 0}`, titleName(p.title)].filter(Boolean).join(' · ')}</small><button class="pid" data-a="palCopy:${id}" aria-label="Spieler-ID ${id} kopieren">${id}</button></div>${btn('pal:', icon('close'), 'x', 'Karte schließen')}</header>
+  return `<header>${face(p)}<div><b>${esc(p.name)}${crest(p)}</b><small>${[`Stufe ${p.lv | 0}`, titleName(p.title)].filter(Boolean).join(' · ')}</small><button class="pid" data-a="palCopy:${id}" aria-label="Spieler-ID ${id} kopieren">${id}</button></div>${btn('pal:', icon('close'), 'x', 'Karte schließen')}</header>
     ${pal ? `<p class="pstat s-${kind(p)}">${status(p)}</p>` : c.met ? `<p class="pstat">${c.met.same ? 'Zusammen gespielt' : 'Gegeneinander gespielt'} ${ago(c.met.t)}</p>` : ''}<div class="pranks">${r('1')}${r('2')}</div>${pal || c.me ? `<div class="pnums">${cell(c.n, 'Spiele')}${cell(c.w, 'Siege')}${cell(c.g, 'Tore')}${cell(c.cups, 'Turniere')}</div>` : ''}
     ${c.me ? '' : `<div class="pdo">${pal ? joinBtn(p, 'group', x) + sayBtn(p, x.un?.(p.id), 1) : askBtn(d, p)}${pal ? btn(`palEnd:${id}`, 'Freundschaft beenden', 'quiet').replace('<button', '<button id="palEndBtn"') : ''}${b === 'block' ? btn(`palFree:${id}`, 'Freigeben') : btn(`palBlock:${id}`, 'Blockieren', 'quiet danger').replace('<button', '<button id="palBlockBtn"')}${btn(`fair:card.${id}`, `${icon('flag')}Melden`, 'quiet')}</div>`}`;
 }

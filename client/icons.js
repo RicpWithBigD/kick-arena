@@ -48,6 +48,7 @@ const ART = {
   tree: `<path stroke-width="2.200" ${S} d="M3 4h5v6H3M3 14h5v6H3M8 7h5v10H8M13 12h8"/>`,
   lock: `<path ${F} fill-rule="evenodd" d="M7 10V7.500a5 5 0 0110 0V10h1.500v11h-13V10zm2.500 0h5V7.500a2.500 2.500 0 00-5 0zM12 13.500a1.600 1.600 0 00-.8 3V18.500h1.600v-2a1.600 1.600 0 00-.8-3z"/>`,
   copy: `<path stroke-width="2.200" ${S} d="M9 8h11v13H9zM15 8V3H4v13h5"/>`,
+  pass: `<path ${F} fill-rule="evenodd" d="M2 5h20v4.500a2.500 2.500 0 000 5V19H2v-4.500a2.500 2.500 0 000-5zM12 7.500l-1.400 3-3.300.4 2.400 2.200-.6 3.200 2.900-1.600 2.900 1.600-.6-3.200 2.400-2.200-3.300-.4z"/>`,
   person: `<path ${F} d="M12 11.500a4.300 4.300 0 100-8.600 4.300 4.300 0 000 8.600zM12 13c-4.500 0-7.500 2.400-7.500 6v2h15v-2c0-3.600-3-6-7.500-6z"/>`,
 };
 export const icon = n => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ART[n]}</svg>`;

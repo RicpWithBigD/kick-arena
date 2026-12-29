@@ -1,6 +1,6 @@
 // Trikots: Auswahl, Ausweichfarben und Kontrastprüfung. Der Server legt die Trikots eines Matches fest, damit alle dasselbe sehen.
 // Alle Entwürfe sind frei erfunden, keine Vereinsfarben-Kombinationen mit Wiedererkennungswert.
-// pat: 0 feine Streifen, 1 einfarbig, 2 Ringel, 3 geteilt, 4 Schärpe, 5 breite Streifen, 6 Farbverlauf, 7 Kristallsplitter
+// pat: 0 feine Streifen, 1 einfarbig, 2 Ringel, 3 geteilt, 4 Schärpe, 5 breite Streifen, 6 Farbverlauf, 7 Kristallsplitter, 8 Zacken, 9 Waben, 10 Wellen, 11 Karo
 const kit = (name, pat, jersey, second, trim, shorts, sock, boot, accent) => ({ name, pat, jersey, second, trim, shorts, sock, boot, accent });
 
 /** Je Eintrag [Heim, Auswärts]. */
@@ -14,7 +14,15 @@ export const KITS = [
   [kit('Frost', 6, 0xf4f7fb, 0x9cc4ea, 0x16325c, 0x16325c, 0xf1f5fa, 0x2f8fe0, 0x16325c), kit('Frost', 6, 0x16325c, 0x2c68a8, 0xe9f3fc, 0xf1f5fa, 0x16325c, 0xf1f5fa, 0x2f8fe0)],
   [kit('Beere', 4, 0x8c1550, 0xf2a7c3, 0xfdeaf2, 0x3d0a28, 0x8c1550, 0xf4f4f6, 0xf2a7c3), kit('Beere', 5, 0xf6b9cf, 0xf0a0bd, 0x5a0d36, 0x5a0d36, 0xf6b9cf, 0x3d0a28, 0x8c1550)],
   [kit('Splitter', 7, 0x14213f, 0x2f66e0, 0xf2f5fa, 0x14213f, 0xf2f5fa, 0x14213f, 0xc8ff3d), kit('Splitter', 7, 0xf2f5fa, 0x2f66e0, 0x14213f, 0xf2f5fa, 0x14213f, 0xc8ff3d, 0x14213f)],
+  [kit('Flutlicht', 8, 0x0c1638, 0x3f6bff, 0xffe66b, 0x0c1638, 0x0c1638, 0xffe66b, 0x3f6bff), kit('Flutlicht', 8, 0xfff3a6, 0xffd21f, 0x141c40, 0xfff3a6, 0x141c40, 0x141c40, 0xffd21f)],
+  [kit('Neonwabe', 9, 0x10131c, 0x3d6b12, 0xc8ff3d, 0x10131c, 0x10131c, 0xc8ff3d, 0x10131c), kit('Neonwabe', 9, 0xc9f55a, 0x9fd12a, 0x14200a, 0x14200a, 0xc9f55a, 0x10131c, 0xc8ff3d)],
+  [kit('Mitternacht', 11, 0x3a1466, 0x240a44, 0xffd76a, 0x240a44, 0x3a1466, 0xffc93c, 0x240a44), kit('Mitternacht', 11, 0xf4eeff, 0xd9c8f7, 0x3a1466, 0x3a1466, 0xf4eeff, 0x3a1466, 0xffc93c)],
+  [kit('Gewitter', 8, 0x434d5a, 0x262d38, 0xffa45c, 0x262d38, 0x434d5a, 0xff6a1f, 0x262d38), kit('Gewitter', 8, 0xff9d5c, 0xf0661a, 0x1c222b, 0x262d38, 0xff9d5c, 0x262d38, 0xff6a1f)],
+  [kit('Brandung', 10, 0x0b6f8f, 0x0a4a66, 0xeafcff, 0xeafcff, 0x0b6f8f, 0xeafcff, 0x0b6f8f), kit('Brandung', 10, 0xeafcff, 0x9fdcea, 0x0a4a66, 0x0b6f8f, 0xeafcff, 0x0a4a66, 0xeafcff)],
+  [kit('Lavastrom', 9, 0x2a0d10, 0xd8380f, 0xffc27a, 0x2a0d10, 0x2a0d10, 0xff4a12, 0x2a0d10), kit('Lavastrom', 10, 0xff6a3c, 0xc92c0c, 0xfff2e6, 0x2a0d10, 0xff6a3c, 0x2a0d10, 0xff4a12)],
 ];
+/** So viele Entwürfe darf jeder tragen. Alle dahinter sind Belohnungen einer Saison (shared/season.js) und werden nie zufällig verteilt. */
+export const OPEN = 9;
 
 export const GOALIE = [
   { pat: 0, jersey: 0xe09a00, second: 0xb87400, trim: 0x1b1d24, shorts: 0x1b1d24, sock: 0xe09a00, boot: 0x1d1f26, accent: 0xf2a900, glove: 0xf0f1f4 },
@@ -41,7 +49,7 @@ export const cleanNumber = v => (Number.isInteger(v) && v >= 1 && v <= 99 ? v : 
 /** Wunsch beider Teams → [Trikot Team 0, Trikot Team 1]. Ohne Wunsch (null) wird ein gut unterscheidbares gewählt. */
 export function pickKits(a, b, random = Math.random) {
   const far = (x, y) => contrast(getKit(x).jersey, getKit(y).jersey);
-  const rival = own => { const all = KITS.map((_, i) => i * 2).filter(i => i >> 1 !== own >> 1 && far(i, own) >= MIN_CONTRAST); return all[Math.floor(random() * all.length)]; };
+  const rival = own => { const all = KITS.map((_, i) => i * 2).filter(i => i >> 1 < OPEN && i >> 1 !== own >> 1 && far(i, own) >= MIN_CONTRAST); return all[Math.floor(random() * all.length)]; };
   if (a === null && b === null) return [0, 2];
   if (a === null) return [rival(b * 2), b * 2];
   if (b === null) return [a * 2, rival(a * 2)];

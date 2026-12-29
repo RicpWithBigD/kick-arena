@@ -4,11 +4,11 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { Mover, WALL, CARRY, AKIMBO } from './moves.js';
-import { PLAYERS, TINT, BOOTS, GEAR, TALL, defaultLook } from '../shared/roster.js';
+import { PLAYERS, TINT, BOOTS, GEAR, TALL, CHEERS, defaultLook } from '../shared/roster.js';
 
 export { WALL, CARRY, AKIMBO };
 /** Erhöhen, wenn sich Modelle oder Texturen ändern: Browser behalten sie sonst bis zu einer Stunde und mischen alt mit neu. */
-export const ASSET_V = 10;
+export const ASSET_V = 11;
 
 /** Dummys der Freistoßmauer. Alle übrigen Trikots stehen in shared/kits.js. */
 export const DUMMY = { pat: 1, jersey: 0x59626f, second: 0x434b57, trim: 0xf0b400, shorts: 0x333944, sock: 0x59626f, boot: 0x23272e, accent: 0x8a919c, plain: 1 };
@@ -133,8 +133,9 @@ function shards(n) {
 function kitShader(s) {
   Object.assign(s.uniforms, this.userData.u); shade(s, '0.12 + 0.88 * mk.r');
   s.vertexShader = after(s.vertexShader, 'common', 'uniform vec2 uMove;'); s.vertexShader = after(s.vertexShader, 'begin_vertex', 'float loose = ex.y * uMove.y; transformed += normal * loose * (0.008 + 0.010 * sin(uMove.x * 2.0 + position.y * 14.0 + position.x * 9.0)); transformed.z -= loose * 0.010;');      // Saum flattert beim Laufen
-  s.fragmentShader = after(s.fragmentShader, 'common', `uniform vec3 uJersey, uDark, uTrim, uShorts, uSock, uGlove, uBoot, uAccent; uniform sampler2D uNum, uMask, uShard; uniform float uHasNum, uPat, uSize; vec3 mk; float reg;
+  s.fragmentShader = after(s.fragmentShader, 'common', `uniform vec3 uJersey, uDark, uTrim, uShorts, uSock, uGlove, uBoot, uAccent, uBand; uniform sampler2D uNum, uMask, uShard; uniform float uHasNum, uPat, uSize; vec3 mk; float reg;
     float inked(vec2 p, vec2 v) { return all(greaterThan(p, vec2(0.0))) && all(lessThan(p, vec2(1.0))) ? texture2D(uNum, vec2(p.x, v.x + p.y * v.y)).a * uHasNum : 0.0; }
+    float comb(vec2 p) { vec2 r = vec2(1.0, 1.7320508), h = r * 0.5, a = mod(p, r) - h, b = mod(p - h, r) - h, g = abs(dot(a, a) < dot(b, b) ? a : b); return 0.5 - max(dot(g, vec2(0.5, 0.8660254)), g.x); }
     float printed(vec2 p) { return inked(p, vec2(0.0, 0.8)); }`)
     .replace('occ = ', 'mk = texture2D(uMask, vNormalMapUv).rgb; reg = floor(vEx.x * 8.0 + 0.5); occ = ')
     .replace('#include <color_fragment>', `#include <color_fragment>
@@ -148,6 +149,13 @@ function kitShader(s) {
       else if (uPat < 4.5) m = body * blank * smoothstep(0.052, 0.048, abs(y - 1.24 - x * 1.15));
       else if (uPat < 5.5) m = blank * smoothstep(0.5 - ax, 0.5 + ax, abs(fract(x * 7.4 + 0.5) - 0.5) * 2.0);
       else if (uPat < 6.5) m = smoothstep(1.5, 0.98, y);
+      else if (uPat > 7.5) {                                    // Saisontrikots: Zacken, Waben, Wellen, Karo. Brustnummer und Wappen bleiben frei
+        float chest = front > 0.5 ? smoothstep(0.052, 0.078, max(abs(abs(x) - 0.08), abs(y - 1.373))) : 1.0;
+        if (uPat < 8.5) m = smoothstep(0.5 - ax, 0.5 + ax, abs(fract((y + abs(fract(x * 7.0) - 0.5) * 0.11) * 6.4) - 0.5) * 2.0);
+        else if (uPat < 9.5) m = smoothstep(0.085 + ax * 0.5, 0.085 - ax * 0.5, comb(vec2(x, y) * 15.0)) * smoothstep(1.52, 1.02, y);
+        else if (uPat < 10.5) m = smoothstep(0.5 - ax, 0.5 + ax, abs(fract((y + 0.016 * sin(x * 26.0)) * 7.0) - 0.5) * 2.0) * smoothstep(1.56, 1.16, y);
+        else m = smoothstep(-ax * 1.6, ax * 1.6, sin(x * 39.0) * sin((y - 0.02) * 39.0));
+        m *= blank * chest; }
       else { vec2 q = texture2D(uShard, vec2((front > 0.5 ? x : -x) + 0.5, 1.72 - y)).rg; float keep = front > 0.5 ? smoothstep(0.05, 0.16, length(vec2(x * 0.9, y - 1.27))) * smoothstep(0.055, 0.085, max(abs(abs(x) - 0.08), abs(y - 1.373))) : smoothstep(0.12, 0.19, max(abs(x), abs(y - 1.3))); q *= keep; m = q.r; mid = mix(uDark, uTrim, step(q.r, q.g)); m = max(q.r, q.g); }
       col = mix(uJersey, mid, m);
       if ((uPat < 1.5 || uPat > 5.5 && uPat < 6.5) && body > 0.5 && y < 1.36) col = mix(uDark, col, smoothstep(0.022, 0.026, abs(z - 0.002) + 0.06 * smoothstep(1.24, 1.36, y)));      // Seitenteile
@@ -164,13 +172,13 @@ function kitShader(s) {
       }
     } else if (reg < 2.5) { if (y > 0.905) discard; col = mix(uShorts, uJersey, mk.b); col = mix(col, uTrim, mk.g); col = mix(col, distance(uTrim, uShorts) > 0.35 ? uTrim : uJersey, front * printed(vec2(0.5 + (x - 0.135) / 0.078, (y - 0.745) / 0.082 + 0.5))); }
     else if (reg < 3.5) {                                        // Stutzen greifen das Muster des Trikots auf
-      float s = 0.0, e = max(w, 0.0015); if (uPat > 1.5 && uPat < 2.5) s = smoothstep(0.5 - e * 26.0, 0.5 + e * 26.0, abs(fract(y * 13.0) - 0.5) * 2.0); else if (uPat > 2.5 && uPat < 3.5) s = smoothstep(0.29 + e, 0.29 - e, y); else if (uPat > 3.5 && uPat < 4.5) s = smoothstep(0.024 + e, 0.024 - e, abs(y - 0.33 - abs(z) * 0.5)); else if (uPat > 4.5 && uPat < 5.5) s = smoothstep(0.012 + e, 0.012 - e, min(abs(y - 0.40), abs(y - 0.35))); else if (uPat > 5.5 && uPat < 6.5) s = smoothstep(0.42, 0.14, y); else if (uPat > 6.5) s = smoothstep(e, -e, max(abs(z + (y - 0.31) * 0.4) - 0.045 * clamp((0.40 - y) / 0.16, 0.0, 1.0), abs(y - 0.31) - 0.085));
+      float s = 0.0, e = max(w, 0.0015); if (uPat > 1.5 && uPat < 2.5) s = smoothstep(0.5 - e * 26.0, 0.5 + e * 26.0, abs(fract(y * 13.0) - 0.5) * 2.0); else if (uPat > 2.5 && uPat < 3.5) s = smoothstep(0.29 + e, 0.29 - e, y); else if (uPat > 3.5 && uPat < 4.5) s = smoothstep(0.024 + e, 0.024 - e, abs(y - 0.33 - abs(z) * 0.5)); else if (uPat > 4.5 && uPat < 5.5) s = smoothstep(0.012 + e, 0.012 - e, min(abs(y - 0.40), abs(y - 0.35))); else if (uPat > 5.5 && uPat < 6.5) s = smoothstep(0.42, 0.14, y); else if (uPat > 7.5) s = smoothstep(0.014 + e, 0.014 - e, min(abs(y - 0.40), abs(y - 0.345))); else if (uPat > 6.5) s = smoothstep(e, -e, max(abs(z + (y - 0.31) * 0.4) - 0.045 * clamp((0.40 - y) / 0.16, 0.0, 1.0), abs(y - 0.31) - 0.085));
       col = mix(uSock, distance(uSock, uDark) > 0.22 ? uDark : uJersey, s); col = mix(col, uTrim, mk.g); col *= 1.0 - 0.13 * smoothstep(0.004, 0.0012, w) * (0.5 + 0.5 * sin(x * 1150.0)); }      // Rippstrick
     else if (reg < 4.5) {                                        // Schuh: Schaft, Strick und Schnürung (part < 0), Sohle und Stollen (part > 0)
       col = mix(mix(uBoot, uAccent, mk.g), vec3(0.86), mk.b); float part = vEx.x * 8.0 - 4.0; vec2 k = vNormalMapUv * uSize; float near = smoothstep(0.0016, 0.0005, w);
       if (part < -0.1) col *= 1.0 - 0.22 * near * (0.5 - 0.5 * sin(k.x * 2600.0) * sin(k.y * 2100.0)); else if (part < 0.1) col *= 1.0 - 0.05 * near * (0.5 + 0.5 * sin(k.x * 1900.0) * sin(k.y * 1900.0)); }
     else if (reg < 6.5) col = mix(uGlove, uDark, mk.g);
-    else col = uTrim;
+    else col = uBand;
     if (reg < 2.5 || reg > 4.5 && reg < 5.5) { vec2 k = vNormalMapUv * uSize * vec2(1500.0, 1150.0); col *= 1.0 - 0.12 * smoothstep(0.0022, 0.0008, w) * (0.5 - 0.5 * sin(k.x) * sin(k.y + 1.57 * step(0.0, sin(k.x * 0.5)))); }
     diffuseColor.rgb = col * (0.8 + 0.2 * smoothstep(0.1, 0.8, mk.r));`);
   s.fragmentShader = after(s.fragmentShader, 'roughnessmap_fragment', 'if (reg > 3.5 && reg < 4.5) { float part = vEx.x * 8.0 - 4.0; roughnessFactor = part < -0.1 ? 0.86 : part > 0.1 ? 0.30 : 0.42; } else if (reg > 5.5 && reg < 6.5) roughnessFactor = 0.62;');
@@ -192,7 +200,7 @@ export class Figure {
   /** kit: Trikot · look: Aussehen aus shared/roster.js · variant: sorgt dafür, dass nicht alle gleich jubeln und atmen */
   constructor(kit, number = '', look = defaultLook(0), { name = '', variant = 0 } = {}) {
     const col = () => ({ value: new THREE.Color() }), num = v => ({ value: v }); this.move = new THREE.Vector2(); this.tint = col(); this.tile = num(new THREE.Vector2()); this.hang = num(0); this.face = num(null);
-    this.u = { uJersey: col(), uDark: col(), uTrim: col(), uShorts: col(), uSock: col(), uGlove: col(), uBoot: col(), uAccent: col(), uNum: num(null), uMask: num(data.kitM), uShard: num(data.shard), uHasNum: num(0), uPat: num(0), uSize: num(data.meta.atlas), uMove: num(this.move) };
+    this.u = { uJersey: col(), uDark: col(), uTrim: col(), uShorts: col(), uSock: col(), uGlove: col(), uBoot: col(), uAccent: col(), uBand: col(), uNum: num(null), uMask: num(data.kitM), uShard: num(data.shard), uHasNum: num(0), uPat: num(0), uSize: num(data.meta.atlas), uMove: num(this.move) };
     this.cloth = new THREE.MeshStandardMaterial({ roughness: 0.82, side: THREE.DoubleSide, normalMap: data.kitN, normalScale: new THREE.Vector2(1.7, 1.7) }); this.cloth.userData.u = this.u; this.cloth.onBeforeCompile = kitShader; this.cloth.customProgramCacheKey = () => 'trikot';
     this.headMat = skin({ map: data.faces[0].map.value, normalMap: data.headN }, { uScalp: num(data.scalp), uTile: this.tile, uTint: this.tint }); this.hairMat = hair(data.hairT, { uHang: this.hang, uMove: num(this.move) }); this.trimMat = hair(data.hairT, { uHang: num(0), uMove: num(this.move) });
     const { list, top, by } = buildBones(data); this.b = by; this.root = new THREE.Group(); this.skeleton = new THREE.Skeleton(list, data.inv); this.body = new THREE.Group(); this.body.add(top); this.root.add(this.body); this.level = 0;
@@ -213,7 +221,7 @@ export class Figure {
   dress(look) {
     const [who, style, tint, boots, gear] = this.look = look, p = PLAYERS[who], g = GEAR[gear][1], shoe = BOOTS[boots], kit = this.kit, f = data.faces[who], natural = data.meta.faces[who].hair; f.load().then(() => { if (this.look?.[0] === who && !this.gone) this.headMat.map = f.map.value; }, e => console.warn(e)); this.headMat.map = f.map.value;
     this.meshes.body.material = data.skins[who]; this.tint.value.setRGB(...(TINT[tint][1] ?? natural)); this.hairMat.color.copy(this.tint.value); this.trimMat.color.setRGB(...natural); this.tile.value.set(style % 4, Math.floor(style / 4)); this.hang.value = HANG.includes(style) ? 1 : 0;
-    this.u.uBoot.value.set(shoe[2] ?? kit.boot); this.u.uAccent.value.set(shoe[3] ?? kit.accent);
+    this.mover.joy(CHEERS[look[5] || 0]?.[1]); this.u.uBand.value.set(g.col ?? kit.trim); this.u.uBoot.value.set(shoe[2] ?? kit.boot); this.u.uAccent.value.set(shoe[3] ?? kit.accent);
     this.parts = { body: ['body', p.build], kit: ['kit', p.build], boot: ['boot' + shoe[1]], head: ['head', who], hair: ['hair' + style], trim: ['trim' + who], long: (g.sleeve || kit.glove !== undefined) && ['long', p.build], glove: kit.glove !== undefined && ['glove'], band: g.band && ['band'], tape: g.tape && kit.glove === undefined && !g.sleeve && ['tape'] };
     this.size = p.tall / TALL; const w = this.size * WIDE[p.build]; this.body.scale.set(w, this.size, w); this.mover.size = w; this.b.head.scale.setScalar(this.size ** -0.6); for (const [bone, at, way] of this.arms) bone.position.copy(at).addScaledVector(way, SHOULDER[p.build]);      // kleine Spieler haben im Verhältnis größere Köpfe
     this.level = -1; this.detail(0);

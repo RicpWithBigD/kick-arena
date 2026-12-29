@@ -9,7 +9,7 @@ import { RANKED, rankCode } from '../shared/progress.js';
 
 const GROUP = 4, DOWN = 'Freunde sind gerade nicht verfügbar. Bitte später erneut versuchen.', GONE = 'Diese Einladung ist nicht mehr gültig', NOBODY = 'Spieler nicht gefunden';
 /** Höchstens so viele Aktionen je Zeitraum und Profil. Für einen Internetanschluss gilt das Vierfache, dort spielen vielleicht mehrere. */
-const LIMIT = { find: [30, 6e4], ask: [20, 36e5], inv: [20, 6e4], card: [60, 6e4], any: [120, 6e4], miss: [20, 6e5], name: [12, 6e4], reg: [60, 36e5], say: [8, 1e4], talk: [1000, 864e5], at: [240, 6e4], see: [90, 6e4], report: [6, 36e5], code: [20, 6e5], link: [12, 36e5], wipe: [6, 36e5], mod: [240, 6e4], login: [5, 9e5] }, NEW = 600;      // miss: unbekannte Spieler-IDs, gegen Durchprobieren · reg, NEW: neue Spieler je Stunde, je Anschluss (das Vierfache, viele Handys teilen sich eine Adresse) und insgesamt · say, talk: Chatnachrichten in zehn Sekunden und am Tag
+const LIMIT = { find: [30, 6e4], ask: [20, 36e5], inv: [20, 6e4], card: [60, 6e4], any: [120, 6e4], miss: [20, 6e5], name: [12, 6e4], reg: [60, 36e5], say: [8, 1e4], talk: [1000, 864e5], at: [240, 6e4], see: [90, 6e4], report: [6, 36e5], code: [20, 6e5], link: [12, 36e5], wipe: [6, 36e5], mod: [240, 6e4], login: [5, 9e5], season: [60, 6e4] }, NEW = 600;      // miss: unbekannte Spieler-IDs, gegen Durchprobieren · reg, NEW: neue Spieler je Stunde, je Anschluss (das Vierfache, viele Handys teilen sich eine Adresse) und insgesamt · say, talk: Chatnachrichten in zehn Sekunden und am Tag
 const plain = s => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 const live = r => !!r?.match && r.match.ph !== 'end', busy = c => !!c.room && (live(c.room) || ((c.room.ranked || !!c.room.cup) && !c.room.played)), own = r => !!r && !r.quick;      // own: private Lobby
 
@@ -28,7 +28,7 @@ export class Social {
   /** Wie jemand heißt und aussieht: zuerst die offene Verbindung, dann Freundesdaten, dann das Profil. */
   face(pid, l) {
     const p = this.profiles.faces.get(pid), f = this.friends.of(pid), c = l?.find(x => x.named) || l?.[0]; const rk = Math.max(-1, ...RANKED.map(m => rankCode(p?.r[m])));
-    return { id: this.profiles.tag(pid), name: (c?.named && c.name) || f.name || p?.name || 'Spieler', look: (c?.named && c.look) || f.look || p?.look || null, lv: p?.lv || 1, title: p?.title || '', rk };
+    return { id: this.profiles.tag(pid), name: (c?.named && c.name) || f.name || p?.name || 'Spieler', look: this.profiles.fit(pid, (c?.named && c.look) || f.look || p?.look || null), lv: p?.lv || 1, title: p?.title || '', rk };
   }
   known(pid) { return this.profiles.faces.has(pid) || this.friends.people.has(pid) || this.conns(pid).length > 0; }
 
@@ -51,7 +51,7 @@ export class Social {
 
   /** Wer einen Namen hat, wird dauerhaft angemeldet und ist ab dann über seine Spieler-ID zu finden, egal ob online. Vorher zeigt der Browser keine ID an. */
   async enroll(c) {
-    await this.profiles.ready; if (!c.named) return; const pid = c.pid, p = this.profiles.faces.get(pid); if (p && p.name === c.name && (!c.look || String(p.look) === String(c.look))) return;
+    await this.profiles.ready; if (!c.named) return; const pid = c.pid, p = this.profiles.faces.get(pid); if (p && p.name === c.name && (!c.look || String(p.look) === String(this.profiles.fit(pid, c.look)))) return;
     if (!p && !this.allow(c, 'reg')) return c.send?.('err', 'Gerade melden sich sehr viele neue Spieler an. Deine Spieler-ID bekommst du beim nächsten Öffnen.');
     if (await this.profiles.register(pid, c.name, c.look)) { this.full.add(pid); this.due = 0; if (!p) this.rooms.guard.newcomer(c); } else c.send?.('err', 'Deine Spieler-ID konnte nicht gespeichert werden. Bitte lade die Seite später neu.');
   }

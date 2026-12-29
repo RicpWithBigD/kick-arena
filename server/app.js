@@ -29,11 +29,11 @@ export function createApp(options = {}) {
   /** Zählt je Anschluss. Bei IPv6 gehört jemandem ein ganzes Netz, einzelne Adressen zu zählen wäre wirkungslos. */
   const source = req => { const ip = address(req, proxy); return network(ip) || ip; };
   const knock = ip => { const now = Date.now(), k = knocks.get(ip); if (!k || now - k.t > 60000) { if (knocks.size > 20000) knocks.clear(); knocks.set(ip, { t: now, n: 1 }); return true; } return ++k.n <= maxPerIp * KNOCKS; };
-  const profiles = new Profiles({ dir: dataDir, keep: keepData, log: options.log }), rooms = new Rooms({ ...options, cups: { dir: dataDir && path.join(dataDir, '.turniere'), ...options.cups }, social: { dir: dataDir && path.join(dataDir, '.freunde'), ...options.social }, chat: { dir: dataDir && path.join(dataDir, '.chat'), ...options.chat }, guard: { dir: dataDir && path.join(dataDir, '.schutz'), ...options.guard }, profiles }), born = performance.now(); profiles.open(); rooms.cups.open(); rooms.social.open(); rooms.chat.open(); rooms.guard.open();
+  const profiles = new Profiles({ dir: dataDir, keep: keepData, clock: options.clock, log: options.log }), rooms = new Rooms({ ...options, cups: { dir: dataDir && path.join(dataDir, '.turniere'), ...options.cups }, social: { dir: dataDir && path.join(dataDir, '.freunde'), ...options.social }, chat: { dir: dataDir && path.join(dataDir, '.chat'), ...options.chat }, guard: { dir: dataDir && path.join(dataDir, '.schutz'), ...options.guard }, season: { dir: dataDir && path.join(dataDir, '.saison'), ...options.season }, profiles }), born = performance.now(); profiles.open(); rooms.cups.open(); rooms.social.open(); rooms.chat.open(); rooms.guard.open(); rooms.seasons.open();
   const server = http.createServer((req, res) => {
     if (req.url === '/health?json') {                         // Auslastung für Lasttest und Betrieb, ohne persönliche Daten
       const c = process.cpuUsage(); res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-      res.end(JSON.stringify({ build, up: (performance.now() - born) / 1000, cpu: (c.user + c.system) / 1e6, mb: Math.round(process.memoryUsage().rss / 1048576), players: wss.clients.size, rooms: rooms.rooms.size, matches: rooms.active, suche: rooms.queue.report(), turniere: rooms.cups.report(), freunde: rooms.social.report(), chat: rooms.chat.stats(), schutz: rooms.guard.stats() })); return;
+      res.end(JSON.stringify({ build, up: (performance.now() - born) / 1000, cpu: (c.user + c.system) / 1e6, mb: Math.round(process.memoryUsage().rss / 1048576), players: wss.clients.size, rooms: rooms.rooms.size, matches: rooms.active, suche: rooms.queue.report(), turniere: rooms.cups.report(), freunde: rooms.social.report(), chat: rooms.chat.stats(), schutz: rooms.guard.stats(), saison: rooms.seasons.report() })); return;
     }
     if (proxy && req.headers['x-forwarded-proto'] === 'https') res.setHeader('Strict-Transport-Security', 'max-age=31536000');      // ab dem ersten Besuch nur noch verschlüsselt
     serve(req, res);
@@ -85,7 +85,7 @@ export function createApp(options = {}) {
   };
 
   return { http: server, rooms, profiles, wss, drain, close: async () => {
-    clearInterval(loop); clearInterval(beat); await rooms.cups.flush(); await profiles.flush(); await rooms.cups.flush(); await rooms.social.flush(); await rooms.chat.flush(); await rooms.guard.flush();
+    clearInterval(loop); clearInterval(beat); await rooms.cups.flush(); await profiles.flush(); await rooms.cups.flush(); await rooms.social.flush(); await rooms.chat.flush(); await rooms.guard.flush(); await rooms.seasons.flush();
     await new Promise(done => { for (const ws of wss.clients) ws.terminate(); wss.close(() => { server.closeAllConnections(); server.close(() => done()); }); });
   } };
 }

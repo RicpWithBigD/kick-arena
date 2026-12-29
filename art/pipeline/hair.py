@@ -30,6 +30,8 @@ STYLES = {
     'zoepfe': dict(vol=.0008, sides=.0006, n=0, rows=11, dark=.88, nocap=1),
     'dutt': dict(flow='knot', mess=.22, vol=.0055, sides=.0040, n=(300, 260), top=(.055, .080, .0030, .0160), side=(.050, .070, .0026, .0150), clump=.45, bun=1),
     'lang': dict(flow='back', vol=.0110, sides=.0070, n=(280, 300), top=(.19, .25, .0130, .0190), side=(.17, .22, .0100, .0180), clump=.60, long=1, wave=.32, hang=1),
+    'undercut': dict(flow='part', part=.034, vol=.0150, sides=.0008, n=(300, 320), top=(.075, .100, .0090, .0170), side=(.004, .006, .0010, .0085), quiff=.012, clump=.66, wave=.18, fade=.40, **{'from': .004}, to=.064, dark=.90),
+    'lockenmaehne': dict(flow='crown', vol=.0260, sides=.0200, n=(330, 520), top=(.055, .080, .0150, .0150), side=(.070, .105, .0130, .0150), curl='lock', clump=.15, line=-.003, dark=.88),
 }
 
 
