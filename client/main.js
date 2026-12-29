@@ -3,9 +3,12 @@ import { World, css } from './world.js';
 import { VENUES, cleanVenue, pickVenue } from '../shared/venues.js';
 import { LOOKS } from './venues.js';
 import { KITS, OPEN, getKit, pickKits, cleanKit, cleanNumber } from '../shared/kits.js';
-import { PLAYERS, HAIR, TINT, BOOTS, GEAR, BUILD, cleanLook, defaultLook, CHEERS, AVATARS, FRAMES, EMBLEMS, BADGE, PART, dressRoster } from '../shared/roster.js';
+import { PLAYERS, HAIR, TINT, BOOTS, GEAR, FACE, NECK, LIMB, BUILD, cleanLook, defaultLook, CHEERS, AVATARS, FRAMES, EMBLEMS, BADGE, PART, dressRoster } from '../shared/roster.js';
+import { WARE } from '../shared/shop.js';
 import { PRIZE, allowed, fitKit, fitLook, passOf } from '../shared/season.js';
 import { createPass } from './pass.js';
+import { createShop } from './shop.js';
+import { wearing } from './season.js';
 import { avatar, emblem, shirt } from './crests.js';
 import { loadFigures, loadRest } from './figure.js';
 import { loadTextures } from './stadium.js';
@@ -35,7 +38,7 @@ import { boardView, tiersView, rankCard, achieveView, overview, titleOptions, ne
 
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const store = { get(k, d) { try { return localStorage.getItem('ka_' + k) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('ka_' + k, v); } catch { /* egal */ } } };
-const opt = { volume: +store.get('volume', 0.7), fx: +store.get('fx', 1), crowd: +store.get('crowd', 0.8), quality: store.get(phone ? 'quality_m' : 'quality', phone ? 'auto' : 'high'), perf: phone && store.get('perf', '0') === '1', camera: store.get('camera', 'chase'), level: +store.get('level', 1), kit: cleanKit(+store.get('kit', 0)), nr: cleanNumber(+store.get('nr', 10)) || 10, venue: cleanVenue(+store.get('venue', 0)), rival: +store.get('rival', -1), bots: +store.get('vs', 0) ? 1 : 0, lobbyMode: store.get('lobbyMode', '1') };
+const opt = { volume: +store.get('volume', 0.7), fx: +store.get('fx', 1), crowd: +store.get('crowd', 0.8), quality: store.get(phone ? 'quality_m' : 'quality', phone ? 'auto' : 'high'), perf: phone && store.get('perf', '0') === '1', camera: store.get('camera', 'chase'), level: +store.get('level', 1), kit: cleanKit(+store.get('kit', 0)), nr: cleanNumber(+store.get('nr', 10)) || 10, eq: +store.get('eq', 0) || 0, tag: store.get('tag', ''), venue: cleanVenue(+store.get('venue', 0)), rival: +store.get('rival', -1), bots: +store.get('vs', 0) ? 1 : 0, lobbyMode: store.get('lobbyMode', '1') };
 if (!(opt.rival < OPEN) || !KITS[opt.rival]) opt.rival = -1;
 const any = n => Math.floor(Math.random() * n), saved = k => { try { return JSON.parse(store.get(k, 'null')); } catch { return null; } };
 opt.look = cleanLook(saved('look')); if (!opt.look) { opt.look = defaultLook(any(PLAYERS.length)); store.set('look', JSON.stringify(opt.look)); }      // wer noch nichts gewählt hat, bekommt einen Spieler zugelost
@@ -58,10 +61,10 @@ const wipe = () => { if (calm.matches) return; const e = $('#wipe'); e.classList
 const PLACE = { kit: 'kit', game: 'game', lobby: 'line', versus: 'versus', result: 'end', cup: 'cup' }, place = n => PLACE[n] || 'home';
 function show(name) {
   const old = screen; if (old === 'kit' && name !== 'kit') world?.showcase(null); if (place(old) !== place(name)) veil(); screen = name;
-  if (old === 'cup' && name !== 'cup') { cupSend('away'); pickCup(''); } for (const s of ['main', 'play', 'season', 'friends', 'cups', 'cupnew', 'cup', 'lobby', 'versus', 'rank', 'profile', 'options', 'result', 'kit']) $('#' + s).classList.toggle('on', s === name); $('#hud').classList.toggle('on', name === 'game'); input.playing = name === 'game'; if (name !== 'game') pause(false); draw(name); drawSeek(); drawCall(); pals.tellAt(); pals.drawInv(); pals.drawPick(); chat.moved(); fair.moved(); cast();
+  if (old === 'cup' && name !== 'cup') { cupSend('away'); pickCup(''); } for (const s of ['main', 'play', 'season', 'shop', 'friends', 'cups', 'cupnew', 'cup', 'lobby', 'versus', 'rank', 'profile', 'options', 'result', 'kit']) $('#' + s).classList.toggle('on', s === name); $('#hud').classList.toggle('on', name === 'game'); input.playing = name === 'game'; if (name !== 'game') pause(false); draw(name); drawSeek(); drawCall(); pals.tellAt(); pals.drawInv(); pals.drawPick(); chat.moved(); fair.moved(); cast();
 }
 let veilT = 0; const veil = () => { if (calm.matches) return; const e = $('#veil'); e.classList.remove('on'); void e.offsetWidth; e.classList.add('on'); clearTimeout(veilT); veilT = setTimeout(() => e.classList.remove('on'), 900); };
-const draw = name => { ({ main: drawMain, season: pass.open, play: drawPlay, friends: drawFriends, cups: openCups, cupnew: drawCupNew, cup: drawCup, lobby: drawLobby, versus: drawVersus, rank: openRank, profile: drawProfile, result: drawResult })[name]?.(); };
+const draw = name => { ({ main: drawMain, season: pass.open, shop: shop.open, play: drawPlay, friends: drawFriends, cups: openCups, cupnew: drawCupNew, cup: drawCup, lobby: drawLobby, versus: drawVersus, rank: openRank, profile: drawProfile, result: drawResult })[name]?.(); };
 /** Trikots in der Lobby. Hat ein Team noch keinen Menschen, steht seine Farbe erst beim Anpfiff fest (null). */
 const lobbyKits = () => { const w = [0, 1].map(t => lobby.players.find(p => p.team === t)?.kit ?? null); return w.includes(null) ? w.map(k => (k === null ? null : k * 2)) : pickKits(...w); };
 /** Wer im Menü zu sehen ist. */
@@ -74,6 +77,7 @@ function cast() {
   else if (screen === 'cup') { const c = cup?.st === 'end' && cupView() === 3 ? champion(cup.rounds) : -1; world.stage.show(c >= 0 ? 'cup' : 'trophy', c < 0 ? [] : cup.teams[c].m.map(p => { const look = cleanLook(p.look) || defaultLook(0); return { kit: cleanKit(cup.teams[c].m[0].kit) * 2, nr: p.nr || PLAYERS[look[0]].nr, name: p.name, look, act: POSE.win }; })); }
   else if (screen === 'result') world.stage.show('result', res.cast.map(r => ({ ...r, act: POSE.win })));
   else if (screen === 'season') { const m = pass.model(); world.stage.show(m.shot, [{ ...own, kit: m.kit * 2, look: m.look, act: m.cheer ? POSE.win : POSE.hands, turn: Math.PI - 0.3 }]); }
+  else if (screen === 'shop') { const m = shop.model(); world.stage.show(m.shot, [{ ...own, kit: m.kit * 2, look: m.look, act: m.cheer ? POSE.win : POSE.hands, turn: Math.PI - 0.3 }]); }
   else if (screen === 'friends' && pals.face) { const f = pals.face, look = cleanLook(f.look) || defaultLook(0); world.stage.show('friends', [{ kit: own.kit, nr: PLAYERS[look[0]].nr, name: f.name, look, act: POSE.hands, turn: Math.PI - 0.2 }]); }
   else world.stage.show(screen, [screen === 'profile' ? { ...own, act: POSE.hands, turn: Math.PI - 0.35 } : { ...own, ball: 1, band: 1 }]);
 }
@@ -236,9 +240,9 @@ const net = new Net({
   },
   hi(d) { const have = store.get('key', ''); if (d.key && have !== d.key && /^[0-9a-f]{48}$/.test(have)) return void setTimeout(() => net.renew());      // zwei Tabs beim ersten Besuch: Der zuerst gespeicherte Schlüssel gilt, sonst hätte dieser Tab eine ID, die morgen niemand mehr hat.
     if (d.key) store.set('key', d.key); pals.hello(); chat.hello(); }, reported: d => fair.on.reported(d), care: d => fair.on.care(d), chats: d => chat.on.chats(d), msg: d => chat.on.msg(d), sent: d => chat.on.sent(d), chatno: d => chat.on.chatno(d), thread: d => chat.on.thread(d), chatat: d => chat.on.chatat(d), social: d => pals.on.social(d), pals: d => pals.on.pals(d), invites: d => pals.on.invites(d), group: d => pals.on.group(d), found: d => pals.on.found(d), card: d => pals.on.card(d),
-  season: d => pass.on(d), me(d) {
-    pass.clock(d); profile = d; if (d.last?.cup) { prize = d.last; if (screen === 'cup') drawCup(); } else if (d.last) gained = d.last; myLv = levelOf(d.xp).lv; store.set('xp', d.xp); myOwn = d.own || {}; store.set('own', JSON.stringify(myOwn)); const fit = fitLook(opt.look, myLv, myOwn), k = fitKit(opt.kit, myOwn); if (fit !== opt.look || k !== opt.kit) { opt.look = fit; opt.kit = k; store.set('look', JSON.stringify(fit)); store.set('kit', k); }
-    if (!$('#name').value && d.name) { $('#name').value = d.name; store.set('name', d.name); pals.hello(); } if (screen === 'season') pass.draw(); else if (screen !== 'game') draw(screen); },
+  season: d => pass.on(d), shop: d => shop.on(d), gear(d) { if (d.at > opt.eq) { opt.eq = d.at; store.set('eq', d.at); } }, me(d) {
+    pass.clock(d); profile = d; adopt(d); if (d.last?.cup) { prize = d.last; if (screen === 'cup') drawCup(); } else if (d.last) gained = d.last; myLv = levelOf(d.xp).lv; store.set('xp', d.xp); myOwn = d.own || {}; store.set('own', JSON.stringify(myOwn)); const fit = fitLook(opt.look, myLv, myOwn), k = fitKit(opt.kit, myOwn); if (fit !== opt.look || k !== opt.kit) { opt.look = fit; opt.kit = k; store.set('look', JSON.stringify(fit)); store.set('kit', k); }
+    if (!$('#name').value && d.name) { $('#name').value = d.name; store.set('name', d.name); pals.hello(); } if (screen === 'season') pass.draw(); else if (screen === 'shop') shop.draw(); else if (screen !== 'game') draw(screen); },
   top(d) { if (d.mode === ladder.mode) { ladder.data = d; if (screen === 'rank') drawRank(); } },
   link(d) { $('#linkOut').innerHTML = `<b>${esc(d.code)}</b> gilt 10 Minuten`; },
   key(d) { store.set('key', d.key); store.set('name', ''); $('#name').value = ''; lobby = null; net.renew(); say('Profil übernommen'); },
@@ -265,13 +269,13 @@ async function invited() {
   q.delete('code'); history.replaceState(null, '', location.pathname + (q.size ? '?' + q : '')); $('#code').value = c;      // beim Neuladen nicht noch einmal beitreten
   if (await net.ready() && !lobby && !game) { cupWant = c; cupGo = 1; join({ kind: 'code', code: c }); }
 }
-async function join(d) { if (!await net.ready()) { say('Server nicht erreichbar. Solo-Modus funktioniert trotzdem.'); return; } lobby = null; net.send('join', { ...d, name: playerName(), pad: input.pad() ? 1 : 0, kit: opt.kit, nr: opt.nr, look: opt.look }); }
+async function join(d) { if (!await net.ready()) { say('Server nicht erreichbar. Solo-Modus funktioniert trotzdem.'); return; } lobby = null; net.send('join', { ...d, name: playerName(), pad: input.pad() ? 1 : 0, kit: opt.kit, nr: opt.nr, look: opt.look, eq: opt.eq }); }
 
 // ---------- Gegnersuche ----------
 /** In die Warteschlange der Rangliste. duo: gemeinsam mit dem Mitspieler aus der Lobby */
 async function search(mode, duo = 0) {
   if (seek && seek.mode === mode && !duo) return say('Die Suche läuft schon'); if (!await net.ready()) return say('Server nicht erreichbar. Solo-Modus funktioniert trotzdem.');
-  if (!duo) lobby = null; net.send('seek', { mode, duo, name: playerName(), pad: input.pad() ? 1 : 0, kit: opt.kit, nr: opt.nr, look: opt.look }); if (screen === 'result') show('play');
+  if (!duo) lobby = null; net.send('seek', { mode, duo, name: playerName(), pad: input.pad() ? 1 : 0, kit: opt.kit, nr: opt.nr, look: opt.look, eq: opt.eq }); if (screen === 'result') show('play');
 }
 function endSeek() { if (!seek) return; seek = null; document.title = 'Kick Arena'; drawSeek(); if (screen === 'play') drawPlay(); }
 function drawSeek() {
@@ -304,7 +308,7 @@ function drawLobby() {
 // ---------- Turniere ----------
 const saveNew = { mode: '1', size: 8, open: 0, how: 'los', solo: 0, ...saved('cupnew') }, wide = matchMedia('(min-width: 900px)');
 let cup = null, cups = null, mycup = null, prize = null, cupWant = '', cupGo = 0, cupLeft = '', cupTab = 0, cupPick = '', cupTick = 0, cupHtml = {}, cupPage = -1, cupSeen = '';      // cup: angezeigtes Turnier, mycup: das eigene laufende, cupWant: Code, auf dessen Antwort gewartet wird
-const cupSend = (a, d) => net.send('cup', { a, ...d }), who = () => ({ name: playerName(), pad: input.pad() ? 1 : 0, kit: opt.kit, nr: opt.nr, look: opt.look });
+const cupSend = (a, d) => net.send('cup', { a, ...d }), who = () => ({ name: playerName(), pad: input.pad() ? 1 : 0, kit: opt.kit, nr: opt.nr, look: opt.look, eq: opt.eq });
 const cupView = () => (cupTab < 0 ? (cup?.st === 'end' ? 3 : 0) : cupTab);      // -1: Der Stand entscheidet, am Ende kommt die Siegerehrung
 /** Turnier öffnen, auch über den Code eines Teams */
 async function toCup(code) { if (!await net.ready()) return say('Server nicht erreichbar'); if (game && !game.solo) idle(); lobby = null; cupWant = code; cupGo = 1; cupPage = -1; cupTab = -1; cupSend('see', { code }); }
@@ -319,7 +323,7 @@ function gotCup(d) {
 function openCups() { net.ready().then(() => cupSend('list')); drawCups(); }
 /** Nur neu zeichnen, was sich geändert hat: Sonst verschwinden Knöpfe unter dem Finger und die Liste springt. */
 function put(id, h) { if (cupHtml[id] === h && $(id).innerHTML) return false; cupHtml[id] = h; $(id).innerHTML = h; faces(id); return true; }
-function faces(id) { if (world) { world.modelKit = opt.kit * 2; for (const i of $$(id + ' img[data-look]')) { const l = cleanLook(i.dataset.look.split('.').map(Number)) || defaultLook(0), src = world.thumb(l, i.dataset.kind || 'head', u => { i.src = u; }, i); if (src) i.src = src; } } }
+function faces(id) { if (world) { world.modelKit = opt.kit * 2; for (const i of $$(id + ' img[data-look]')) { const l = cleanLook(i.dataset.look.split('.').map(Number)) || defaultLook(0), src = world.thumb(l, i.dataset.kind || 'head', u => { i.src = u; }, i, i.dataset.kit ? +i.dataset.kit : undefined); if (src) i.src = src; } } }
 function drawCups() { put('#cupsBody', net.online || cups ? cupsView(cups) : '<p class="empty">Turniere erscheinen, sobald der Server erreichbar ist.</p>'); }
 function drawCupNew() {
   const n = saveNew, two = n.mode === '2'; for (const k of ['Mode', 'Size', 'Open', 'How', 'Partner']) $$(`#cup${k} button`).forEach(b => { const [, key, v] = /:(\w+)\.(\w+)/.exec(b.dataset.a); b.classList.toggle('on', String(n[key]) === v); });
@@ -351,7 +355,7 @@ $('#cupBody').addEventListener('pointerover', e => { const t = e.target.closest(
 // ---------- Startseite, Moduswahl, Profil, Ergebnis ----------
 const mark = (id, i) => $$(`#${id} button`).forEach((b, k) => b.classList.toggle('on', k === i));
 function drawMain() {
-  const name = $('#name').value.trim() || 'Dein Profil'; pass.nav();
+  const name = $('#name').value.trim() || 'Dein Profil'; pass.nav(); shop.nav();
   $('#chip').innerHTML = `<span class="ava">${portrait({ look: opt.look })}</span><b>${esc(name)}${crest({ look: opt.look })}</b>${levelBar(profile?.xp || 0)}${(c => (c < 0 ? '' : badge(c)))(Math.max(-1, ...RANKED.map(m => rankCode(profile?.r[m]))))}`; faces('#chip');
   { const e = $('#cupNav'), on = inCup(mycup); e.classList.toggle('hot', on); e.querySelector('small').textContent = !on ? 'K.-o.-Cups für Freunde und alle' : mycup.st === 'join' ? `Angemeldet: ${mycup.name}` : `${roundName(mycup.me.r, mycup.rounds.length)}: ${mycup.name}`; } pals.drawNav();
   const on = profile?.hist?.length, h = on ? profile.hist : soloStats.hist, l = h[0]; $('#form').innerHTML = !l ? '' : `<p>${on ? 'Letzte Online-Spiele' : 'Letzte Solo-Spiele'}</p><div class="run">${h.slice(0, 5).map(r => `<i class="${r.w ? 'w' : ''}">${r.w ? 'S' : 'N'}</i>`).join('')}</div><strong>${l.sc[0]} : ${l.sc[1]}</strong><p>${l.w ? 'Sieg' : 'Niederlage'}${l.vs.length ? ' gegen ' + l.vs.map(esc).join(' & ') : ''}</p>`;
@@ -384,15 +388,15 @@ function drawResult() {
   const mine = lobby?.players.find(p => p.id === net.id), b = $('#againBtn'); b.textContent = r.solo ? 'Noch einmal' : 'Revanche'; b.style.display = r.solo || lobby ? '' : 'none'; b.disabled = !r.solo && (!!mine?.again || (r.ranked && lobby?.players.length < lobby?.size)); $('#toLobby').style.display = lobby || r.ranked ? '' : 'none'; $('#toLobby').textContent = r.ranked ? (mine?.duo ? 'Zum Team' : 'Neuer Gegner') : 'Zur Lobby'; $('#resLive').textContent = r.solo ? '' : lobby ? rematchLine(lobby, net.id) : 'Die Lobby ist geschlossen';
 }
 /** Zurück mit Esc, der Taste B am Controller oder dem Pfeil oben links. Lobby und Ergebnis verlässt man nur bewusst über die Knöpfe. */
-function back() { if (seek?.st === 'found') return; if (pass.back()) return; if (fair.back()) return; if (chat.back()) return; if (cupPick) return pickCup(''); if (pals.back()) return; if (['cup', 'cupnew'].includes(screen)) return show('cups'); if ($('#options').classList.contains('on')) closeOptions(); else if (screen === 'kit') act.kitDone(); else if (['play', 'season', 'friends', 'cups', 'rank', 'profile'].includes(screen)) show('main'); else if (screen === 'lobby' && lobby?.quick) toMenu(); }
+function back() { if (seek?.st === 'found') return; if (pass.back()) return; if (fair.back()) return; if (chat.back()) return; if (cupPick) return pickCup(''); if (pals.back()) return; if (['cup', 'cupnew'].includes(screen)) return show('cups'); if ($('#options').classList.contains('on')) closeOptions(); else if (screen === 'kit') act.kitDone(); else if (screen === 'shop') { const to = shop.home(); shop.leave(); if (to === 'kit') act.kits(); else show(to); } else if (['play', 'season', 'friends', 'cups', 'rank', 'profile'].includes(screen)) show('main'); else if (screen === 'lobby' && lobby?.quick) toMenu(); }
 /** Löschen erst beim zweiten Druck. */
-function sure(id, f, ask = 'Wirklich löschen? Nicht umkehrbar') { const b = $(id); if (b.dataset.sure) { delete b.dataset.sure; b.textContent = b.dataset.was; f(); return; } b.dataset.was = b.textContent; b.dataset.sure = 1; b.textContent = ask; setTimeout(() => { if (b.dataset.sure) { delete b.dataset.sure; b.textContent = b.dataset.was; } }, 5000); }
+function sure(id, f, ask = 'Wirklich löschen? Nicht umkehrbar') { const b = $(id); if (b.dataset.sure) { delete b.dataset.sure; b.innerHTML = b.dataset.was; f(); return; } b.dataset.was = b.innerHTML; b.dataset.sure = 1; b.textContent = ask; setTimeout(() => { if (b.dataset.sure) { delete b.dataset.sure; b.innerHTML = b.dataset.was; } }, 5000); }
 
 // ---------- Umkleide: Spieler, Frisur, Ausrüstung, Trikot ----------
 let away = 0, kitBefore = 'main', tab = 'who', focus = 0;      // focus: 0 ganze Figur, 1 Kopf, 2 Schuhe
 const glow = c => '#' + c.map(v => Math.round(255 * Math.min(1, 1.055 * (v * 1.5) ** (1 / 2.4) - 0.055)).toString(16).padStart(2, '0')).join('');
 /** Steht das zur Wahl? Was es nur in anderen Saisons gibt und man nicht hat, erscheint gar nicht erst. */
-const offer = (kind, i) => { const k = `${kind}:${i}`; return !PRIZE.has(k) || !!myOwn[k] || (!!profile && passOf(profile.s.n).some(q => q[0] === kind && q[1] === i)); };
+const offer = (kind, i) => { const k = `${kind}:${i}`; return WARE.has(k) ? !!myOwn[k] : !PRIZE.has(k) || !!myOwn[k] || (!!profile && passOf(profile.s.n).some(q => q[0] === kind && q[1] === i)); };
 const lockOf = (kind, i) => (allowed(kind, i, myLv, myOwn) ? '' : PRIZE.has(`${kind}:${i}`) ? `Saison, Stufe ${PRIZE.get(`${kind}:${i}`)[1]}` : `Stufe ${BOOTS[i][4]}`), lockNote = t => `<small>${icon('lock')}${t}</small>`;
 /** Profilbild, Rahmen und Emblem */
 function faceCards() {
@@ -407,14 +411,20 @@ function cards(part, names, kind, notes) {
 function drawKits() {
   world.showcase(opt.kit * 2 + away, opt.nr, opt.look, $('#name').value.trim() || PLAYERS[opt.look[0]].name); world.jobs.length = 0; $('#kit').dataset.tab = tab; $$('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.a === 'tab:' + tab)); const l = $('#kits'), at = l.dataset.tab === tab ? l.scrollLeft : null; l.dataset.tab = tab;
   l.innerHTML = tab === 'who' ? cards(0, PLAYERS.map(p => p.name), 'head', PLAYERS.map(p => `${p.tall.toFixed(2).replace('.', ',')} m<br>${BUILD[p.build]}`))
-    : tab === 'hair' ? cards(1, HAIR, 'head') : tab === 'gear' ? `<h2>Schuhe</h2>${cards(3, BOOTS.map(b => b[0]), 'feet')}<h2>Zubehör</h2>${cards(4, GEAR.map(g => g[0]), 'body')}`
+    : tab === 'hair' ? cards(1, HAIR, 'head') : tab === 'gear' ? `<h2>Schuhe</h2>${cards(3, BOOTS.map(b => b[0]), 'feet')}<h2>Zubehör</h2>${cards(4, GEAR.map(g => g[0]), 'body')}${[['Gesicht', PART.face, FACE, 'head'], ['Hals', PART.neck, NECK, 'head'], ['Arme und Beine', PART.limb, LIMB, 'body']].map(([h, part, l, kind]) => (l.some((_, i) => myOwn[`${Object.keys(PART)[part]}:${i}`]) ? `<h2>${h}</h2>${cards(part, l.map(q => q[0]), kind)}` : '')).join('')}`
     : tab === 'cheer' ? cards(5, CHEERS.map(c => c[0]), 'cheer') : tab === 'face' ? faceCards()
     : KITS.map((k, i) => { if (!offer('kit', i)) return ''; const shut = lockOf('kit', i); return `<button data-a="kit:${i}" class="${i === opt.kit ? 'on' : ''}${shut ? ' shut' : ''}" aria-pressed="${i === opt.kit}" ${shut ? 'disabled' : ''}>${shirt(k[away])}<span>${k[0].name}</span>${shut ? lockNote(shut) : ''}</button>`; }).join(''); if (tab === 'face') faces('#kits');
   world.modelAct = tab === 'cheer' ? POSE.win : 0; $('#tints').innerHTML = TINT.map(([n, c], i) => (!offer('tint', i) || lockOf('tint', i) ? '' : `<button data-a="look:2.${i}" class="${i === opt.look[2] ? 'on' : ''}" aria-label="Haarfarbe ${n}" title="${n}" aria-pressed="${i === opt.look[2]}">${c ? `<i style="background:${glow(c)}"></i>` : n}</button>`)).join('');
   $$('#kitSide button').forEach((b, i) => b.classList.toggle('on', i === away));
   if (phone) { const b = l.querySelector('.on'); l.scrollTo({ left: at ?? (b ? b.offsetLeft - l.offsetLeft - (l.clientWidth - b.offsetWidth) / 2 : 0) }); }
 }
-const saveKit = () => { store.set('kit', opt.kit); store.set('nr', opt.nr); store.set('rival', opt.rival); store.set('look', JSON.stringify(opt.look)); net.send('set', { kit: opt.kit, nr: opt.nr, look: opt.look }); };
+let dressedAt = -1e4;      // eben selbst umgezogen: Eine Antwort des Servers, die noch unterwegs war, überschreibt das nicht
+const saveKit = () => { dressedAt = performance.now(); store.set('kit', opt.kit); store.set('nr', opt.nr); store.set('rival', opt.rival); store.set('look', JSON.stringify(opt.look)); net.send('set', { kit: opt.kit, nr: opt.nr, look: opt.look }); };
+/** Ausrüstung aus dem Profil übernehmen, wenn sie dort neuer ist als hier: Dann hat man sich auf einem anderen Gerät umgezogen. Bei einem anderen Profil gilt immer dessen Stand. */
+function adopt(d) {
+  if (d.tag && d.tag !== opt.tag) { if (opt.tag) opt.eq = 0; opt.tag = d.tag; store.set('tag', d.tag); } const g = d.gear, look = cleanLook(g?.look); if (!look || !(g.at > opt.eq) || performance.now() - dressedAt < 1500) return;
+  opt.look = look; opt.kit = cleanKit(g.kit); opt.nr = cleanNumber(g.nr) || opt.nr; opt.eq = g.at; for (const k of ['kit', 'nr', 'eq']) store.set(k, opt[k]); store.set('look', JSON.stringify(look)); if (!game) world?.colors(pickKits(opt.kit, opt.rival < 0 ? null : opt.rival)); if (screen === 'kit') drawKits(); else cast();
+}
 
 // ---------- Menüs ----------
 let before = 'main';
@@ -432,25 +442,29 @@ function closeOptions() { if (input.capture) input.finish(false); if (before ===
 const drawLevel = () => $$('#level button').forEach(b => b.classList.toggle('on', +b.dataset.a.slice(6) === opt.level));
 /** Freunde, Gruppe und Einladungen (friends.js) */
 const pals = createFriends({ kept: () => !!store.get('key', ''),
-  net, say, sure, put, sound, phone, who, show, cast, name: () => $('#name').value.trim(), look: () => ({ pad: input.pad() ? 1 : 0, kit: opt.kit, nr: opt.nr, look: opt.look }), screen: () => screen, seek: () => seek, solo: () => !!game?.solo && screen === 'game',
+  net, say, sure, put, sound, phone, who, show, cast, name: () => $('#name').value.trim(), look: () => ({ pad: input.pad() ? 1 : 0, kit: opt.kit, nr: opt.nr, look: opt.look, eq: opt.eq }), screen: () => screen, seek: () => seek, solo: () => !!game?.solo && screen === 'game',
   lobby: () => (lobby && !lobby.quick && !lobby.ranked && !lobby.cup ? lobby : null), busy: () => (!!game && !game.solo) || screen === 'versus' || seek?.st === 'found', enter: () => { enterT = performance.now() + 6000; }, group: () => { if (screen === 'play') drawPlay(); chat.redraw(); }, unread: id => chat.unread(id), unreadGroup: () => chat.count('g'),
 });
 /** Chat (chat.js) */
 const chat = createChat({ net, say, sure, put, sound, phone, show, pals, screen: () => screen, online: () => !!game && screen === 'game' && net.online, paused: () => paused, lobby: () => (lobby && !lobby.quick && !lobby.ranked && !lobby.cup ? lobby : null), still: () => { input.keys = {}; input.hits = {}; input.charge = 0; }, taken: c => Object.values(input.binds.keys).some(l => l.includes(c)) });
 /** Melden und Hinweise der Moderation (fair.js) */
 const fair = createFair({ net, say, put, phone, sound, pals, chat, show, name: () => $('#name').value.trim(), screen: () => screen, res: () => res, busy: () => !!game || screen === 'versus' || seek?.st === 'found' });
+/** Ein Teil an- oder ablegen: Trikot, Titel oder eine Stelle im Aussehen */
+function wearItem([kind, i]) { if (kind === 'title') { net.send('title', { id: i }); if (profile) profile.title = i; return; } if (kind === 'kit') opt.kit = i; else opt.look = wearing(opt.look, [kind, i]); saveKit(); world.colors(pickKits(opt.kit, opt.rival < 0 ? null : opt.rival)); pals.hello(); }
 /** Saison (pass.js) */
 const pass = createPass({ net, say, put, sound, show, cast, calm: () => calm.matches, screen: () => screen, profile: () => profile, own: () => ({ look: opt.look, kit: opt.kit, title: profile?.title || '' }), confetti: () => { if (!calm.matches && SHOTS[world?.stage.name]) world.stage.confetti(['#1f6bff', '#c8ff3d']); },
-  wear: ([kind, i]) => { if (kind === 'title') { net.send('title', { id: i }); if (profile) profile.title = i; return; } if (kind === 'kit') opt.kit = i; else opt.look = opt.look.map((v, k) => (k === PART[kind] ? i : v)); saveKit(); world.colors(pickKits(opt.kit, opt.rival < 0 ? null : opt.rival)); pals.hello(); },
+  wear: wearItem, hoard: () => shop.enter(1, 'season'),
 });
+/** Shop und Inventar (shop.js) */
+const shop = createShop({ net, say, sure, put, sound, show, cast, screen: () => screen, profile: () => profile, level: () => myLv, now: () => pass.now(), own: () => ({ look: opt.look, kit: opt.kit, title: profile?.title || '' }), wear: wearItem, reveal: l => pass.reveal(l), spin: (v, more) => { if (world) world.stage.spin = more ? world.stage.spin + v : v; } });
 const act = {
-  ...pass.act, ...pals.act, ...chat.act, ...fair.act, quick: m => (RANKED.includes(m) ? search(m) : join({ kind: 'quick', mode: m })), unseek: () => net.send('unseek'), accept: v => seek?.id && net.send('accept', { id: seek.id, yes: +v }), practice: () => seek && solo(seek.mode), seekDuo: () => search('2', 1), create: () => join({ kind: 'create', mode: opt.lobbyMode }), go: show, back, against: v => { opt.bots = +v; store.set('vs', v); if (screen === 'play') drawPlay(); else show('play'); }, pick: m => (opt.bots ? solo(m) : act.quick(m)), newMode: m => { opt.lobbyMode = m; store.set('lobbyMode', m); drawFriends(); },
+  goods: v => shop.enter(+v, screen), ...shop.act, ...pass.act, ...pals.act, ...chat.act, ...fair.act, quick: m => (RANKED.includes(m) ? search(m) : join({ kind: 'quick', mode: m })), unseek: () => net.send('unseek'), accept: v => seek?.id && net.send('accept', { id: seek.id, yes: +v }), practice: () => seek && solo(seek.mode), seekDuo: () => search('2', 1), create: () => join({ kind: 'create', mode: opt.lobbyMode }), go: show, back, against: v => { opt.bots = +v; store.set('vs', v); if (screen === 'play') drawPlay(); else show('play'); }, pick: m => (opt.bots ? solo(m) : act.quick(m)), newMode: m => { opt.lobbyMode = m; store.set('lobbyMode', m); drawFriends(); },
   bot: v => net.send('set', { bot: v.split('.').map(Number) }), kick: id => net.send('kick', { id }), lobbyLevel: l => net.send('set', { level: +l }), board: m => { ladder.mode = m; ladder.data = null; ladder.view = 0; if (screen === 'rank') { ask(); drawRank(); } else show('rank'); }, ranks: v => { ladder.view = +v; $('#rankBody').scrollTop = 0; drawRank(); }, page: p => { ask(p === 'me' ? p : +p); $('#rankBody').scrollTop = 0; }, stats: v => { profTab = +v; $('#profBody').scrollTop = 0; drawProfile(); },
   link: () => (net.online ? net.send('link') : say('Server nicht erreichbar')), secret, claim: () => { const c = $('#claimCode').value.trim(), k = /^(?:KA-)?([0-9a-f]{48})$/i.exec(c)?.[1].toLowerCase(); if (c.length === 8 || k) { const go = () => net.send('claim', k ? { key: k } : { code: c }); if (profile?.xp) sure('#claimBtn', go, 'Ersetzt das Profil auf diesem Gerät. Weiter?'); else go(); } else say('Ein Code hat 8 Zeichen, ein Schlüssel beginnt mit KA-'); }, wipe: () => sure('#wipeBtn', () => { if (!net.online) return say('Server nicht erreichbar'); net.send('wipe'); $('#name').value = ''; store.set('name', ''); pals.hello(); }), wipeSolo: () => sure('#wipeSoloBtn', () => { soloStats = emptyStats(); store.set('solo', '{}'); drawProfile(); }),
   code: () => { const c = $('#code').value.trim().toUpperCase(); cupWant = c; cupGo = 1; if (c.length === 6) join({ kind: 'code', code: c }); else say('Der Code hat 6 Zeichen'); },
   kits: () => { kitBefore = screen; away = 0; tab = 'who'; focus = 0; $('#nr').value = opt.nr; $('#rival').value = opt.rival; world.turn = 0.35; show('kit'); drawKits(); }, kit: i => { opt.kit = cleanKit(+i); saveKit(); drawKits(); }, side: s => { away = +s; drawKits(); },
   tab: t => { tab = t; focus = { hair: 1, gear: 2, face: 1 }[t] ?? 0; if (t !== 'kit') world.turn = 0.35; $('#kits').scrollTop = 0; drawKits(); },
-  look: v => { const [part, i] = v.split('.').map(Number); opt.look = part ? cleanLook(opt.look.map((o, k) => (k === part ? i : o))) : [...defaultLook(i).slice(0, PART.cheer), ...opt.look.slice(PART.cheer)]; if (part > 2) focus = part === 3 ? 2 : part > PART.cheer ? 1 : 0; saveKit(); drawKits(); }, kitDone: () => { saveKit(); world.colors(pickKits(opt.kit, opt.rival < 0 ? null : opt.rival)); pals.hello(); show(lobby && !lobby.quick && !lobby.ranked && !lobby.cup && kitBefore !== 'result' ? 'lobby' : kitBefore); },
+  look: v => { const [part, i] = v.split('.').map(Number); opt.look = part ? cleanLook(opt.look.map((o, k) => (k === part ? i : o))) : [...defaultLook(i).slice(0, PART.cheer), ...opt.look.slice(PART.cheer)]; if (part > 2) focus = part === 3 ? 2 : part > PART.cheer && part !== PART.limb ? 1 : 0; saveKit(); drawKits(); }, kitDone: () => { saveKit(); world.colors(pickKits(opt.kit, opt.rival < 0 ? null : opt.rival)); pals.hello(); show(lobby && !lobby.quick && !lobby.ranked && !lobby.cup && kitBefore !== 'result' ? 'lobby' : kitBefore); },
   nr: d => { opt.nr = (opt.nr - 1 + +d + 99) % 99 + 1; $('#nr').value = opt.nr; saveKit(); world.turn = Math.PI - 0.3; drawKits(); },      // Figur zeigt den Rücken mit der Nummer
   invite,
   cupOpen: toCup, cupMine: () => mycup && toCup(mycup.code), cupCode: () => { const c = $('#cupCode').value.toUpperCase().replace(/[^A-Z0-9]/g, ''); if (c.length === 6) toCup(c); else say('Der Code hat 6 Zeichen'); }, cupTab: v => { cupTab = +v; $('#cupBody').scrollTop = 0; drawCup(); cast(); }, cupRound: r => { cupPage = +r; const p = $('#cupBody .pages'); p?.scrollTo({ left: cupPage * p.clientWidth, behavior: calm.matches ? 'auto' : 'smooth' }); mark('cupRounds', cupPage); }, cupMatch: pickCup,
@@ -496,6 +510,6 @@ touch.onMenu = input.onMenu;
 addEventListener('gamepadconnected', () => { document.body.classList.add('pad'); say('Controller verbunden'); net.send('set', { pad: 1 }); }); addEventListener('gamepaddisconnected', () => { document.body.classList.remove('pad'); say('Controller getrennt'); });
 
 setTimeout(async () => {
-  try { await Promise.all([loadFigures(phone, [opt.look[0]]), loadTextures(phone)]); world = new World($('#c'), opt.quality, +store.get('tier', 1)); world.onTier = i => store.set('tier', i); idle(); show('main'); net.connect(); invited(); requestAnimationFrame(frame); $('#load').classList.add('off'); bake(); loadRest(); } catch (e) { console.error(e); $('#loadText').textContent = 'Die 3D-Grafik konnte nicht gestartet werden: ' + e.message; }
+  try { await Promise.all([loadFigures(phone, [opt.look]), loadTextures(phone)]); world = new World($('#c'), opt.quality, +store.get('tier', 1)); world.onTier = i => store.set('tier', i); idle(); show('main'); net.connect(); invited(); requestAnimationFrame(frame); $('#load').classList.add('off'); bake(); loadRest(); } catch (e) { console.error(e); $('#loadText').textContent = 'Die 3D-Grafik konnte nicht gestartet werden: ' + e.message; }
 }, 30);
 if (new URLSearchParams(location.search).has('debug')) window.KA = { get world() { return world; }, get game() { return game; }, net, input, solo, opt, sound, debugAudio };

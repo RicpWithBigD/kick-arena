@@ -16,10 +16,15 @@ MODELS = {
     'strick': dict(rim=(.138, .133, .141), knit=1, fins=1),                  # hoher Strickschaft ohne Schnürung
     'klassik': dict(rim=(.087, .076, .100), laces=1, flap=1, quilt=1),       # Lederschuh mit umgeschlagener Zunge und Steppnähten
 }
+# Modelle aus dem Shop: Nummern laufen nach MODELS weiter, gebaut von build_gear.py mit eigenem Bild, damit die übrigen Texturen unverändert bleiben · strap: breiter Riegel über dem Spann · cage: Rippen auf dem Mittelfuß
+EXTRA = {
+    'riegel': dict(rim=(.090, .079, .104), laces=1, strap=1),
+    'kaefig': dict(rim=(.124, .114, .130), knit=1, cage=1),
+}
 LIFT = .0115                                                                 # Stollenhöhe
 NT, NV, NL = 192, 64, 8                                                      # Gitter: um den Fuß, Sohle bis Rand, Umschlag des Rands. Vielfache von 16
 STEPS = (4, 8, 16)                                                           # Auszug je Detailstufe
-UPPER, SOLE, STUD, LACE = 0, 2, 3, 4                                         # Bauteile
+UPPER, SOLE, STUD, LACE, STRAP = 0, 2, 3, 4, 6                                         # Bauteile
 curve = lambda z, *p: np.interp(z, [a for a, _ in p], [b for _, b in p])
 
 
@@ -66,12 +71,19 @@ def shard(x, y, z, Z, model={}):
         d = -np.ones(np.broadcast(y, z).shape)
         for i in range(len(pts)): (a, b), (c, e) = pts[i], pts[(i + 1) % len(pts)]; l = np.hypot(c - a, e - b); d = np.maximum(d, ((z - a) * (e - b) - (y - b) * (c - a)) / l)
         return d
+    if model.get('cage'): return np.ones(np.broadcast(y, z).shape)
     if model.get('knit'): return np.minimum(wedge([(Z * .20, .014), (Z * .50, .012), (Z * .32, .052)]), wedge([(Z * .43, .036), (Z * .53, .012), (Z * .72, .010)]))
     if model.get('flap'): return wedge([(Z * .30, .014), (Z * .47, .014), (Z * .43, .040)])
     return np.minimum(wedge([(Z * .22, .016), (Z * .47, .012), (Z * .40, .038)]), wedge([(Z * .425, .035), (Z * .495, .012), (Z * .63, .010)]))
 
 
 # ---------- Merkmale auf dem Schaft ----------
+def ribs(x, y, z, Z):
+    """Käfig: Abstand zur nächsten Rippe. Schräge Bänder laufen von der Sohle zum Spann und kreuzen sich, oben und unten fasst sie ein Rand."""
+    s = z / Z; k = np.full(np.broadcast(y, z).shape, 9.); lean = .55
+    for c in (.30, .41, .52, .63): k = np.minimum(k, np.abs(z - Z * c - lean * (y - .012)) / np.hypot(1, lean))
+    for c in (.47, .60, .73): k = np.minimum(k, np.abs(z - Z * c + .75 * (y - .012)) / np.hypot(1, .75))
+    top = .062 - .10 * np.clip(s - .42, 0, 1); k = np.where(y > top, 9., k); k = np.minimum(k, np.where((s > .27) & (s < .735), np.abs(y - top), 9.)); return np.where((s > .255) & (s < .75), k, 9.)
 SLOT = (.700, .445)                                                          # Schnürung: vorderes und hinteres Ende (Anteil der Länge)
 mid = lambda z, Z: -.0060 - .003 * step(z, Z * .45, Z * .7)                   # Mittellinie der Schnürung, folgt dem Rist
 half = lambda z, Z: .0105 + .0045 * np.clip((Z * SLOT[0] - z) / (Z * .2), 0, 1.3)
@@ -90,6 +102,7 @@ def relief(p, h, v, Z, model):
     d -= .0009 * line(np.abs(shard(x, h, z, Z, model)), .0014) * (np.abs(x + .004) > .012) * step(h, .008, .011); d += .0006 * step(shard(x, h, z, Z, model), .0006, -.0008) * (np.abs(x + .004) > .012) * step(h, .008, .011)
     cup = h - (.046 + .30 * np.clip(.050 - z, 0, .05)); cz = z - (Z * .235 - .28 * (h - .03)); q = np.maximum(cup, cz); d += .0008 * step(q, .0008, -.0012); d -= .0006 * line(q + .0032, .0008)                            # Fersenkappe mit Naht
     if model.get('laces'): s = slot(x, z, Z); d -= .0016 * step(s, .0006, -.0012) * top; d += .0007 * step(np.abs(s - .0050), .0048, .0030) * top; d -= .0005 * line(s - .0088, .0008) * top      # Öffnung, Ösenleiste
+    if model.get('cage'): r = ribs(x, h, z, Z); d += .0017 * step(r, .0034, .0020) * step(h, .004, .008); w = np.sin((z + x) / .0036 * np.pi) * np.sin((z - x) / .0036 * np.pi); d += .00020 * np.abs(w) * step(z, Z * .97, Z * .92)
     if model.get('fins'): r = np.abs(((z - .55 * np.abs(x + .006)) / .0085) % 1 - .5) * 2; d += .0007 * step(r, .62, .30) * fore * step(z, Z * .93, Z * .87) * step(h, .012, .020)
     elif not model.get('quilt'): a, b = np.sin((z + x) / .0042 * np.pi), np.sin((z - x) / .0042 * np.pi); d += .00022 * np.abs(a * b) * fore * step(z, Z * .97, Z * .92) * step(h, .010, .016)
     if model.get('quilt'): g = np.minimum(np.abs((z / .0135) % 1 - .5) * .0135, np.abs(((x + .006) / .0150 + .5) % 1 - .5) * .0150); d -= .0010 * step(g, .0016, .0002) * step(z, Z * .60, Z * .63) * step(z, Z * .90, Z * .87) * step(h, .018, .026); d -= .0009 * line(z - Z * .905)
@@ -190,11 +203,19 @@ def assemble(parts, a, Z, model, world, local, ball):
         if s < 8 and model.get('laces'):
             at = up['near']
             for i, zf in enumerate(ROWS):
-                if i > (3 if model.get('flap') else 4): continue
+                if i > (3 if model.get('flap') else 2 if model.get('strap') else 4): continue
                 for cross_ in (0, 1):
                     zc = zf * Z; zn = (ROWS[i + 1] * Z if i + 1 < len(ROWS) else zc - .002) if i else zc; if_ = 1 if cross_ else -1
                     if i == 0 and cross_: continue
                     u = np.linspace(-1, 1, 7); g = half(zc, Z) + .0042; zz = zc + (zn - zc) * .0 + (.0030 if i else 0) * u * if_; xx = mid(zc, Z) + u * g; c_, nn_ = at(xx, zz); lift = .0014 + (.0010 if cross_ else 0) * np.cos(u * np.pi / 2) - .0022 * (np.abs(u) > .98); tan = unit(np.gradient(c_, axis=0)); sd = unit(np.cross(nn_, tan)); wd = .0031; cs = np.array([(-1, 0), (-.45, 1), (.45, 1), (1, 0)]); p = np.stack([c_ + sd * wd * x + nn_ * (lift[:, None] * .3 + .0013 * y) for x, y in cs]); nl = np.stack([unit(nn_ * (.6 + .4 * y) + sd * x * .8) for x, y in cs]); uv = np.stack(np.broadcast_arrays((np.arange(4) / 3 * .0075)[:, None], (u * .5 + .5)[None] * .036), -1); wl = rigid(p.reshape(-1, 3)).reshape(4, 7, -1); sheet(p, nl, wl, uv, LACE, 3.75, 1, flip=False)
+            if model.get('strap'):                                            # Riegel: Querschnitte über den Spann, außen und innen bis kurz über die Sohle
+                from mathutils.bvhtree import BVHTree
+                W = up['P'][:NV + 1]; ix = np.arange((NV + 1) * NT).reshape(NV + 1, NT); jx = np.roll(ix, -1, 1); q = np.stack([ix[:-1], jx[:-1], jx[1:], ix[1:]], -1).reshape(-1, 4); tr = BVHTree.FromPolygons(local(W).reshape(-1, 3).tolist(), q.tolist()); fi, cz = np.linspace(-.30, np.pi + .30, 21), np.linspace(-1, 1, 7); lift = .0030 * (1 - np.abs(cz) ** 6) - .0006; p = np.zeros((21, 7, 3)); n0 = np.zeros((21, 7, 3))
+                for a, f_ in enumerate(fi):
+                    for b, c_ in enumerate(cz):
+                        zz = Z * (.500 - .030 * np.sin(np.clip(f_, 0, np.pi))) + c_ * .0165; o0 = np.array([-.006, .046, zz]); dr = np.array([np.cos(f_), np.sin(f_), 0]); h_, nn_, _i, _d = tr.ray_cast((o0 + dr * .12).tolist(), (-dr).tolist()); p[a, b] = np.array(h_) if h_ is not None else o0 + dr * .04; n0[a, b] = dr
+                for _ in range(2): p[1:-1] = p[1:-1] * .5 + (p[:-2] + p[2:]) * .25; p[:, 1:-1] = p[:, 1:-1] * .5 + (p[:, :-2] + p[:, 2:]) * .25
+                ns = unit(np.cross(np.gradient(p, axis=0), np.gradient(p, axis=1))); ns = ns * np.sign((ns * n0).sum()); p = p + ns * (lift + .0012)[None, :, None] * np.interp(np.arange(21), [0, 1, 19, 20], [.2, 1, 1, .2])[:, None, None]; arc = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(p[:, 3], axis=0), axis=1))]); uv = np.stack(np.broadcast_arrays(arc[:, None], (cz * .0175)[None]), -1); pw_ = world(p); nw_ = unit(world(p + ns) - pw_); sheet(pw_, nw_, rigid(pw_.reshape(-1, 3)).reshape(21, 7, -1), uv, STRAP, 4., 1 if s < 8 else 2)
             if model.get('flap'):
                 u, vq = np.meshgrid(np.linspace(-1, 1, 9), np.linspace(0, 1, 6), indexing='ij'); zz = Z * (.445 + .110 * vq); wd = (.0190 - .0015 * vq) * np.sqrt(np.clip(1 - .35 * vq ** 6, 0, 1)); c_, nn_ = at((mid(zz, Z) + u * wd).ravel(), (zz - .004 * vq ** 3 * u * u).ravel()); lift = (.0050 - .0032 * np.abs(u) ** 3 - .0022 * vq ** 4).ravel(); p = (c_ + nn_ * lift[:, None]).reshape(9, 6, 3); nf_ = unit(np.cross(np.gradient(p, axis=0), np.gradient(p, axis=1))); nf_ = nf_ * np.sign((nf_.reshape(-1, 3) * nn_).sum()); sheet(p, nf_, rigid(p.reshape(-1, 3)).reshape(9, 6, -1), np.stack([-u * .019, vq * .03], -1), LACE + 1, 4., 1, flip=False)
         t = np.concatenate(T_); p = np.concatenate(P_); n = np.concatenate(N_); fn = np.cross(p[t[:, 1]] - p[t[:, 0]], p[t[:, 2]] - p[t[:, 0]]); bad = (fn * n[t].mean(1)).sum(1) < 0; uv = np.concatenate(U_).copy(); t[bad] = t[bad][:, ::-1]; uv[bad] = uv[bad][:, ::-1]; l = local(p); return dict(p=p, t=t, uv=uv, n=n, w=np.concatenate(W_), lab=np.concatenate(K_), reg=np.concatenate(R_), loc=np.concatenate([l, (l[:, 1] - LIFT - arch(l[:, 2], Z))[:, None]], 1))
@@ -214,7 +235,9 @@ def paint(loc, Z, part, model={}):
     x, z, y = loc[..., 0], loc[..., 2], loc[..., 3]; up = part == UPPER; ac = np.zeros(x.shape); li = np.zeros(x.shape); side = np.abs(x + .004) > .012
     ac += side * step(shard(x, y, z, Z, model), .0002, -.0006) * up; cup = np.maximum(y - (.046 + .30 * np.clip(.050 - z, 0, .05)), z - (Z * .235 - .28 * (y - .03))); ac = np.maximum(ac, step(cup, .0004, -.0004) * up * (0 if model.get('flap') else 1))
     if model.get('laces'): s = slot(x, z, Z); on = up * (y > .03); ac = np.maximum(ac, step(s, .0004, -.0004) * on * .75); eye = np.zeros(x.shape); [np.maximum(eye, step(np.hypot(np.abs(x - mid(z, Z)) - half(z, Z) - .0042, z - r * Z), .0024, .0018), out=eye) for r in ROWS]; ac = ac * (1 - eye * on) + eye * on * .9
-    if model.get('knit'): ac = np.maximum(ac, up * step(y, .044 + .0 * z, .0455) * step(z, Z * .60 + .002, Z * .60 - .002))
+    if model.get('cage'): ac = np.maximum(ac, up * step(ribs(x, y, z, Z), .0030, .0024) * (y > .004))
+    elif model.get('knit'): ac = np.maximum(ac, up * step(y, .044 + .0 * z, .0455) * step(z, Z * .60 + .002, Z * .60 - .002))
     if model.get('quilt'): ac = np.maximum(ac, up * step(z, Z * .925, Z * .930) * 0)
+    if model.get('strap'): b = part == STRAP; ac = np.where(b, 1., ac)
     ac = np.where(part == LACE + 1, .0, ac); lace = part == LACE; li = np.where(lace, 1., li); ac = np.where(lace, 0, ac); sole = part == SOLE; stud = part == STUD
     ac = np.where(sole, 1. - .55 * step(np.abs(((z + np.abs(x)) / .011) % 1 - .5) * 2, .5, .8) * step(z, Z * .56, Z * .62) * (y < .0006), ac); ac = np.where(stud, 1, ac); li = np.where(stud, step(loc[..., 1], .0055, .0045) * .85, li); return np.clip(ac, 0, 1), np.clip(li, 0, 1)

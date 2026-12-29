@@ -5,6 +5,7 @@ import { icon, badge } from './icons.js';
 import { crest, esc, levelBar, portrait } from './views.js';
 import { ACHIEVEMENTS, PLACE, RANKED, START, STEP, TIERS, TITLES, WHY, count, placed, share, rankByCode, rankOf, titleName, titleOpen } from '../shared/progress.js';
 import { gainPart } from './season.js';
+import { coinPart } from './wares.js';
 import { BOOTS } from '../shared/roster.js';
 import { levelOf } from '../shared/stats.js';
 
@@ -61,5 +62,5 @@ export function gainView(l, p) {
     rank = `<section class="grk tier${r.tier}">${badge(r.code, e.n)}<div><b>${r.code >= 0 && was < 0 ? `Eingestuft: ${r.name}` : move > 0 ? `Aufstieg: ${r.name}` : move < 0 ? `Abstieg: ${r.name}` : r.name}</b><strong class="${l.rk.d < 0 ? 'down' : 'up'}">${signed(l.rk.d)}<small>${num(l.rk.to)} Punkte</small></strong>${bar(r.part)}<span>${r.line}</span></div></section>`;
   } else rank = l.why ? `<section class="grk none"><p>${(l.cup ? CUP_WHY : WHY)[l.why] || ''}</p></section>` : '';
   return `<div class="gains"><section class="gxp"><b class="gain">${l.xp ? `+${l.xp} XP` : 'Keine XP'}</b><p>${l.parts.map(([n, v]) => `<span>${esc(n)} <em>${signed(v)}</em></span>`).join('')}</p>${levelBar(p.xp)}${up ? `<strong class="lvup">Stufe ${l.lv[1]} erreicht</strong>` : ''}</section>${rank}
-    ${l.ach.length || gifts.length ? `<section class="gach">${l.ach.map(id => ACHIEVEMENTS.find(a => a.id === id)).filter(Boolean).map(a => `<span title="${esc(a.text)}">${icon(a.icon)}${a.name}</span>`).join('')}${gifts.length ? `<small>Freigespielt: ${gifts.join(', ')}</small>` : ''}</section>` : ''}${gainPart(l.s, p.now)}</div>`;
+    ${l.ach.length || gifts.length ? `<section class="gach">${l.ach.map(id => ACHIEVEMENTS.find(a => a.id === id)).filter(Boolean).map(a => `<span title="${esc(a.text)}">${icon(a.icon)}${a.name}</span>`).join('')}${gifts.length ? `<small>Freigespielt: ${gifts.join(', ')}</small>` : ''}</section>` : ''}${coinPart(l.c)}${gainPart(l.s, p.now)}</div>`;
 }

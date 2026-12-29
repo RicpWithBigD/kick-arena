@@ -4,6 +4,7 @@
 import { MODES, addResult, cleanStats, emptyStats, levelOf, total, xpParts } from './stats.js';
 import { PAID_PER_DAY, cupParts } from './cup.js';
 import { emptySeason, cleanSeason } from './season.js';
+import { award, cleanCoins, emptyCoins } from './shop.js';
 
 // ---------- Bewertung ----------
 export const RANKED = ['1', '2'], START = 1000, FLOOR = 500, PLACE = 3;      // PLACE: so viele Spiele bis zum ersten Rang
@@ -86,15 +87,15 @@ export const titleOpen = (p, id) => { const t = TITLES.find(q => q.id === id); r
 
 // ---------- Profil ----------
 const rating = () => ({ p: START, n: 0, w: 0, l: 0, hi: 0, t: 0 });
-/** Alles, was ein Online-Profil über die Statistik hinaus speichert. r: Bewertung je Modus, ach: Erfolge mit Zeitpunkt, title: getragener Titel, seen: gebuchte Matches, foes: heutige Gegner, cup: Turniere (n gespielt, w gewonnen, f Finals, r überstandene Runden, d/c: Tag und Anzahl für die Tagesgrenze) · s, past, own: Saison (shared/season.js) */
-export const emptyProgress = () => ({ ...emptyStats(), r: Object.fromEntries(RANKED.map(m => [m, rating()])), ach: {}, title: '', seen: [], foes: { d: 0, c: {} }, cup: { n: 0, w: 0, f: 0, r: 0, d: 0, c: 0 }, ...emptySeason() });
+/** Alles, was ein Online-Profil über die Statistik hinaus speichert. r: Bewertung je Modus, ach: Erfolge mit Zeitpunkt, title: getragener Titel, seen: gebuchte Matches, foes: heutige Gegner, cup: Turniere (n gespielt, w gewonnen, f Finals, r überstandene Runden, d/c: Tag und Anzahl für die Tagesgrenze) · s, past, own: Saison und Sammlung (shared/season.js) · coins: Münzen (shared/shop.js) */
+export const emptyProgress = () => ({ ...emptyStats(), r: Object.fromEntries(RANKED.map(m => [m, rating()])), ach: {}, title: '', seen: [], foes: { d: 0, c: {} }, cup: { n: 0, w: 0, f: 0, r: 0, d: 0, c: 0 }, ...emptySeason(), ...emptyCoins() });
 const int = (v, lo, hi) => (Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : null);
 export function cleanProgress(raw) {
   const p = { ...emptyProgress(), ...cleanStats(raw) }; if (!raw || typeof raw !== 'object') return p;
   for (const m of RANKED) { const e = raw.r?.[m], o = p.r[m]; if (!e) continue; o.p = int(e.p, FLOOR, 5000) ?? START; for (const k of ['n', 'w', 'l']) o[k] = int(e[k], 0, 1e9) ?? 0; o.hi = int(e.hi, 0, 5000) ?? 0; o.t = int(e.t, 0, 1e14) ?? 0; }
   if (raw.ach && typeof raw.ach === 'object') for (const [id, t] of Object.entries(raw.ach)) if (IDS.has(id) && Number.isFinite(t)) p.ach[id] = t;
   for (const k in p.cup) p.cup[k] = int(raw.cup?.[k], 0, 1e9) ?? 0;
-  Object.assign(p, cleanSeason(raw)); if (titleOpen(p, raw.title)) p.title = raw.title;
+  Object.assign(p, cleanSeason(raw), cleanCoins(raw)); award(p); if (titleOpen(p, raw.title)) p.title = raw.title;
   if (Array.isArray(raw.seen)) p.seen = raw.seen.filter(s => typeof s === 'string').map(s => s.slice(0, 24)).slice(-SEEN);
   if (raw.foes?.c && typeof raw.foes.c === 'object') p.foes = { d: int(raw.foes.d, 0, 1e6) ?? 0, c: Object.fromEntries(Object.entries(raw.foes.c).slice(0, 400).map(([k, n]) => [k.slice(0, 12), int(n, 0, 999) ?? 0])) };
   return p;
@@ -104,7 +105,7 @@ const SEEN = 80;
 export const metToday = (foes, id, t) => (foes?.d === dayOf(t) ? foes.c[id] || 0 : 0);
 export const count = (p, a) => Math.min(a.need, Math.max(0, Math.floor(a.of(p)))), share = (p, a) => Math.max(0, count(p, a) - a.from) / (a.need - a.from);
 
-const unlock = (p, t) => ACHIEVEMENTS.filter(a => !p.ach[a.id] && a.of(p) >= a.need).map(a => { p.ach[a.id] = t; return a.id; });
+const unlock = (p, t) => { const l = ACHIEVEMENTS.filter(a => !p.ach[a.id] && a.of(p) >= a.need).map(a => { p.ach[a.id] = t; return a.id; }); award(p); return l; };      // manche Erfolge bringen einen Gegenstand (shared/shop.js)
 /** Belohnung für ein Turnier genau einmal buchen, getrennt von den Matches und ohne Rangpunkte. r: { id, t, mode, name, place, wins, final, won, fair: genug verschiedene Anschlüsse }. null, wenn sie schon im Profil steht. */
 export function applyCup(p, r) {
   if (p.seen.includes(r.id)) return null; p.seen.push(r.id); p.seen = p.seen.slice(-SEEN); const c = p.cup, lv = levelOf(p.xp).lv; if (c.d !== dayOf(r.t)) { c.d = dayOf(r.t); c.c = 0; }

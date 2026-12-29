@@ -6,7 +6,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { buildStadium, tex } from './stadium.js';
 import { LOOKS } from './venues.js';
-import { Figure, DUMMY, WALL, FONT, faceReady } from './figure.js';
+import { Figure, DUMMY, WALL, FONT, lookReady } from './figure.js';
 import { getKit, pickOthers } from '../shared/kits.js';
 import { PLAYERS, castRoster } from '../shared/roster.js';
 import { L, W, GD, BR, ACT, clamp } from '../shared/core.js';
@@ -40,6 +40,10 @@ function nameTag(text, color, own) {
 
 // Handy ("auto"): Auflösung, volle Figuren in der Nähe, Anteil der Zuschauer und Schattengröße. Die Stufe passt sich an die Bildrate an.
 export const TIERS = [{ pr: 1.75, near: 1, crowd: 1, shadow: 2048 }, { pr: 1.5, near: 0, crowd: 0.94, shadow: 2048 }, { pr: 1.25, near: 0, crowd: 0.78, shadow: 1024 }, { pr: 1, near: 0, crowd: 0.55, shadow: 1024 }];
+
+/** Vorschaubilder: Abstand, Höhe, Bildwinkel, Drehung, Knochen in der Bildmitte, Verschiebung, Stellen im Aussehen, von denen das Bild abhängt (PART) */
+const SNAP = { side: [1.9, 0.08, 16, 1.75, 'head', [0, 0.02], [0, 1, 2]], head: [1.75, 0.02, 15.5, 0.5, 'head', [0, 0.055], [0, 1, 2, 4, 9, 10]], feet: [1.4, 0.5, 13, 0.95, 'footR', [0.05, 0.01], [3]], body: [2.7, 0.05, 23, 0.4, 'head', [0, -0.27], [0, 1, 2, 3, 4, 9, 10, 11]], cheer: [4.6, 0.1, 27, 0.3, '', [0, 1.04], [0, 1, 2, 5]],
+  shirt: [3, 0.1, 15.5, 0.32, 'chest', [0, -0.09], [0]], knee: [2.4, 0.1, 13, 0.5, 'legLL', [-0.06, -0.02], [0, 11]], arm: [2.4, 0.15, 15, -0.75, 'armLL', [0, 0.04], [0, 11]], hand: [1.7, 0.1, 13, -0.6, 'handL', [0, 0], [0, 11]] };
 
 export class World {
   constructor(canvas, quality = 'high', tier = 1) {
@@ -158,7 +162,7 @@ export class World {
     const looks = castRoster(roster.map(r => r.look ?? null), duel ? 6 : 3), rest = looks.slice(roster.length).map(l => [l[0], l[1], l[2], 0, 0]), first = l => PLAYERS[l[0]].name;      // Torwarte und Schiedsrichter: übrige Spieler in einheitlicher Ausrüstung
     const number = r => { const n = [r.nr, 10, 7, 9, 8].find(k => k && !used[r.team].has(k)); used[r.team].add(n); return String(n); };
     this.players = roster.map((r, j) => {
-      const f = add(new Figure(this.kits[r.team], number(r), looks[j], { name: r.name || first(looks[j]), variant: j })); f.name = r.name; f.tag = nameTag(r.name, css(this.kits[r.team].jersey), j === me); f.tag.position.y = 2.0 * f.size + ([7, 8, 9, 12, 15].includes(looks[j][1]) ? 0.05 : 0); f.tag.material.opacity = me >= 0 && r.team !== roster[me].team ? 0.82 : 1; f.root.add(f.tag); return f;
+      const f = add(new Figure(this.kits[r.team], number(r), looks[j], { name: r.name || first(looks[j]), variant: j })); f.name = r.name; f.tag = nameTag(r.name, css(this.kits[r.team].jersey), j === me); f.tag.position.y = 2.0 * f.size + ([7, 8, 9, 12, 15, 18].includes(looks[j][1]) ? 0.05 : 0); f.tag.material.opacity = me >= 0 && r.team !== roster[me].team ? 0.82 : 1; f.root.add(f.tag); return f;
     });
     this.keepers = [0, 1].map(t => add(new Figure(others.goalies[t], '1', rest[t], { name: first(rest[t]), variant: 3 + t })));
     this.ref = add(new Figure(others.referee, '', rest[2], { variant: 1 }));
@@ -180,21 +184,21 @@ export class World {
     this.marker.visible = this.guilty.visible = this.way.visible = false; this.model = new Figure(getKit(kit), String(number), look, { name }); this.model.full = null; this.scene.add(this.model.root);
   }
 
-  /** Vorschaubild für die Umkleide: sofort, wenn es schon fertig ist, sonst später über done. kind: 'head', 'feet', 'body' oder 'cheer'. el: Bild, für das es gedacht ist; ist es nicht mehr da, fällt der Auftrag weg */
-  thumb(look, kind, done, el = null) {
-    const who = PLAYERS[look[0]], id = [kind, ...(kind === 'feet' ? [look[3], this.modelKit] : kind === 'head' ? [...look.slice(0, 3), look[4], this.modelKit] : kind === 'cheer' ? [look[0], look[1], look[2], look[5], this.modelKit] : [...look.slice(0, 5), this.modelKit]), who.build].join(); if (this.thumbs.has(id)) return this.thumbs.get(id);
-    this.jobs.push({ id, look, kind, kit: this.modelKit, done, el }); return '';
+  /** Vorschaubild für die Umkleide: sofort, wenn es schon fertig ist, sonst später über done. kind: Ausschnitt aus SNAP. el: Bild, für das es gedacht ist; ist es nicht mehr da, fällt der Auftrag weg */
+  thumb(look, kind, done, el = null, kit = this.modelKit) {
+    const id = [kind, kit, ...SNAP[kind][6].map(k => look[k] || 0)].join(); if (this.thumbs.has(id)) return this.thumbs.get(id);
+    this.jobs[el?.closest?.('#unlock') ? 'unshift' : 'push']({ id, look, kind, kit, done, el }); return '';      // was groß im Bild steht, kommt zuerst dran
   }
   /** Zeichnet ein Vorschaubild in die Ecke der Leinwand und liest es aus, bevor das eigentliche Bild darüberkommt. */
   snap() {
-    if (this.jobs.length > 12) this.jobs = this.jobs.filter(j => !j.el || j.el.isConnected); const i = this.jobs.findIndex(j => faceReady(j.look[0])); if (i < 0 || !this.warm) return; const { id, look, kind, kit, done } = this.jobs.splice(i, 1)[0], r = this.renderer, el = r.domElement, px = Math.min(300, el.width, el.height), k = px / r.getPixelRatio();
-    const m = this.mini ??= new Figure(getKit(kit), '', look), cam = this.miniCam ??= new THREE.PerspectiveCamera(18, 1, 0.1, 12); m.wear(getKit(kit)); m.dress(look); m.detail(0); m.mover.cut(); const [d, up, fov, turn] = { head: [1.75, 0.02, 15.5, 0.5], feet: [1.4, 0.5, 13, 0.95], body: [2.7, 0.05, 23, 0.4], cheer: [4.6, 0.1, 27, 0.3] }[kind];
-    m.update({ x: 0, y: 0, z: 14, ry: turn, vx: 0, vz: 0, act: kind === 'cheer' ? ACT.CHEER : 0 }, kind === 'cheer' ? 0.72 : 0.3, { x: 1, y: 1.7, z: 17 }); m.root.updateMatrixWorld(true); const p = m.b[kind === 'feet' ? 'footR' : 'head'].getWorldPosition(this.tmp), x0 = kind === 'cheer' ? 0 : p.x + (kind === 'feet' ? 0.05 : 0), y = kind === 'cheer' ? 1.04 : kind === 'feet' ? 0.09 : p.y + (kind === 'head' ? 0.055 : -0.27); cam.fov = fov; cam.position.set(x0, y + up, 14 + d); cam.lookAt(x0, y, 14); cam.updateProjectionMatrix();
+    if (this.jobs.length > 12) this.jobs = this.jobs.filter(j => !j.el || j.el.isConnected); const i = this.jobs.findIndex(j => lookReady(j.look)); if (i < 0 || !this.warm) return; const { id, look, kind, kit, done } = this.jobs.splice(i, 1)[0], r = this.renderer, el = r.domElement, px = Math.min(300, el.width, el.height), k = px / r.getPixelRatio();
+    const m = this.mini ??= new Figure(getKit(kit), '', look), cam = this.miniCam ??= new THREE.PerspectiveCamera(18, 1, 0.1, 12); m.wear(getKit(kit)); m.dress(look); m.detail(0); m.mover.cut(); const [d, up, fov, turn, bone, off] = SNAP[kind];
+    m.update({ x: 0, y: 0, z: 14, ry: turn, vx: 0, vz: 0, act: kind === 'cheer' ? ACT.CHEER : 0 }, kind === 'cheer' ? 0.72 : 0.3, kind === 'side' ? { x: Math.sin(turn) * 5, y: 1.6, z: 14 + Math.cos(turn) * 5 } : { x: 1, y: 1.7, z: 17 }); m.root.updateMatrixWorld(true); const p = bone ? m.b[bone].getWorldPosition(this.tmp) : this.tmp.set(0, 0, 0), x0 = p.x + off[0], y = p.y + off[1]; cam.fov = fov; cam.position.set(x0, y + up, 14 + d); cam.lookAt(x0, y, 14); cam.updateProjectionMatrix();
     const keep = this.scene.children.map(o => o.visible), old = r.getClearColor(new THREE.Color()), a = r.getClearAlpha(); for (const o of this.scene.children) if (!o.isLight) o.visible = false; if (!m.root.parent) this.scene.add(m.root); m.root.visible = true;
     r.shadowMap.autoUpdate = false; r.setClearColor(0x22325c, 1); r.setViewport(0, 0, k, k); r.setScissor(0, 0, k, k); r.setScissorTest(true); r.render(this.scene, cam);
-    const c = document.createElement('canvas'); c.width = c.height = 132; const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(el, 0, el.height - px, px, px, 0, 0, 132, 132);
+    const c = document.createElement('canvas'); c.width = c.height = 200; const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(el, 0, el.height - px, px, px, 0, 0, 200, 200);
     r.shadowMap.autoUpdate = true; r.setScissorTest(false); r.setViewport(0, 0, innerWidth, innerHeight); r.setClearColor(old, a); keep.forEach((v, j) => { this.scene.children[j].visible = v; }); m.root.visible = false;
-    const url = c.toDataURL('image/webp', 0.88); if (this.thumbs.size > 160) this.thumbs.clear(); this.thumbs.set(id, url); done(url);
+    const url = c.toDataURL('image/webp', 0.88); if (this.thumbs.size > 220) this.thumbs.clear(); this.thumbs.set(id, url); done(url);
   }
 
   /** Karten am Namensschild folgen dem Spielstand, nicht dem Ereignis: So stimmen sie auch nach einem Wiedereinstieg. */

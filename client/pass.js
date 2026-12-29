@@ -1,5 +1,5 @@
 // Ablauf der Saison im Browser: Vorschau, Abholen, Anziehen, Restzeit. HTML: season.js, Regeln: shared/season.js, Wahrheit: server/seasons.js.
-import { gainPart, headLine, headView, hoardView, navLine, nameOf, pastView, restLine, stepView, tasksView, trackView, unlockView, wearing } from './season.js';
+import { gainPart, headLine, headView, navLine, nameOf, pastView, restLine, stepView, tasksView, trackView, unlockView, wearing } from './season.js';
 import { PART } from '../shared/roster.js';
 import { STEPS, calendar, passOf, stepOf, waiting } from '../shared/season.js';
 
@@ -14,7 +14,7 @@ export function createPass(app) {
   function draw() {
     const q = p(), e = $('#season'); $$('#passTabs button').forEach((b, i) => b.classList.toggle('on', i === tab)); e.dataset.tab = tab; if (!q) { put('#passBody', '<p class="empty">Die Saison erscheint, sobald der Server erreichbar ist.</p>'); for (const id of ['#passHead', '#passTrack', '#passStep']) put(id, ''); return; }
     const t = now(), own = app.own(), fresh = !sel; if (!sel || sel > STEPS) sel = pick(); $('#passName').textContent = headLine(t); $('#passRest').textContent = restLine(t); put('#passHead', headView(q, t)); const n = waiting(q.s), all = $('#passAll'); all.style.display = n > 1 ? '' : 'none'; all.textContent = `Alle ${n} abholen`; const c = $('#passTabs .count'); c.textContent = n || '';
-    if (!tab) { put('#passTrack', trackView(q, own.look, sel)); put('#passStep', stepView(q, sel, own)); if (fresh) center(1); put('#passBody', ''); } else put('#passBody', tab === 1 ? tasksView(q, t) : tab === 2 ? hoardView(q, own) : pastView(q, past));
+    if (!tab) { put('#passTrack', trackView(q, own.look, sel)); put('#passStep', stepView(q, sel, own)); if (fresh) center(1); put('#passBody', ''); } else put('#passBody', tab === 1 ? tasksView(q, t) : pastView(q, past));
   }
   /** Nur die Zeiten nachführen. Den Wechsel selbst macht der Server und schickt dann das neue Profil. */
   function tick() { if (app.screen() === 'season') { if (p()) { $('#passRest').textContent = restLine(now()); if (tab === 1) draw(); } } else if (app.screen() === 'main') nav(); }
@@ -22,14 +22,15 @@ export function createPass(app) {
   function open() { sel = 0; if (tab === 3) net.send('season', { a: 'past' }); draw(); clearInterval(timer); timer = setInterval(tick, 15000); }
   function shut() { box.classList.remove('on'); put('#unlock > div', ''); }
   const act = {
-    passTab: v => { tab = +v; $('#passBody').scrollTop = 0; if (tab === 3) net.send('season', { a: 'past', n: past?.n }); draw(); app.cast(); },
+    passTab: v => { if (v === '2') return app.hoard(); tab = +v; $('#passBody').scrollTop = 0; if (tab === 3) net.send('season', { a: 'past', n: past?.n }); draw(); app.cast(); },
     passStep: i => { sel = +i; draw(); center(); app.cast(); },
     passTake: v => { if (!net.online) return say('Server nicht erreichbar'); if (performance.now() < wait) return; wait = performance.now() + 1500; net.send('season', { a: 'take', step: v === 'all' ? 'all' : +v }); },
-    passWear: k => { const [kind, i] = k.split('.'), it = [kind, kind === 'title' ? i : +i]; app.wear(it); shut(); draw(); app.cast(); say(`${nameOf(it)} ausgewählt`); }, passShut: shut, passPast: n => net.send('season', { a: 'past', n: +n }),
+    passWear: k => { const [kind, i] = k.split('.'), it = [kind, kind === 'title' ? i : +i]; app.wear(it); shut(); if (app.screen() === 'season') draw(); app.cast(); say(`${nameOf(it)} ausgewählt`); }, passShut: shut, passPast: n => net.send('season', { a: 'past', n: +n }),
   };
   box.onclick = e => { if (e.target === box) shut(); }; box.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); shut(); } });
+  const reveal = l => { put('#unlock > div', unlockView(l, app.own())); box.classList.add('on'); box.querySelector('.primary')?.focus({ preventScroll: true }); app.sound.found(); app.confetti(); };
   return {
-    act, open, draw, nav, now,
+    act, open, draw, nav, now, reveal,
     /** Neues Profil vom Server: Uhr stellen */
     clock: d => { if (Number.isFinite(d.now)) gap = d.now - performance.now(); if (p() && p().s.n !== d.s?.n) sel = 0; },
     back: () => (box.classList.contains('on') ? (shut(), true) : false),
@@ -38,7 +39,7 @@ export function createPass(app) {
     gain: (l, t) => gainPart(l?.s, t),
     on(d) {
       if (d.a === 'past') { past = d; if (app.screen() === 'season' && tab === 3) draw(); return; } if (d.a !== 'took') return; wait = 0; if (!d.l.length) { draw(); return; }
-      const l = d.l.map(i => passOf(d.n)[i - 1]); put('#unlock > div', unlockView(l, app.own())); box.classList.add('on'); box.querySelector('.primary')?.focus({ preventScroll: true }); app.sound.found(); app.confetti(); if (d.l.length === 1) sel = d.l[0]; draw();
+      const l = d.l.map(i => passOf(d.n)[i - 1]); reveal(l); if (d.l.length === 1) sel = d.l[0]; draw();
     },
     week: () => calendar(now()).week,
   };

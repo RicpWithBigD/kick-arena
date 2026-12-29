@@ -27,6 +27,8 @@ export function logo() {
 
 const S = 'fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"', F = 'fill="currentColor"';
 const ART = {
+  coin: `<circle cx="12" cy="12" r="10.500" fill="#ffc93c"/><circle cx="12" cy="12" r="8" fill="#e09a12"/><path fill="#fff3c4" d="M9.200 7h2.400v3.900L14.800 7h3l-3.700 4.500L18 17h-3l-2.500-3.900-.9 1V17H9.200z" transform="translate(-1.600 0)"/>`,
+  bag: `<path ${F} fill-rule="evenodd" d="M8 7V6a4 4 0 018 0v1h4l1 14H3L4 7zm2 0h4V6a2 2 0 00-4 0zM8 10v2.500h2V10zm6 0v2.500h2V10z"/>`,
   ball: `<g stroke-width="2" ${S}><circle cx="12" cy="12" r="9.2"/><path d="M12 7.6l4.1 3-1.6 4.8h-5l-1.6-4.8zM12 7.6V3M16.1 10.6l4.6-1.6M14.5 15.4l2.9 3.9M9.5 15.4l-2.9 3.9M7.9 10.6L3.3 9"/></g>`,
   friends: `<path ${F} d="M12 11.2a3.6 3.6 0 100-7.2 3.6 3.6 0 000 7.2zM5.2 11.6a2.6 2.6 0 100-5.2 2.6 2.6 0 000 5.2zM18.8 11.6a2.6 2.6 0 100-5.2 2.6 2.6 0 000 5.2zM12 12.8c-3.7 0-6 2-6 5V20h12v-2.200c0-3-2.300-5-6-5zM5 13c-2.700.1-4.500 1.700-4.500 4.100V19h4v-1.600c0-1.700.6-3.200 1.700-4.300zM19 13c2.700.1 4.500 1.700 4.500 4.100V19h-4v-1.600c0-1.700-.6-3.200-1.700-4.300z"/>`,
   shirt: `<path ${F} d="M8 3l2 1.300c1.200.8 2.800.8 4 0L16 3l6 3.400-2.200 5L17 10.300V21H7V10.300l-2.800 1.100-2.200-5z"/>`,

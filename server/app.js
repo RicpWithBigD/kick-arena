@@ -85,7 +85,7 @@ export function createApp(options = {}) {
   };
 
   return { http: server, rooms, profiles, wss, drain, close: async () => {
-    clearInterval(loop); clearInterval(beat); await rooms.cups.flush(); await profiles.flush(); await rooms.cups.flush(); await rooms.social.flush(); await rooms.chat.flush(); await rooms.guard.flush(); await rooms.seasons.flush();
+    clearInterval(loop); clearInterval(beat); await rooms.shop.flush(); await rooms.cups.flush(); await profiles.flush(); await rooms.cups.flush(); await rooms.social.flush(); await rooms.chat.flush(); await rooms.guard.flush(); await rooms.seasons.flush();
     await new Promise(done => { for (const ws of wss.clients) ws.terminate(); wss.close(() => { server.closeAllConnections(); server.close(() => done()); }); });
   } };
 }

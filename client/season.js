@@ -1,4 +1,4 @@
-// Saison als HTML: Pass mit Belohnungen, Aufgaben, Sammlung, vergangene Saisons. Reine Funktionen ohne Browser (test/menu.test.js).
+// Saison als HTML: Pass mit Belohnungen, Aufgaben, vergangene Saisons. Was man besitzt, zeigt das Inventar (wares.js). Reine Funktionen ohne Browser (test/menu.test.js).
 // Alle Werte kommen vom Server. t ist immer die Uhr des Servers, nie die des Geräts.
 import { avatar, emblem, shirt } from './crests.js';
 import { icon, badge } from './icons.js';
@@ -6,10 +6,10 @@ import { crest, esc, portrait } from './views.js';
 import { rankByCode, titleName } from '../shared/progress.js';
 import { KITS } from '../shared/kits.js';
 import { BONUS, EPOCH, LENGTH, STEPS, STEP_XP, WEEKS, calendar, itemName, keyOf, passOf, seasonName, stepOf, tasksOf, waiting } from '../shared/season.js';
-import { BADGE, HAIR, PART } from '../shared/roster.js';
+import { BADGE, HAIR, LIMB, PART } from '../shared/roster.js';
 
-export const KIND = { kit: 'Trikot', boots: 'Schuhe', hair: 'Frisur', tint: 'Haarfarbe', gear: 'Zubehör', cheer: 'Torjubel', ava: 'Profilbild', frame: 'Rahmen', emblem: 'Emblem', title: 'Titel' };
-const WEAR = { kit: 'Anziehen', boots: 'Anziehen', hair: 'Tragen', tint: 'Tragen', gear: 'Anlegen', cheer: 'Auswählen', ava: 'Benutzen', frame: 'Benutzen', emblem: 'Tragen', title: 'Tragen' };
+export const KIND = { kit: 'Trikot', boots: 'Schuhe', hair: 'Frisur', tint: 'Haarfarbe', gear: 'Zubehör', face: 'Gesicht', neck: 'Hals', limb: 'Arme und Beine', cheer: 'Torjubel', ava: 'Profilbild', frame: 'Rahmen', emblem: 'Emblem', title: 'Titel' };
+export const WEAR = { kit: 'Anziehen', boots: 'Anziehen', hair: 'Tragen', tint: 'Tragen', gear: 'Anlegen', face: 'Anlegen', neck: 'Anlegen', limb: 'Anlegen', cheer: 'Auswählen', ava: 'Benutzen', frame: 'Benutzen', emblem: 'Tragen', title: 'Tragen' };
 const num = n => String(n | 0).replace(/\B(?=(\d{3})+$)/g, '.'), many = (n, one, more) => `${n} ${n === 1 ? one : more}`, bar = v => `<i class="gauge"><u style="width:${Math.round(Math.min(1, Math.max(0, v)) * 100)}%"></u></i>`, date = t => new Date(t).toLocaleDateString('de-DE', { day: 'numeric', month: 'long', timeZone: 'UTC' });
 export const nameOf = it => (it[0] === 'title' ? titleName(it[1]) : itemName(it));
 /** Restzeit in Worten: grob, solange viel Zeit ist, zum Schluss genauer */
@@ -21,6 +21,13 @@ const BALD = HAIR.indexOf('Glatze'), SHOT = { boots: 'feet', gear: 'body', cheer
 export function picture(it, look) {
   const [kind, i] = it; if (kind === 'kit') return shirt(KITS[i][0]); if (kind === 'ava') return `<span class="hex">${avatar(i)}</span>`; if (kind === 'frame') return portrait({ look: wearing(look, it) }); if (kind === 'emblem') return emblem(i);
   if (kind === 'title') return `<span class="plate">${esc(nameOf(it))}</span>`; return `<img alt="" data-kind="${SHOT[kind]}" data-look="${esc(wearing(look, it).join('.'))}">`;
+}
+const ZONE = { knie: 'knee', armling: 'arm', glove: 'hand' };
+/** Bild eines Teils an der eigenen Figur, auch von Trikots, Brillen und Bandagen (faces() in main.js) */
+export function pic(it, look) {
+  const [kind, i] = it, img = (shot, l, kit = '') => `<img alt="" data-kind="${shot}"${kit === '' ? '' : ` data-kit="${kit}"`} data-look="${esc(l.join('.'))}">`;
+  if (kind === 'kit') return img('shirt', look, i * 2); if (!i || !['face', 'neck', 'limb', 'hair'].includes(kind)) return picture(it, look); const l = wearing(look, it);
+  return img(kind === 'limb' ? ZONE[LIMB[i][1].part] : kind === 'hair' && i >= HAIR.indexOf('Blitzrasur') ? 'side' : 'head', l);
 }
 /** Wird es gerade getragen? own: { look, kit, title } */
 export const worn = ([kind, i], own) => (kind === 'kit' ? own.kit === i : kind === 'title' ? own.title === i : own.look[PART[kind]] === i);
@@ -57,12 +64,7 @@ export function tasksView(p, t) {
     + '<p class="hint trules">Gezählt werden beendete Online-Matches, sobald der Server das Ergebnis gebucht hat. Gegen denselben Gegner zählen drei Matches am Tag. Matches mit Bots als Gegner zählen nur für die Tagesaufgaben. Übungsspiele zählen nicht.</p>';
 }
 
-// ---------- Sammlung und Archiv ----------
-const itemOf = k => { const [kind, i] = k.split(':'); return [kind, kind === 'title' ? i : +i]; };
-export function hoardView(p, own) {
-  const l = Object.entries(p.own).sort((a, b) => b[1] - a[1]).map(([k]) => itemOf(k)); if (!l.length) return '<p class="empty">Noch leer. Jede Belohnung, die du im Saisonpass abholst, bleibt für immer hier, auch nach dem Ende der Saison.</p>';
-  return `<ul class="hoard">${Object.keys(KIND).flatMap(kind => l.filter(it => it[0] === kind)).map(it => `<li class="k-${it[0]}${worn(it, own) ? ' on' : ''}"><span class="pc">${picture(it, own.look)}</span><b>${esc(nameOf(it))}</b><small>${KIND[it[0]]}</small>${wearBtn(it, own)}</li>`).join('')}</ul>`;
-}
+// ---------- Archiv ----------
 /** d: Archiv vom Server oder null, solange es unterwegs ist */
 export function pastView(p, d) {
   const own = p.past.map(q => `<li${p.own[`emblem:${BADGE + q.n}`] ? '' : ' class="dim"'}><span>${emblem(BADGE + q.n)}</span><b>Saison ${q.n}: ${seasonName(q.n)}</b><small>Stufe ${stepOf(q.xp)} von ${STEPS} · ${num(q.xp)} XP${q.done ? ` · ${many(q.done, 'Saisonaufgabe', 'Saisonaufgaben')}` : ''}</small></li>`).join(''), mine = `<h2>Deine Saisons</h2>${own ? `<ul class="pasts">${own}</ul>` : '<p class="empty">Wenn eine Saison endet, steht hier, wie weit du gekommen bist. Stufe, Rang und Statistik bleiben dabei immer erhalten.</p>'}`;
@@ -72,7 +74,7 @@ export function pastView(p, d) {
 
 // ---------- Freischalten ----------
 /** Enthüllung nach dem Abholen. l: Belohnungen */
-export const unlockView = (l, own) => `<div class="rays" aria-hidden="true"></div><h1 id="unlockTitle">${l.length > 1 ? `${l.length} Belohnungen` : 'Freigeschaltet'}</h1><ul class="${l.length > 1 ? 'more' : 'one'}">${l.map((it, i) => `<li class="k-${it[0]}" style="--i:${i}"><span class="pc">${picture(it, own.look)}</span><b>${esc(nameOf(it))}</b><small>${KIND[it[0]]}</small></li>`).join('')}</ul><div class="row">${l.length === 1 ? `<button data-a="passWear:${l[0].join('.')}" class="primary">${WEAR[l[0][0]]}</button>` : ''}<button data-a="passShut"${l.length > 1 ? ' class="primary"' : ''}>Weiter</button></div>`;
+export const unlockView = (l, own) => `<div class="rays" aria-hidden="true"></div><h1 id="unlockTitle">${l.length > 1 ? `${l.length} Belohnungen` : 'Freigeschaltet'}</h1><ul class="${l.length > 1 ? 'more' : 'one'}">${l.map((it, i) => `<li class="k-${it[0]}" style="--i:${i}"><span class="pc">${pic(it, own.look)}</span><b>${esc(nameOf(it))}</b><small>${KIND[it[0]]}</small></li>`).join('')}</ul><div class="row">${l.length === 1 ? `<button data-a="passWear:${l[0].join('.')}" class="primary">${WEAR[l[0][0]]}</button>` : ''}<button data-a="passShut"${l.length > 1 ? ' class="primary"' : ''}>Weiter</button></div>`;
 /** Abschnitt nach dem Match. s: { n, xp, done, step } aus der Buchung */
 export function gainPart(s, t = 0) {
   if (!s) return ''; if (s.why === 'late') return ''; const l = s.done.map(([kind, id, xp]) => { const q = tasksOf(kind, kind === 's' ? s.n : kind === 'd' ? calendar(t).day : calendar(t).week).find(e => e.id === id); return `<li>${icon('check')}<span>${q ? q.text : kind === 'd' ? 'Alle Tagesaufgaben' : 'Alle Wochenaufgaben'}</span><em>+${xp} XP</em></li>`; }).join(''), up = s.step[1] - s.step[0];

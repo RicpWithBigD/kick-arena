@@ -14,6 +14,7 @@ import { Social } from './social.js';
 import { Chat } from './chat.js';
 import { Guard } from './guard.js';
 import { Seasons } from './seasons.js';
+import { Shop } from './shop.js';
 import { cleanName, reserved } from '../shared/names.js';
 
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -26,7 +27,7 @@ const cleanMode = v => MODES.includes(String(v)) ? String(v) : '1';
 
 export class Rooms {
   constructor({ graceMs = 45000, lobbyGraceMs = 180000, countdownMs = 3000, versusMs = countdownMs * 5 / 3, versusGraceMs = 8000, matchTime = 300, acceptMs, seekGraceMs, seekRules, cups, social, chat, guard, season, clock = Date.now, log = console.error, profiles = new Profiles({ clock, log }) } = {}) {
-    Object.assign(this, { clock, closing: false, graceMs, lobbyGraceMs, countdownMs, versusMs, versusGraceMs, matchTime, log, profiles, rooms: new Map(), tokens: new Map(), nextId: 1, guesses: [] }); this.queue = new Queue(this, { acceptMs, goneMs: seekGraceMs, rules: seekRules }); this.setBot = setBot; this.cups = new Cups(this, { ...cups, log }); this.social = new Social(this, { ...social, log }); this.chat = new Chat(this, { ...chat, log }); this.guard = new Guard(this, { ...guard, log }); this.seasons = new Seasons(this, { ...season, log });
+    Object.assign(this, { clock, closing: false, graceMs, lobbyGraceMs, countdownMs, versusMs, versusGraceMs, matchTime, log, profiles, rooms: new Map(), tokens: new Map(), nextId: 1, guesses: [] }); this.queue = new Queue(this, { acceptMs, goneMs: seekGraceMs, rules: seekRules }); this.setBot = setBot; this.cups = new Cups(this, { ...cups, log }); this.social = new Social(this, { ...social, log }); this.chat = new Chat(this, { ...chat, log }); this.guard = new Guard(this, { ...guard, log }); this.seasons = new Seasons(this, { ...season, log }); this.shop = new Shop(this, { log });
   }
 
   /** Laufende Matches */
@@ -88,6 +89,7 @@ export class Rooms {
     else if (k === 'guard') this.guard.handle(c, d);
     else if (k === 'mod') this.guard.mod(c, d);
     else if (k === 'season') this.seasons.handle(c, d);
+    else if (k === 'shop') this.shop.handle(c, d);
     else if (k === 'start') { if (c.room && !c.room.quick && this.host(c.room) === c && this.canStart(c.room)) this.start(c.room); else c.send('err', 'Start nicht möglich'); }
     else if (k === 'back') this.back(c, d);
     else if (k === 'set') this.set(c, d);
@@ -154,7 +156,8 @@ export class Rooms {
     if (!r) return c.send('err', 'Der Server ist gerade voll. Bitte später erneut versuchen.');
     this.dress(c, d); c.home = ''; this.seat(r, c); this.push(r);
   }
-  dress(c, d) { Object.assign(c, { name: this.title(c.pid, d.name), pad: d.pad ? 1 : 0, kit: cleanKit(d.kit), nr: cleanNumber(d.nr), look: cleanLook(d.look) }); }
+  /** Name und Ausrüstung übernehmen. Kennt der Browser nur eine ältere Fassung (eq) als das Profil, wurde inzwischen auf einem anderen Gerät umgezogen: Dann gilt das Profil. */
+  dress(c, d) { const f = this.profiles.faces.get(c.pid), g = f?.eq > Math.max(Number(d.eq) || 0, c.worn?.[0] === c.pid ? c.worn[1] : 0) ? f : d; Object.assign(c, { name: this.title(c.pid, d.name), pad: d.pad ? 1 : 0, kit: cleanKit(g.kit), nr: cleanNumber(g.nr), look: cleanLook(g.look) }); }
   seat(r, c) { Object.assign(c, { ready: r.quick ? 1 : 0, team: this.count(r, 0) <= this.count(r, 1) ? 0 : 1, room: r, j: -1, again: 0, stay: 0, swap: 0 }); r.members.push(c); this.fit(r); }
   /** Ein Duo kehrt nach dem Ranglistenspiel in seine private Lobby zurück. Sie hat denselben Code wie vorher. */
   home(list) {
@@ -189,6 +192,7 @@ export class Rooms {
     if ('kit' in d) c.kit = cleanKit(d.kit);
     if ('nr' in d) c.nr = cleanNumber(d.nr);
     if ('look' in d) c.look = cleanLook(d.look);
+    if ('look' in d || 'kit' in d || 'nr' in d) this.shop.keep(c);
     if (!r) return;
     if (!r.match && !r.quick && !r.seek) {      // in der Gegnersuche legt der Server alles fest
       if ('name' in d) c.name = this.title(c.pid, d.name);

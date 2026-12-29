@@ -1,9 +1,10 @@
 // Saison: Kalender, Aufgaben, Saisonpass und was man schon tragen darf. Reine Rechnung ohne Uhr und ohne Zufall: Die Zeit gibt immer der Server vor.
 // Es gibt nur eine Sorte XP. Jede Buchung (server/profiles.js) zählt gleichzeitig für die Stufe, die für immer bleibt, und für den Fortschritt der laufenden Saison.
 // Aufgaben zählen allein aus Ergebnissen, die der Server selbst festgestellt hat. Der Browser zeigt nur an.
-import { PART, HAIR, TINT, BOOTS, GEAR, CHEERS, AVATARS, FRAMES, EMBLEMS, BADGE, PLAYERS } from './roster.js';
+import { PART, HAIR, TINT, BOOTS, GEAR, CHEERS, AVATARS, FRAMES, EMBLEMS, FACE, NECK, LIMB, BADGE, PLAYERS } from './roster.js';
 import { KITS } from './kits.js';
 import { levelOf } from './stats.js';
+import { WARE } from './shop.js';
 
 // ---------- Kalender ----------
 const DAY = 864e5, WEEK = 7 * DAY;
@@ -33,16 +34,17 @@ export const stepOf = xp => Math.min(STEPS, Math.floor(xp / STEP_XP));
 // ---------- Was darf wer tragen? ----------
 /** Alles, was es nur in einer Saison gibt: Schlüssel -> [erste Saison, Stufe] */
 export const PRIZE = new Map(PASS.flatMap((p, s) => p.items.map((it, i) => [keyOf(it), [s + 1, i + 1]])));
-const LISTS = { hair: HAIR, tint: TINT, boots: BOOTS, gear: GEAR, cheer: CHEERS, ava: AVATARS, frame: FRAMES, emblem: EMBLEMS, kit: KITS };
+/** Alle Listen, aus denen man sich etwas aussuchen kann */
+export const LISTS = { hair: HAIR, tint: TINT, boots: BOOTS, gear: GEAR, cheer: CHEERS, ava: AVATARS, frame: FRAMES, emblem: EMBLEMS, face: FACE, neck: NECK, limb: LIMB, kit: KITS };
 /** Darf man das tragen? own: eigene Sammlung aus dem Profil, lv: Stufe */
-export const allowed = (kind, i, lv, own) => { const k = `${kind}:${i}`; return (kind === 'emblem' && i > BADGE) || PRIZE.has(k) ? !!own?.[k] : kind !== 'boots' || (BOOTS[i]?.[4] || 0) <= lv; };
+export const allowed = (kind, i, lv, own) => { const k = `${kind}:${i}`; return (kind === 'emblem' && i > BADGE) || PRIZE.has(k) || WARE.has(k) ? !!own?.[k] : kind !== 'boots' || (BOOTS[i]?.[4] || 0) <= lv; };
 /** Was noch nicht freigespielt ist, gegen die Grundausstattung tauschen. Online entscheidet das der Server. Ohne Änderung kommt dieselbe Liste zurück. */
 export function fitLook(look, lv, own) {
   if (!look) return look; let out = look; const p = PLAYERS[look[0]];
   for (const kind in PART) { const k = PART[kind]; if (k && !allowed(kind, look[k], lv, own)) { if (out === look) out = [...look]; out[k] = p[kind] ?? 0; } } return out;
 }
 export const fitKit = (kit, own) => (allowed('kit', kit, 0, own) ? kit : 0);
-const real = k => { const [kind, i] = k.split(':'); return PRIZE.has(k) || (kind === 'emblem' && +i > BADGE && +i < BADGE + 1000); };
+const real = k => { const [kind, i] = k.split(':'); return PRIZE.has(k) || WARE.has(k) || (kind === 'emblem' && +i > BADGE && +i < BADGE + 1000); };
 /** Name einer Belohnung. Titel kennt shared/progress.js. */
 export const itemName = ([kind, i]) => (kind === 'emblem' && i > BADGE ? `Saisonabzeichen ${i - BADGE}` : kind === 'kit' ? KITS[i][0].name : kind === 'title' ? '' : [LISTS[kind][i]].flat()[0]);
 

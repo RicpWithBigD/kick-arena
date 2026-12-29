@@ -12,6 +12,8 @@ import path from 'node:path';
 import { RANKED, cleanProgress, applyCup, applyResult, titleOpen } from '../shared/progress.js';
 import { GROUPS, levelOf, total } from '../shared/stats.js';
 import { cleanLook } from '../shared/roster.js';
+import { cleanKit, cleanNumber } from '../shared/kits.js';
+import { buy, pay } from '../shared/shop.js';
 import { advance, fitKit, fitLook, roll, take } from '../shared/season.js';
 import { cleanName } from '../shared/names.js';
 import { Board } from './board.js';
@@ -55,7 +57,7 @@ export class Profiles {
   fit(id, look) { const f = this.faces.get(id); return fitLook(look, f?.lv || 1, f?.own); }
   fitKit(id, kit) { return fitKit(kit, this.faces.get(id)?.own); }
   /** Öffentliches Gesicht eines Profils für Rangliste, Suche und Freundesliste. Nach jeder Änderung am Profil aufrufen. */
-  note(id, p) { this.board.put(id, p); this.pin(id, p.tag); const t = total(p, GROUPS); this.faces.set(id, { name: p.name, look: p.look, lv: levelOf(p.xp).lv, title: p.title, r: Object.fromEntries(RANKED.map(m => [m, { p: p.r[m].p, n: p.r[m].n, w: p.r[m].w, l: p.r[m].l }])), n: t.n, w: t.w, g: t.g, cups: p.cup.w, at: p.hist[0]?.t || p.since || p.reg, own: p.own, s: p.s, past: p.past }); }
+  note(id, p) { this.board.put(id, p); this.pin(id, p.tag); const t = total(p, GROUPS); this.faces.set(id, { name: p.name, look: p.look, lv: levelOf(p.xp).lv, title: p.title, r: Object.fromEntries(RANKED.map(m => [m, { p: p.r[m].p, n: p.r[m].n, w: p.r[m].w, l: p.r[m].l }])), n: t.n, w: t.w, g: t.g, cups: p.cup.w, at: p.hist[0]?.t || p.since || p.reg, own: p.own, s: p.s, past: p.past, eq: p.eq, kit: p.kit, nr: p.nr }); }
   file(id) { return path.join(this.dir, id.slice(0, 2), id + '.json'); }
 
   // ---------- Start, Sicherung ----------
@@ -96,7 +98,7 @@ export class Profiles {
     if (this.dir) try { raw = JSON.parse(await readFile(this.file(id), 'utf8')); } catch (e) {
       if (e instanceof SyntaxError) { this.log('Profil beschädigt, wird beiseitegelegt:', id.slice(0, 6)); await rename(this.file(id), this.file(id) + '.defekt').catch(() => {}); raw = await this.rescue(id); if (raw) await save(this.file(id), JSON.stringify(raw)).catch(() => {}); } else if (e.code !== 'ENOENT') throw e;      // Lesefehler: lieber nichts anzeigen, als mit leeren Werten zu überschreiben
     }
-    if (TAG.test(raw?.tag)) this.pin(id, raw.tag); const q = cleanProgress(raw); return { reg: Number(raw?.reg) || 0, tag: TAG.test(raw?.tag) ? raw.tag : '', name: cleanName(raw?.name), since: Number(raw?.since) || 0, look: fitLook(cleanLook(raw?.look), levelOf(q.xp).lv, q.own), ...q };
+    if (TAG.test(raw?.tag)) this.pin(id, raw.tag); const q = cleanProgress(raw); return { reg: Number(raw?.reg) || 0, tag: TAG.test(raw?.tag) ? raw.tag : '', name: cleanName(raw?.name), since: Number(raw?.since) || 0, look: fitLook(cleanLook(raw?.look), levelOf(q.xp).lv, q.own), kit: fitKit(cleanKit(raw?.kit), q.own), nr: cleanNumber(raw?.nr), eq: Number(raw?.eq) || 0, ...q };
   }
   async read(id) {
     let p = this.cache.get(id); if (p) { this.cache.delete(id); this.cache.set(id, p); return p; } p = await this.fetch(id); this.cache.set(id, p);
@@ -106,7 +108,7 @@ export class Profiles {
   async write(id, p) { p.tag = this.tag(id); if (this.dir) await save(this.file(id), JSON.stringify(p)); }
 
   /** Das eigene Profil, wie es der Browser bekommt. */
-  view(id, p) { return { name: p.name, since: p.since, tag: this.tag(id), xp: p.xp, m: p.m, best: p.best, r: p.r, ach: p.ach, title: p.title, cup: p.cup, hist: p.hist, s: p.s, past: p.past, own: p.own, now: this.clock(), keep: this.keep ? 1 : 0 }; }
+  view(id, p) { return { name: p.name, since: p.since, tag: this.tag(id), xp: p.xp, m: p.m, best: p.best, r: p.r, ach: p.ach, title: p.title, cup: p.cup, hist: p.hist, s: p.s, past: p.past, own: p.own, coins: p.coins, gear: { at: p.eq, look: p.look, kit: p.kit, nr: p.nr }, now: this.clock(), keep: this.keep ? 1 : 0 }; }
   /** Für den Server: Ansicht fürs Senden und die Werte, mit denen gewertet wird. */
   card(id) { return this.queue(id, async () => this.pair(id, await this.today(id))); }
   /** Profil auf dem Stand von heute. Endete inzwischen eine Saison, liegen deren Belohnungen jetzt in der Sammlung; das wird gleich gespeichert. Klappt das nicht, rechnet der nächste Aufruf dasselbe noch einmal aus. */
@@ -119,12 +121,26 @@ export class Profiles {
   // ---------- Anmelden ----------
   /** Spieler anlegen oder Name und Aussehen übernehmen. Ergebnisse bleiben unberührt, ein vorhandenes Profil wird nie neu angelegt. Liefert erst dann wahr, wenn es gespeichert ist.
    *  Viele Änderungen kurz hintereinander werden zu einer. */
-  register(id, name, look) {
-    const w = this.want.get(id); if (w) { Object.assign(w, { name, look }); return w.job; } const e = { name, look }; this.want.set(id, e);
+  register(id, name, look, gear = null) {
+    const w = this.want.get(id); if (w) { Object.assign(w, { name, look, gear: gear || w.gear }); return w.job; } const e = { name, look, gear }; this.want.set(id, e);
     return e.job = this.queue(id, async () => {
-      const p = await this.read(id); this.want.delete(id); const old = [p.name, p.look, p.reg], next = [e.name, fitLook(e.look, levelOf(p.xp).lv, p.own) || p.look, p.reg || p.since || Date.now()]; if (this.faces.has(id) && p.reg && p.name === next[0] && String(p.look) === String(next[1])) return true;
-      [p.name, p.look, p.reg] = next; try { await this.write(id, p); } catch (x) { [p.name, p.look, p.reg] = old; this.log('Spieler nicht gespeichert', id.slice(0, 6), x.message); return false; } this.note(id, p); return true;
+      const p = await this.read(id); this.want.delete(id); const old = { name: p.name, reg: p.reg, look: p.look, kit: p.kit, nr: p.nr, eq: p.eq }, had = this.faces.has(id) && p.reg && p.name === e.name; if (!this.clad(p, { look: e.look, ...e.gear }) && had) return true;
+      p.name = e.name; p.reg ||= p.since || Date.now(); try { await this.write(id, p); } catch (x) { Object.assign(p, old); this.log('Spieler nicht gespeichert', id.slice(0, 6), x.message); return false; } this.note(id, p); return true;
     }).finally(() => { if (this.want.get(id) === e) this.want.delete(id); });
+  }
+
+  // ---------- Ausrüstung ----------
+  /** Aussehen, Trikot und Nummer ins Profil übernehmen, ohne alles, was jemand noch nicht tragen darf. eq: Zeitpunkt der letzten Änderung, daran erkennt ein zweites Gerät, was neuer ist. Liefert, ob sich etwas geändert hat. */
+  clad(p, { look, kit, nr }) {
+    const l = look ? fitLook(look, levelOf(p.xp).lv, p.own) : p.look, k = kit === undefined ? p.kit : fitKit(kit, p.own), n = nr === undefined ? p.nr : nr; if (String(l) === String(p.look) && k === p.kit && n === p.nr && (p.eq || kit === undefined)) return false;
+    Object.assign(p, { look: l, kit: k, nr: n, eq: Math.max(p.eq + 1, this.clock()) }); return true;
+  }
+  /** Ausrüstung speichern. Nur für angemeldete Spieler; Besucher behalten sie im Browser. Liefert den Zeitpunkt der gespeicherten Fassung oder 0. */
+  outfit(id, gear) {
+    return this.queue(id, async () => {
+      const p = await this.read(id), old = { look: p.look, kit: p.kit, nr: p.nr, eq: p.eq }; if (!p.reg && !p.since) return 0;
+      if (this.clad(p, gear)) try { await this.write(id, p); this.note(id, p); } catch (e) { Object.assign(p, old); this.log('Ausrüstung nicht gespeichert', id.slice(0, 6), e.message); throw e; } return p.eq;
+    });
   }
 
   // ---------- Buchen ----------
@@ -132,7 +148,7 @@ export class Profiles {
   record(id, name, result, look = null) {
     return this.queue(id, async () => {
       const p = await this.read(id), last = (result.cup === 1 && result.wins !== undefined ? applyCup : applyResult)(p, result); let ok = true;
-      if (last) { advance(p, result, last); p.name = name; p.since ||= result.t; if (look) p.look = fitLook(look, levelOf(p.xp).lv, p.own); this.note(id, p); try { await this.write(id, p); } catch (e) { ok = false; this.log('Profil nicht gespeichert', id.slice(0, 6), e.message); } }
+      if (last) { advance(p, result, last); pay(p, result, last); p.name = name; p.since ||= result.t; if (look && !p.eq) p.look = fitLook(look, levelOf(p.xp).lv, p.own); this.note(id, p); try { await this.write(id, p); } catch (e) { ok = false; this.log('Profil nicht gespeichert', id.slice(0, 6), e.message); } }
       roll(p, this.clock()); const c = this.pair(id, p); if (last) Object.assign(c.view, { gain: last.xp, last }); return { ...c, ...c.view, ok };
     });
   }
@@ -148,6 +164,14 @@ export class Profiles {
     return this.queue(id, async () => {
       const p = await this.today(id), old = [p.s.got, p.own]; p.s.got = [...p.s.got]; p.own = { ...p.own }; const took = take(p, step, this.clock());
       if (took.length) try { await this.write(id, p); } catch (e) { [p.s.got, p.own] = old; this.log('Belohnung nicht gespeichert', id.slice(0, 6), e.message); throw e; } if (took.length) this.note(id, p); return { ...this.pair(id, p), took };
+    });
+  }
+  /** Kaufen. Bezahlen und Bekommen sind ein Schritt und eine Datei: Entweder steht beides auf der Platte oder nichts. Weil je Profil alles nacheinander läuft, können auch viele gleichzeitige Käufe weder doppelt kosten noch das Guthaben überziehen.
+   *  cost: Preis, den der Käufer gesehen hat. no: Grund, falls nichts geschah (NO in shared/shop.js). */
+  buy(id, item, cost) {
+    return this.queue(id, async () => {
+      const p = await this.today(id), old = [p.coins, p.own]; if (!p.reg && !p.since) return { ...this.pair(id, p), no: 'name' }; p.coins = structuredClone(p.coins); p.own = { ...p.own }; const no = buy(p, item, cost, this.clock()); if (no) { [p.coins, p.own] = old; return { ...this.pair(id, p), no }; }
+      try { await this.write(id, p); } catch (e) { [p.coins, p.own] = old; this.log('Kauf nicht gespeichert', id.slice(0, 6), e.message); throw e; } this.note(id, p); return { ...this.pair(id, p), no: '' };
     });
   }
   /** Titel tragen, sofern freigespielt; leer = keiner. */

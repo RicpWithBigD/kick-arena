@@ -13,6 +13,9 @@ export const SHOTS = {
   season: { at: HOME, yaw: NORTH + 0.3, eye: 1.25, y: 1.0, h: 2.16, w: 1.0, fov: 28 },
   seasonHead: { at: HOME, yaw: NORTH + 0.3, eye: 1.55, y: 1.52, h: 0.86, w: 0.7, fov: 26 },
   seasonFeet: { at: HOME, yaw: NORTH + 0.3, eye: 0.62, y: 0.3, h: 0.74, w: 0.8, fov: 26 },
+  shop: { at: HOME, yaw: NORTH + 0.3, eye: 1.25, y: 0.98, h: 2.1, w: 0.95, fov: 28 },
+  shopHead: { at: HOME, yaw: NORTH + 0.3, eye: 1.55, y: 1.5, h: 0.92, w: 0.74, fov: 26 },
+  shopFeet: { at: HOME, yaw: NORTH + 0.3, eye: 0.62, y: 0.3, h: 0.74, w: 0.8, fov: 26 },
   play: { at: HOME, yaw: NORTH + 0.42, eye: 1.4, y: 1.22, h: 1.5, w: 0.86, fov: 30 },
   friends: { at: HOME, yaw: NORTH - 0.5, eye: 1.4, y: 1.22, h: 1.5, w: 0.86, fov: 30 },
   profile: { at: HOME, yaw: NORTH - 0.3, eye: 1.5, y: 1.16, h: 1.62, w: 1.1, fov: 27 },
@@ -44,7 +47,7 @@ export function cuff(f) {
 }
 
 export class Stage {
-  constructor(world) { this.w = world; this.cast = []; this.list = []; this.name = ''; this.p = null; this.turn = 0; this.t = 0; this.gap = 1; this.px = 150; }
+  constructor(world) { this.w = world; this.cast = []; this.list = []; this.name = ''; this.p = null; this.turn = 0; this.t = 0; this.gap = 1; this.px = 150; this.spin = 0; }
 
   /** Kapitänsbinde und Ball gibt es einmal; sie wandern zur Figur, die sie trägt. */
   props() {
@@ -74,7 +77,7 @@ export class Stage {
     const s = SHOTS[this.name], n = this.cast.length, side = [-Math.cos(s.yaw), Math.sin(s.yaw)], cam = this.w.camera.position; this.t += dt; const heavy = this.w.auto && (n > 2 || this.w.tier > 2);
     if (this.trophy.visible) { const off = n === 1 ? -0.62 * this.gap : 0; this.trophy.position.set(s.at[0] + side[0] * off, 0, s.at[1] + side[1] * off); this.trophy.children[0].rotation.y = this.t * 0.35; }
     this.cast.forEach((f, i) => {
-      const o = this.list[i], off = s.row ? (i + 0.5 - n / 2 + (i < n / 2 ? -1 : 1) * (s.mid || 0) / 2) * this.gap : 0, x = s.at[0] + side[0] * off, z = s.at[1] + side[1] * off, front = s.row ? wrap(s.yaw + Math.PI - (off * 0.1)) : NORTH + 0.16, to = front + (o.turn || 0), ry = f.ang = f.ang === undefined ? to : f.ang + wrap(to - f.ang) * (1 - Math.exp(-dt * 5));      // dreht sich weich um, wenn der Bildschirm wechselt
+      const o = this.list[i], off = s.row ? (i + 0.5 - n / 2 + (i < n / 2 ? -1 : 1) * (s.mid || 0) / 2) * this.gap : 0, x = s.at[0] + side[0] * off, z = s.at[1] + side[1] * off, front = s.row ? wrap(s.yaw + Math.PI - (off * 0.1)) : NORTH + 0.16, to = front + (o.turn || 0) + (this.name.startsWith('shop') ? this.spin : 0), ry = f.ang = f.ang === undefined ? to : f.ang + wrap(to - f.ang) * (1 - Math.exp(-dt * 5));      // dreht sich weich um, wenn der Bildschirm wechselt
       const look = s.row || o.turn ? cam : { x: x + 9, y: 1.9, z: z - 7.5 + Math.sin(this.t * 0.23) * 3 };      // im Hauptmenü blickt er ins Stadion, sonst in die Kamera
       f.root.visible = !o.none; f.full = heavy ? false : this.w.quality !== 'low'; f.update({ x, y: 0, z, ry, vx: 0, vz: 0, act: o.act ?? (o.ball ? CARRY : 0) }, dt, look);
       if (o.ball) { f.root.updateMatrixWorld(true); const h = f.b.fingL.getWorldPosition(V), a = f.root.rotation.y; this.ball.position.set(h.x - Math.cos(a) * 0.055 - Math.sin(a) * 0.035, h.y + 0.105, h.z + Math.sin(a) * 0.055 - Math.cos(a) * 0.035); this.ball.rotation.set(0.5, a + 0.6, 0.25); this.ball.visible = true; }

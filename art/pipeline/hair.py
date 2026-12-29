@@ -33,6 +33,13 @@ STYLES = {
     'undercut': dict(flow='part', part=.034, vol=.0150, sides=.0008, n=(300, 320), top=(.075, .100, .0090, .0170), side=(.004, .006, .0010, .0085), quiff=.012, clump=.66, wave=.18, fade=.40, **{'from': .004}, to=.064, dark=.90),
     'lockenmaehne': dict(flow='crown', vol=.0260, sides=.0200, n=(330, 520), top=(.055, .080, .0150, .0150), side=(.070, .105, .0130, .0150), curl='lock', clump=.15, line=-.003, dark=.88),
 }
+# Frisuren aus dem Shop: Nummern laufen weiter, gebaut von build_gear.py mit eigenem Kopfhautbild (dort sind die 16 Plätze voll) · bolt: einrasierte Blitze an den Seiten · nape: Haare im Nacken so lang (m)
+EXTRA = {
+    'blitzrasur': dict(bald=1, dark=.95, bolt=1),
+    'vokuhila': dict(flow='crown', vol=.0090, sides=.0026, n=(330, 330), top=(.030, .042, .0095, .0135), side=(.012, .017, .0034, .0105), quiff=.008, clump=.70, stand=.35, fade=.70, **{'from': -.012}, to=.050, dark=.88, nape=(.105, .150), hang=1),
+    'fadeknoten': dict(flow='knot', mess=.20, vol=.0070, sides=.0006, n=(300, 260), top=(.055, .080, .0034, .0160), side=(.004, .006, .0010, .0085), clump=.45, bun=1, fade=.34, **{'from': .006}, to=.058, dark=.92),
+}
+ALL = {**STYLES, **EXTRA}
 
 
 def atlas(size=1024):
@@ -158,7 +165,7 @@ def tangential(d, n): return unit(d - n * (d @ n))
 def groom(B, name, log=print, seed=3):
     """Frisur auf dem gemeinsamen Schädeldach. Rückgabe je Detailstufe eine Liste von Netzen (Punkte, Dreiecke, uv je Ecke, Normalen, Verschattung, Deckung)."""
     import head as Hd
-    st = STYLES[name]; rng = np.random.default_rng(seed); v = B.v; q, sv, t, n, near = surface(B, v); M = Hd.marks(v); ey, ez = M['eye'][1], M['eye'][2]; cen = np.array([0, ey + .035, ez - .085]); down = np.array([0, -1., 0]); curl, kind = st.get('curl'), st.get('flow')
+    st = ALL[name]; rng = np.random.default_rng(seed); v = B.v; q, sv, t, n, near = surface(B, v); M = Hd.marks(v); ey, ez = M['eye'][1], M['eye'][2]; cen = np.array([0, ey + .035, ez - .085]); down = np.array([0, -1., 0]); curl, kind = st.get('curl'), st.get('flow')
     if st.get('bald'): return None
     mask = lambda p: Hd.hairline(p[:, 0], p[:, 1], p[:, 2], M, st)
     def topness(p):                                                     # 1 = Deckhaar, 0 = kurze Seiten
@@ -208,7 +215,8 @@ def groom(B, name, log=print, seed=3):
             return out
         def trace(p, layer):
             """Weg einer Strähne: folgt der Kopfform in Kämmrichtung und hebt sich dabei ab."""
-            p, nn = near(p); k = float(topness(p)); mixv = lambda i: st['top'][i] * k + st['side'][i] * (1 - k); seg = 2 if curl == 'kraus' else 4 if curl else 10 if st.get('long') else 6; L = (mixv(0) + (mixv(1) - mixv(0)) * rng.random()) * rng.uniform(.92, 1.08); up = mixv(2) * (.45 if layer == 0 else rng.uniform(.75, 1.15)); W = mixv(3) * rng.uniform(.85, 1.15) * (1.15 if layer == 0 else .85); base0 = float(vol(p[None])[0]); start = (base0 + .0010) * (.62 if layer == 0 else .95); f = front(p) * k; up += st.get('quiff', 0) * f * .55; jitter = rng.normal(size=3) * (.13 if layer == 0 else .22) * st.get('mess', 1); stand = st.get('stand', 0) * k
+            p, nn = near(p); k = float(topness(p)); mixv = lambda i: st['top'][i] * k + st['side'][i] * (1 - k); seg = 2 if curl == 'kraus' else 4 if curl else 10 if st.get('long') else 6; L = (mixv(0) + (mixv(1) - mixv(0)) * rng.random()) * rng.uniform(.92, 1.08); up = mixv(2) * (.45 if layer == 0 else rng.uniform(.75, 1.15)); W = mixv(3) * rng.uniform(.85, 1.15) * (1.15 if layer == 0 else .85); base0 = float(vol(p[None])[0]); start = (base0 + .0010) * (.62 if layer == 0 else .95); f = front(p) * k; up += st.get('quiff', 0) * f * .55; jitter = rng.normal(size=3) * (.13 if layer == 0 else .22) * st.get('mess', 1); stand = st.get('stand', 0) * k; tail = 'nape' in st and p[2] < ez - .118 and p[1] < ey + .052
+            if tail: far = float(step(p[1], ey + .052, ey + .005)); L = L * (1 - far) + rng.uniform(*st['nape']) * (.55 + .45 * far) * far; seg, stand, W = 9, 0, W * 1.35      # hinten lang
             if p[1] < ey + .012 and p[2] > ez - .092: L, W = L * .62, W * .55      # Koteletten: kurz und fein
             pts, nrm = [], []
             if curl:                                                    # Locken wachsen aus der Kappe heraus und kippen in Kämmrichtung
@@ -220,7 +228,7 @@ def groom(B, name, log=print, seed=3):
             for s in range(seg + 1):
                 T = s / seg
                 if knot is not None and np.linalg.norm(cur - knot) < .026: pts.append(pts[-1] + unit(knot - pts[-1]) * .002 if pts else p); nrm.append(nn); continue
-                if st.get('long') and s and (cur[2] < ez - .150 or cur[1] < ey - .02): fall = 1
+                if (st.get('long') and s and (cur[2] < ez - .150 or cur[1] < ey - .02)) or (tail and s and cur[1] < ey - .015): fall = 1
                 if fall:                                                # hängt frei, bleibt aber außerhalb von Kopf und Hals
                     prev = unit(unit(prev) * .55 + down * .9 + np.array([.09 * np.sin(cur[1] * 70 + ph * .3), 0, .05 * np.sin(cur[1] * 55 + ph * .3)])); g = pts[-1] + prev * L / seg; g[1] = max(g[1], end - .002 * s); a, b = near(g); e = (g - a) @ b; g = g + b * max(0, .008 + base0 * (.6 + .5 * layer) - e); pts.append(g); nrm.append(unit(b + .2 * unit(g - cen))); cur = g; continue
                 g, gn = near(cur); here = float(vol(g[None])[0]) if T else base0; rise = np.sin(min(1, T * 1.15) * np.pi / 2); hh = start * (1 - T) + (here + .0010) * T + up * rise * (1 if st.get('long') else 1 - .50 * max(0, T - .55) / .45 * (1 - stand)); hh = max(hh, .0004); d = unit(tangential(flow(g, gn), gn) + jitter - gn * (jitter @ gn)); lean = unit(d * (1 - stand * .72) + gn * stand); pts.append(g + gn * hh + gn * stand * L * T * .55); nrm.append(unit(gn + d * stand * .5)); prev = d; cur = g + d * (L / seg) * (1 - stand * .45)

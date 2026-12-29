@@ -9,7 +9,7 @@ import { RANKED, rankCode } from '../shared/progress.js';
 
 const GROUP = 4, DOWN = 'Freunde sind gerade nicht verfügbar. Bitte später erneut versuchen.', GONE = 'Diese Einladung ist nicht mehr gültig', NOBODY = 'Spieler nicht gefunden';
 /** Höchstens so viele Aktionen je Zeitraum und Profil. Für einen Internetanschluss gilt das Vierfache, dort spielen vielleicht mehrere. */
-const LIMIT = { find: [30, 6e4], ask: [20, 36e5], inv: [20, 6e4], card: [60, 6e4], any: [120, 6e4], miss: [20, 6e5], name: [12, 6e4], reg: [60, 36e5], say: [8, 1e4], talk: [1000, 864e5], at: [240, 6e4], see: [90, 6e4], report: [6, 36e5], code: [20, 6e5], link: [12, 36e5], wipe: [6, 36e5], mod: [240, 6e4], login: [5, 9e5], season: [60, 6e4] }, NEW = 600;      // miss: unbekannte Spieler-IDs, gegen Durchprobieren · reg, NEW: neue Spieler je Stunde, je Anschluss (das Vierfache, viele Handys teilen sich eine Adresse) und insgesamt · say, talk: Chatnachrichten in zehn Sekunden und am Tag
+const LIMIT = { find: [30, 6e4], ask: [20, 36e5], inv: [20, 6e4], card: [60, 6e4], any: [120, 6e4], miss: [20, 6e5], name: [12, 6e4], reg: [60, 36e5], say: [8, 1e4], talk: [1000, 864e5], at: [240, 6e4], see: [90, 6e4], report: [6, 36e5], code: [20, 6e5], link: [12, 36e5], wipe: [6, 36e5], mod: [240, 6e4], login: [5, 9e5], season: [60, 6e4], shop: [40, 6e4] }, NEW = 600;      // miss: unbekannte Spieler-IDs, gegen Durchprobieren · reg, NEW: neue Spieler je Stunde, je Anschluss (das Vierfache, viele Handys teilen sich eine Adresse) und insgesamt · say, talk: Chatnachrichten in zehn Sekunden und am Tag
 const plain = s => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 const live = r => !!r?.match && r.match.ph !== 'end', busy = c => !!c.room && (live(c.room) || ((c.room.ranked || !!c.room.cup) && !c.room.played)), own = r => !!r && !r.quick;      // own: private Lobby
 
@@ -53,14 +53,14 @@ export class Social {
   async enroll(c) {
     await this.profiles.ready; if (!c.named) return; const pid = c.pid, p = this.profiles.faces.get(pid); if (p && p.name === c.name && (!c.look || String(p.look) === String(this.profiles.fit(pid, c.look)))) return;
     if (!p && !this.allow(c, 'reg')) return c.send?.('err', 'Gerade melden sich sehr viele neue Spieler an. Deine Spieler-ID bekommst du beim nächsten Öffnen.');
-    if (await this.profiles.register(pid, c.name, c.look)) { this.full.add(pid); this.due = 0; if (!p) this.rooms.guard.newcomer(c); } else c.send?.('err', 'Deine Spieler-ID konnte nicht gespeichert werden. Bitte lade die Seite später neu.');
+    if (await this.profiles.register(pid, c.name, c.look, { kit: c.kit, nr: c.nr })) { this.full.add(pid); this.due = 0; if (!p) this.rooms.guard.newcomer(c); } else c.send?.('err', 'Deine Spieler-ID konnte nicht gespeichert werden. Bitte lade die Seite später neu.');
   }
 
   // ---------- Nachrichten ----------
   handle(c, d, now = Date.now()) {
     const no = t => { if (t) c.send?.('err', t); }, f = this.friends;
     if (!f.loaded) { if (d.a !== 'hello' && d.a !== 'at') return no(DOWN); if (!f.fault) f.ready.then(() => c.send && f.loaded && this.handle(c, d)); return; }
-    if (d.a === 'hello') { const name = cleanName(d.name), free = name && this.rooms.title(c.pid, name) === name; if (name && !free) c.send?.('err', reserved(name) ? 'Dieser Name ist für die Moderation reserviert. Bitte wähle einen anderen.' : 'Dieser Name ist für dich gesperrt. Bitte wähle einen anderen.'); if (!c.room && !c.ticket) this.rooms.dress(c, d); c.named = free && (c.named || !c.room && !c.ticket || name === c.name) ? 1 : 0; c.soc = 1; if (c.named && this.fresh(c, now)) { f.face(c.pid, c.name, c.look); this.enroll(c).catch(e => this.log('Anmeldung', e.message)); } this.full.add(c.pid); this.shown.delete(c); this.due = 0; this.rooms.guard.greet(c); return; }
+    if (d.a === 'hello') { const name = cleanName(d.name), free = name && this.rooms.title(c.pid, name) === name; if (name && !free) c.send?.('err', reserved(name) ? 'Dieser Name ist für die Moderation reserviert. Bitte wähle einen anderen.' : 'Dieser Name ist für dich gesperrt. Bitte wähle einen anderen.'); if (!c.room && !c.ticket) { this.rooms.dress(c, d); this.rooms.shop.keep(c); } c.named = free && (c.named || !c.room && !c.ticket || name === c.name) ? 1 : 0; c.soc = 1; if (c.named && this.fresh(c, now)) { f.face(c.pid, c.name, c.look); this.enroll(c).catch(e => this.log('Anmeldung', e.message)); } this.full.add(c.pid); this.shown.delete(c); this.due = 0; this.rooms.guard.greet(c); return; }
     if (d.a === 'at') { c.at = ['menu', 'solo', 'back'].includes(d.v) ? d.v : 'menu'; return; }
     if (this.profiles.opening) return void this.profiles.ready.then(() => c.send && this.handle(c, d)).catch(e => this.log('Fehler nach dem Laden', e));      // gleich nach einem Neustart: erst wenn alle Profile im Verzeichnis stehen
     if (!this.allow(c, 'any', now)) return no('Das ging etwas zu schnell. Bitte kurz warten.'); this.due = 0; if (['ask', 'yes', 'inv', 'take', 'join'].includes(d.a) || (d.a === 'group' && ['new', 'go'].includes(d.do))) { const t = this.rooms.guard.stop(c.pid, 'all'); if (t) return no(t); }

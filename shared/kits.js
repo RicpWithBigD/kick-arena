@@ -1,6 +1,6 @@
 // Trikots: Auswahl, Ausweichfarben und Kontrastprüfung. Der Server legt die Trikots eines Matches fest, damit alle dasselbe sehen.
 // Alle Entwürfe sind frei erfunden, keine Vereinsfarben-Kombinationen mit Wiedererkennungswert.
-// pat: 0 feine Streifen, 1 einfarbig, 2 Ringel, 3 geteilt, 4 Schärpe, 5 breite Streifen, 6 Farbverlauf, 7 Kristallsplitter, 8 Zacken, 9 Waben, 10 Wellen, 11 Karo
+// pat: 0 feine Streifen, 1 einfarbig, 2 Ringel, 3 geteilt, 4 Schärpe, 5 breite Streifen, 6 Farbverlauf, 7 Kristallsplitter, 8 Zacken, 9 Waben, 10 Wellen, 11 Karo, 12 Schweif, 13 Pixel, 14 Brustring, 15 Nordlicht
 const kit = (name, pat, jersey, second, trim, shorts, sock, boot, accent) => ({ name, pat, jersey, second, trim, shorts, sock, boot, accent });
 
 /** Je Eintrag [Heim, Auswärts]. */
@@ -20,6 +20,11 @@ export const KITS = [
   [kit('Gewitter', 8, 0x434d5a, 0x262d38, 0xffa45c, 0x262d38, 0x434d5a, 0xff6a1f, 0x262d38), kit('Gewitter', 8, 0xff9d5c, 0xf0661a, 0x1c222b, 0x262d38, 0xff9d5c, 0x262d38, 0xff6a1f)],
   [kit('Brandung', 10, 0x0b6f8f, 0x0a4a66, 0xeafcff, 0xeafcff, 0x0b6f8f, 0xeafcff, 0x0b6f8f), kit('Brandung', 10, 0xeafcff, 0x9fdcea, 0x0a4a66, 0x0b6f8f, 0xeafcff, 0x0a4a66, 0xeafcff)],
   [kit('Lavastrom', 9, 0x2a0d10, 0xd8380f, 0xffc27a, 0x2a0d10, 0x2a0d10, 0xff4a12, 0x2a0d10), kit('Lavastrom', 10, 0xff6a3c, 0xc92c0c, 0xfff2e6, 0x2a0d10, 0xff6a3c, 0x2a0d10, 0xff4a12)],
+  [kit('Komet', 12, 0x101a52, 0x36c5ff, 0xffffff, 0x101a52, 0x101a52, 0x36c5ff, 0xffffff), kit('Komet', 12, 0xf3f7fc, 0x36a8f0, 0x101a52, 0xf3f7fc, 0xf3f7fc, 0x101a52, 0x36c5ff)],
+  [kit('Pixel', 13, 0xd92b7f, 0x5a1450, 0xfff0f8, 0x3a0f38, 0xd92b7f, 0xfff0f8, 0x5a1450), kit('Pixel', 13, 0x2a1238, 0xe0479a, 0xffd9ee, 0x2a1238, 0x2a1238, 0xd92b7f, 0xfff0f8)],
+  [kit('Brustring', 14, 0x12603a, 0xf3efe2, 0xe8c65a, 0xf3efe2, 0x12603a, 0x17191f, 0xe8c65a), kit('Brustring', 14, 0xf3efe2, 0x12603a, 0x0d3f27, 0x12603a, 0xf3efe2, 0x17191f, 0xe8c65a)],
+  [kit('Nordlicht', 15, 0x0a1430, 0x18c79a, 0xb68cff, 0x0a1430, 0x0a1430, 0x18c79a, 0x7a3df0), kit('Nordlicht', 15, 0xe9fbf5, 0x35cfa6, 0x5b2bb8, 0x0a1430, 0xe9fbf5, 0x5b2bb8, 0x35cfa6)],
+  [kit('Obsidian', 7, 0x0f1015, 0x343a47, 0xe2b84a, 0x0f1015, 0x0f1015, 0xe2b84a, 0x0f1015), kit('Obsidian', 7, 0xeadfc4, 0xc9b27a, 0x1b1c22, 0x1b1c22, 0xeadfc4, 0x1b1c22, 0xe2b84a)],
 ];
 /** So viele Entwürfe darf jeder tragen. Alle dahinter sind Belohnungen einer Saison (shared/season.js) und werden nie zufällig verteilt. */
 export const OPEN = 9;
