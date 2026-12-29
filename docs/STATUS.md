@@ -184,7 +184,7 @@ Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 97 %** (Schätz
 - Dieselbe Physik, Steuerung und Vorausberechnung wie sonst. Normale Modi rechnen Schritt für Schritt gleich wie vorher (134.022 Schritte verglichen)
 - Geprüft: `test/street.test.js` (16 Tests). Bots: 1 gegen 1 im Mittel 7,6 Tore in gut 2 Minuten, 300 Spiele 159:141. Im Browser am lokalen Server: Partie gegen Bots, Schnellsuche und Vierer-Lobby mit zwei Fenstern (Spielende vorgegeben, nicht ausgespielt), PC und nachgebildetes Handy quer und hochkant
 - Öffentlich seit 29.12.2026 (Stand 684a8f3), geprüft mit eigenen Testprofilen und simulierten Spielern: Vierer-Lobby, ein ganzes Match mit einem Menschen und drei Bots (102 s), Schnellsuche, Buchung, keine Rangpunkte. Profile, Käufe, Freunde, Chat, Saison und erstmals auch ein Karrierestand haben die Veröffentlichung überstanden
-- Dabei gefunden und lokal behoben, **noch nicht veröffentlicht**: Standen im 2 gegen 2 beide Menschen still, holte kein Bot den Ball und das Match endete nie. Jetzt gilt ein stehender Mitspieler nicht mehr als „geht zum Ball“ (`shared/bot.js`, nur Straßenkick, mit Test)
+- Dabei gefunden, behoben und veröffentlicht (Stand 4f9c96f, öffentlich nachgeprüft: Match mit zwei stillstehenden Menschen endet nach 191 s mit 2:5): Standen im 2 gegen 2 beide Menschen still, holte kein Bot den Ball und das Match endete nie. Jetzt gilt ein stehender Mitspieler nicht mehr als „geht zum Ball“ (`shared/bot.js`, nur Straßenkick, mit Test)
 
 ## Nicht am echten Gerät bzw. im echten Einsatz geprüft
 - Controller, Klang, Spielgefühl durch Menschen, Partien zwischen echten Menschen über das Internet (nur mit simulierten Spielern geprüft), schwächere PCs
