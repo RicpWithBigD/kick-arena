@@ -5,7 +5,7 @@ import { ago, crest, esc, MODE, portrait } from './views.js';
 import { rankInfo } from './ladder.js';
 import { rankByCode, titleName } from '../shared/progress.js';
 
-const many = (n, one, more) => `${n} ${n === 1 ? one : more}`, KIND = { rank: 'Rangliste ', cup: 'Turnier ', quick: '', lobby: '' };
+const many = (n, one, more) => `${n} ${n === 1 ? one : more}`, KIND = { rank: 'Rangliste ', cup: 'Turnier ', car: 'Karriere ', quick: '', lobby: '' };
 const mode = p => (MODE[p.mode] ? (KIND[p.kind] || '') + MODE[p.mode] : '');
 /** Was ein Freund gerade tut, in Worten. Farbe allein sagt es nie. */
 export function statusLine(p, now = Date.now()) {

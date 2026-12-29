@@ -170,10 +170,18 @@ Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 97 %** (Schätz
   - Im Browser am lokalen Server: alle 18 Übungen vom künstlichen Spieler bis zur Ergebnisseite gespielt und vom Server bestätigt. Von Hand mit Tastatur und Maus: freies Training mit Laufen, Schuss, Elfmeter und neuem Ball. Handy-Nachbildung hochkant und quer: Menüs und fünf Übungen, ein Freistoß mit nachgestellter Berührung. Neunmal gestartet und beendet ohne wachsenden Speicher, Übung ohne Verbindung, danach Match und Duell gegen Bots
   - Am öffentlichen Server mit eigenen, danach gelöschten Testprofilen (simulierter Spieler): zwei Übungen in echter Spieldauer gespielt und gebucht, Wiederholung ohne Gewinn, doppelte Abgabe, zu schnelle Abgabe und erfundene Punkte abgelehnt, Bestwerte nach neuer Verbindung da. Profile, Käufe, Freunde und Saisonfortschritt haben das Update überstanden
 
+- Career & League System 1.0 (Zweig `feature/career-1.0`, **noch nicht online**): je eine Karriere für 1 gegen 1 und 2 gegen 2. Fünf Ligen (Hofliga bis Arena-Liga) mit 50 frei erfundenen Vereinen, acht Teams je Saison, 14 Spieltage mit Hin- und Rückspiel. Platz 1 und 2 steigen auf, 7 und 8 ab. Punkte 3/2/1/0, weil das Golden Goal jedes Spiel entscheidet. Regeln: `shared/career.js`
+- Ligaspiele sind normale Server-Matches (3 Minuten, Gegner und Mitspieler sind Bots, Spielstärke steigt mit der Liga). Der Browser schickt nur „neue Saison“ und „Anpfiff“ (`server/career.js`). Match, Spieltag, Tabelle, Aufstieg und Belohnung stehen in einem Schreibvorgang im Profil. Verlassen zählt als 0:3, ein Serverausfall mitten im Spiel gar nicht
+- Sechs Saisonziele mit XP und Münzen, je Liga und Modus einmal voll, danach ein Viertel. Vier neue Erfolge, zwei Titel. Rang bleibt unberührt
+- Ansichten `client/career.js`: Übersicht (nächstes Spiel, Tabelle, Ziele, letzter Spieltag), Tabelle mit Zonen und Bewegung, Spielplan, Laufbahn mit früheren Saisons; dazu Zeile im Ergebnis und Eintrag im Hauptmenü
+- Geprüft: `test/career.test.js` (12 Tests), `npm run careersim` (180 Karrieren zu 30 Saisons, Stand nach jedem Spieltag gespeichert und neu gelesen, ohne Regelverstoß), 7 neue Angriffe in `tools/angriff.js`. Im Browser am lokalen Server: eine Saison mit 14 Spieltagen (Ergebnisse vorgegeben, nicht ausgespielt), Neuladen im Spiel, Aufgeben, Serverneustart, PC und nachgebildetes Handy quer und hochkant
+
 ## Nicht am echten Gerät bzw. im echten Einsatz geprüft
 - Controller, Klang, Spielgefühl durch Menschen, Partien zwischen echten Menschen über das Internet (nur mit simulierten Spielern geprüft), schwächere PCs
 
 ## Bekannte Lücken
+- Karriere: noch nicht von Menschen gespielt, nicht auf einem echten Smartphone und nicht am öffentlichen Server. Ob die Schwierigkeit je Liga und die Belohnungen passen, muss sich beim Spielen zeigen; die Simulation nimmt Siegchancen nur an
+- Karriere: braucht eine Verbindung, der Mitspieler im 2 gegen 2 ist immer ein Bot. Gemeinsam mit Freunden geht noch nicht. Jede Liga hat zehn Vereine, sie wiederholen sich also von Saison zu Saison
 - Training: noch nicht von Menschen durchgespielt, nicht auf einem echten Smartphone und nicht mit einem echten Controller. Die Medaillengrenzen stammen von künstlichen Spielern und sind Startwerte; Gold in „Richtungswechsel“, „In den Winkel“ und der dritten Passübung hat in der letzten Messung keiner von ihnen erreicht. Grenzen später nur senken
 - Training: Ein Programm, das sehr gut spielt, kann Medaillen holen. Der Gewinn ist je Medaille einmalig und klein, eine Bestenliste gibt es deshalb nicht. Ohne Verbindung zählt ein Bestwert nur auf dem Gerät
 - Shop: am öffentlichen Server nur mit eigenen, danach gelöschten Testprofilen geprüft, nicht mit echten Menschen und nicht auf einem echten Smartphone. Preise und Einnahmen sind Startwerte und müssen sich beim Spielen zeigen.
@@ -225,9 +233,12 @@ Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 97 %** (Schätz
 1. ~~Fundament~~ 2. ~~Umbau in Module~~ 3. ~~Fairness, Torwart, Ball, Bots (erste Runde)~~ 5. ~~Freistoß-Duell~~
 4. Grafik: Grundlage steht. Halbrealistische Figuren, Torjubel und Zeitlupe fertig. Grafik 1.0 (Licht, Rasen, Stadion, Stoff, Gang) fertig. Visual Polish 1.1 (Kamera, Anzeigen, Schussbewegung) fertig. Character Development 1.0 (neue Figuren und Bewegungen) fertig. Stadium & Atmosphere 1.0 (Stadion, Publikum, Licht) fertig. Match Presentation 1.0 (Regie, Jubel, Wiederholung) fertig. Player Roster 1.0 (zwölf Spieler, Umkleide) fertig. Offen: Mimik, Torwartbewegungen
 6. Multiplayer: Paketverlust, Verzögerungsausgleich und Gegnersuche fertig. Offen: Partien mit echten Spielern über das Internet
-7. Ausbau: Tastenbelegung, Trikots, Klänge, Stadien, Touch, wählbares Aussehen, Saisonpass, Shop und Training fertig. Offen: Inhalte für Saison 3
+7. Ausbau: Tastenbelegung, Trikots, Klänge, Stadien, Touch, wählbares Aussehen, Saisonpass, Shop, Training und Karriere fertig. Offen: Inhalte für Saison 3
 
 ## Entscheidungen
+- 29.12.2026: Die Karriere läuft gegen Bots statt gegen Menschen. Eine Liga mit festem Spielplan bräuchte sonst sieben Menschen, die über Wochen zur gleichen Zeit spielen; dafür gibt es Rangliste und Turniere.
+- 29.12.2026: Ligaspiele laufen auf dem Server, obwohl nur ein Mensch mitspielt. So kann niemand Ergebnisse melden, die nicht gespielt wurden. Nachteil: Die Karriere braucht eine Verbindung.
+- 29.12.2026: Von den Referenzbildern der Karriere übernommen ist der Aufbau (Übersicht aus Karten, Tabelle mit farbigen Zonen und Pfeilen). Namen, Farben, Trikots und Symbole sind eigene.
 - 29.12.2026: Trainingspunkte rechnet der Server aus der Aufzeichnung nach, statt dem Browser zu glauben. Das kostet je Durchlauf nur wenige Millisekunden und braucht keinen Raum auf dem Server.
 - 29.12.2026: Training belohnt nur neue Medaillen, nie Wiederholungen. So lohnt sich Üben, aber kein Farmen.
 - 29.12.2026: Von den Referenzbildern des Trainings übernommen sind Aufbau und Idee (Zielfelder, Übungskarten nach Bereichen). Platz, Geräte, Farben und Bilder sind eigene.

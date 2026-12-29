@@ -25,6 +25,11 @@ Stand 29.12.2026 (Fair Play 1.0, Saison 1.0). Grundsatz: Der Server rechnet das 
 | Durchlauf doppelt einreichen oder in Sekunden berechnen | Startnummer gilt einmal, nur für diese Verbindung und nie schneller als die Uhr | `server/training.js` | Test, Angriff über Verbindung |
 | Training als Quelle für XP und Münzen | Belohnung je Übung und Medaille genau einmal, zusammen höchstens 1800 XP und 630 Münzen; keine Saison-XP, keine Rangpunkte | `shared/training.js` (`REWARD`) | Test mit 500 Wiederholungen |
 | Ein Programm die Übung spielen lassen | nicht verhinderbar: Eingaben eines Programms sehen aus wie die eines Menschen. Folge begrenzt, da es keine Trainingsrangliste und nur einmalige Belohnungen gibt | – | bekannt |
+| Ligaergebnis, Platz oder Aufstieg melden | Der Browser kann nur „neue Saison“ und „Anpfiff“ schicken. Gegner, Spieltag, Stärke und Ergebnis stellt der Server fest | `server/career.js` | Test, Angriff über Verbindung |
+| Spieltag doppelt buchen oder auf zwei Geräten spielen | Buchung nur zum offenen Spieltag der laufenden Saison, zusammen mit dem Match und dessen Kennung; ein Ligaspiel je Profil | `shared/career.js` (`playDay()`) | Test, Angriff über Verbindung |
+| Niederlage durch Verlassen vermeiden | Wer geht oder länger als 45 s weg ist, verliert mindestens 0:3 | `server/rooms.js` (`settle()`) | Test, Angriff über Verbindung |
+| Künftige Ergebnisse ausrechnen | Der Startwert der Saison bleibt auf dem Server | `shared/career.js` (`careerView()`) | Test, Angriff über Verbindung |
+| Karriere als Quelle für XP und Münzen | Ziele je Liga und Modus einmal voll, danach ein Viertel; Matches wie Botspiele mit 60 % XP und Tagesgrenze für Münzen | `shared/career.js` (`prize()`) | Test, Simulation |
 | Aufgaben unter Freunden erspielen | höchstens 3 Matches am Tag gegen denselben Gegner zählen, geschenkte Siege nur bei Führung | `shared/season.js` (`eventsOf()`) | Test, Simulation |
 | Irreführende Namen („Admin“, unsichtbare Zeichen) | `cleanName()`, `reserved()` | `shared/names.js` | Test, Angriff über Verbindung |
 | Meldungen missbrauchen | Grenzen je Tag, keine Folge ohne Mensch, missbräuchliche Meldungen werden vermerkt | `server/guard.js` | Test, Angriff über Verbindung |

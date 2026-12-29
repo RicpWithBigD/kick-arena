@@ -9,7 +9,7 @@ import { RANKED, rankCode } from '../shared/progress.js';
 
 const GROUP = 4, DOWN = 'Freunde sind gerade nicht verfügbar. Bitte später erneut versuchen.', GONE = 'Diese Einladung ist nicht mehr gültig', NOBODY = 'Spieler nicht gefunden';
 /** Höchstens so viele Aktionen je Zeitraum und Profil. Für einen Internetanschluss gilt das Vierfache, dort spielen vielleicht mehrere. */
-const LIMIT = { find: [30, 6e4], ask: [20, 36e5], inv: [20, 6e4], card: [60, 6e4], any: [120, 6e4], miss: [20, 6e5], name: [12, 6e4], reg: [60, 36e5], say: [8, 1e4], talk: [1000, 864e5], at: [240, 6e4], see: [90, 6e4], report: [6, 36e5], code: [20, 6e5], link: [12, 36e5], wipe: [6, 36e5], mod: [240, 6e4], login: [5, 9e5], season: [60, 6e4], shop: [40, 6e4], train: [60, 6e4] }, NEW = 600;      // miss: unbekannte Spieler-IDs, gegen Durchprobieren · reg, NEW: neue Spieler je Stunde, je Anschluss (das Vierfache, viele Handys teilen sich eine Adresse) und insgesamt · say, talk: Chatnachrichten in zehn Sekunden und am Tag
+const LIMIT = { find: [30, 6e4], ask: [20, 36e5], inv: [20, 6e4], card: [60, 6e4], any: [120, 6e4], miss: [20, 6e5], name: [12, 6e4], reg: [60, 36e5], say: [8, 1e4], talk: [1000, 864e5], at: [240, 6e4], see: [90, 6e4], report: [6, 36e5], code: [20, 6e5], link: [12, 36e5], wipe: [6, 36e5], mod: [240, 6e4], login: [5, 9e5], season: [60, 6e4], shop: [40, 6e4], train: [60, 6e4], career: [30, 6e4] }, NEW = 600;      // miss: unbekannte Spieler-IDs, gegen Durchprobieren · reg, NEW: neue Spieler je Stunde, je Anschluss (das Vierfache, viele Handys teilen sich eine Adresse) und insgesamt · say, talk: Chatnachrichten in zehn Sekunden und am Tag
 const plain = s => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 const live = r => !!r?.match && r.match.ph !== 'end', busy = c => !!c.room && (live(c.room) || ((c.room.ranked || !!c.room.cup) && !c.room.played)), own = r => !!r && !r.quick;      // own: private Lobby
 
@@ -35,7 +35,7 @@ export class Social {
   /** Was jemand gerade tut. Bei mehreren Fenstern zählt das Wichtigste. */
   status(l) {
     const of = c => {
-      const r = c.room; if (busy(c)) return [6, { s: 'match', mode: r.mode, kind: r.ranked ? 'rank' : r.cup ? 'cup' : '' }]; if (c.ticket) return [5, { s: 'seek', mode: c.ticket.mode }];
+      const r = c.room; if (busy(c)) return [6, { s: 'match', mode: r.mode, kind: r.ranked ? 'rank' : r.cup ? 'cup' : r.car ? 'car' : '' }]; if (c.ticket) return [5, { s: 'seek', mode: c.ticket.mode }];
       if (own(r)) return [4, { s: 'lobby', mode: r.mode, n: r.members.length, size: this.rooms.size(r), open: r.door && !this.rooms.shut(r) ? 1 : 0 }]; if (r && !r.played) return [3, { s: 'seek', mode: r.mode }];
       return c.at === 'solo' ? [2, { s: 'solo' }] : c.at === 'back' ? [0, { s: 'on' }] : [1, { s: 'menu' }];
     };

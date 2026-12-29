@@ -12,6 +12,7 @@
     "cupsim": "node tools/cupsim.js",
     "angriff": "node tools/angriff.js",
     "seasonsim": "node tools/seasonsim.js",
+    "careersim": "node tools/careersim.js",
     "socialsim": "node tools/socialsim.js",
     "matchsim": "node tools/matchsim.js"
   },

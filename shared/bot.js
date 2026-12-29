@@ -8,6 +8,8 @@ export const LEVELS = [
   { think: 0.3, aim: 1.35, tackle: 0.9, pace: 0.84, sprint: 0.45 },
   { think: 0.18, aim: 0.95, tackle: 1.7, pace: 0.94, sprint: 0.75 },
   { think: 0.1, aim: 0.55, tackle: 2.6, pace: 1, sprint: 1 },
+  { think: 0.24, aim: 1.15, tackle: 1.3, pace: 0.89, sprint: 0.6 },      // 3 und 4: Zwischenstufen für die Karriere
+  { think: 0.14, aim: 0.75, tackle: 2.15, pace: 0.97, sprint: 0.88 },
 ];
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);

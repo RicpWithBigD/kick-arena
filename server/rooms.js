@@ -16,6 +16,7 @@ import { Guard } from './guard.js';
 import { Seasons } from './seasons.js';
 import { Shop } from './shop.js';
 import { Training } from './training.js';
+import { Career } from './career.js';
 import { cleanName, reserved } from '../shared/names.js';
 
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -28,7 +29,7 @@ const cleanMode = v => MODES.includes(String(v)) ? String(v) : '1';
 
 export class Rooms {
   constructor({ graceMs = 45000, lobbyGraceMs = 180000, countdownMs = 3000, versusMs = countdownMs * 5 / 3, versusGraceMs = 8000, matchTime = 300, acceptMs, seekGraceMs, seekRules, cups, social, chat, guard, season, clock = Date.now, log = console.error, profiles = new Profiles({ clock, log }) } = {}) {
-    Object.assign(this, { clock, closing: false, graceMs, lobbyGraceMs, countdownMs, versusMs, versusGraceMs, matchTime, log, profiles, rooms: new Map(), tokens: new Map(), nextId: 1, guesses: [] }); this.queue = new Queue(this, { acceptMs, goneMs: seekGraceMs, rules: seekRules }); this.setBot = setBot; this.cups = new Cups(this, { ...cups, log }); this.social = new Social(this, { ...social, log }); this.chat = new Chat(this, { ...chat, log }); this.guard = new Guard(this, { ...guard, log }); this.seasons = new Seasons(this, { ...season, log }); this.shop = new Shop(this, { log }); this.training = new Training(this, { log, clock });
+    Object.assign(this, { clock, closing: false, graceMs, lobbyGraceMs, countdownMs, versusMs, versusGraceMs, matchTime, log, profiles, rooms: new Map(), tokens: new Map(), nextId: 1, guesses: [] }); this.queue = new Queue(this, { acceptMs, goneMs: seekGraceMs, rules: seekRules }); this.setBot = setBot; this.cups = new Cups(this, { ...cups, log }); this.social = new Social(this, { ...social, log }); this.chat = new Chat(this, { ...chat, log }); this.guard = new Guard(this, { ...guard, log }); this.seasons = new Seasons(this, { ...season, log }); this.shop = new Shop(this, { log }); this.training = new Training(this, { log, clock }); this.career = new Career(this, { log });
   }
 
   /** Laufende Matches */
@@ -45,7 +46,7 @@ export class Rooms {
       if (old.gone) old.away += Date.now() - old.gone; old.send = send; old.gone = 0; old.missed = null; old.net = net;
       send('hi', { id: old.id, token: old.token, resumed: 1 });
       const r = old.room; if (old.ticket) this.queue.tell(old.ticket, Date.now()); this.cups.greet(old); if (!r) { this.tell(old); return old; }
-      if (r.match && r.match.ph === 'end') { if (r.final) send.raw(r.final, true); if (!r.cup) this.finish(r); }      // Abpfiff verpasst: Endstand nachreichen. Ein Turnierraum wird nie wieder zur Lobby
+      if (r.match && r.match.ph === 'end') { if (r.final) send.raw(r.final, true); if (!r.cup && !r.car) this.finish(r); }      // Abpfiff verpasst: Endstand nachreichen. Ein Turnierraum wird nie wieder zur Lobby
       else if (r.match && old.j >= 0) { setBot(r.match, old.j, false); this.sendStart(r, old); this.note(r, `${old.name} ist zurück`, old); }
       this.tell(old); this.push(r);
       return old;
@@ -92,6 +93,7 @@ export class Rooms {
     else if (k === 'season') this.seasons.handle(c, d);
     else if (k === 'shop') this.shop.handle(c, d);
     else if (k === 'train') this.training.handle(c, d);
+    else if (k === 'career') this.career.handle(c, d);
     else if (k === 'start') { if (c.room && !c.room.quick && this.host(c.room) === c && this.canStart(c.room)) this.start(c.room); else c.send('err', 'Start nicht möglich'); }
     else if (k === 'back') this.back(c, d);
     else if (k === 'set') this.set(c, d);
@@ -137,7 +139,7 @@ export class Rooms {
   create(mode, quick, want = '') {
     if (this.full) return null;
     let id = want; while (!id || this.rooms.has(id)) id = code();
-    const r = { code: id, ranked: 0, cup: null, played: 0, seek: null, mode, quick, door: 1, bots: 0, fill: [0, 0], log: [], final: '', level: 1, venue: -1, members: [], match: null, startAt: 0 };
+    const r = { code: id, ranked: 0, cup: null, car: null, pace: 1, played: 0, seek: null, mode, quick, door: 1, bots: 0, fill: [0, 0], log: [], final: '', level: 1, venue: -1, members: [], match: null, startAt: 0 };
     this.rooms.set(id, r);
     return r;
   }
@@ -168,7 +170,7 @@ export class Rooms {
   }
 
   /** Wartet hier niemand mehr auf ein altes Ergebnis? Nur dann kommen Fremde dazu. */
-  open(r, n = 1) { return r.quick && !r.ranked && !r.cup && !r.match && r.members.length + n <= this.size(r) && r.members.every(p => p.send && p.ready); }
+  open(r, n = 1) { return r.quick && !r.ranked && !r.cup && !r.car && !r.match && r.members.length + n <= this.size(r) && r.members.every(p => p.send && p.ready); }
   /** Zwei Gruppen, die beide Gegner suchen (z. B. nach einer Revanche, zu der niemand kam), in einem Raum zusammenführen. */
   gather(r) {
     if (!r.members.length || r.members.length === this.size(r) || !this.open(r, 0)) return r; const o = [...this.rooms.values()].find(x => x !== r && x.mode === r.mode && this.open(x, r.members.length)); if (!o) return r;
@@ -224,7 +226,7 @@ export class Rooms {
 
   back(c, d) {
     const r = c.room;
-    if (!r) return; if (r.cup) { if (r.match?.ph === 'end' && !d.ready) this.leave(c); return; }      // im Turnier gibt es keine Revanche
+    if (!r) return; if (r.cup || r.car) { if (r.match?.ph === 'end' && !d.ready) this.leave(c); return; }      // im Turnier gibt es keine Revanche
     if (r.match && r.match.ph === 'end') this.finish(r); if (r.ranked && !r.match && r.played && !d.ready) { this.leave(c); if (c.home) this.home([c]); return; }      // Duo zurück ins Team, Einzelne suchen neu
     if (!r.match) { c.ready = c.again = d.ready ? 1 : 0; c.stay = 0; }
     this.push(this.gather(r));
@@ -243,7 +245,7 @@ export class Rooms {
   rate(r) {
     const l = r.log, now = this.clock(), met = (a, b) => Math.max(metToday(a.foes, short(b.pid), now), metToday(b.foes, short(a.pid), now)), pairs = l.flatMap(a => l.filter(b => b.team > a.team).map(b => [a, b]));
     r.weight = pairs.length ? Math.min(...pairs.map(([a, b]) => rankWeight(met(a, b)))) : 1; r.xk = pairs.length ? Math.min(...pairs.map(([a, b]) => xpWeight(Math.max(met(a, b), a.net && a.net === b.net ? Math.max(metToday(a.foes, HOME, now), metToday(b.foes, HOME, now)) : 0)))) : 1;      // am selben Anschluss zählen alle Profile zusammen, sonst bringt jedes neue Zweitprofil wieder volle XP
-    r.why = r.cup ? 'cup' : r.mode === 'duel' ? 'duel' : l.length < this.size(r) ? 'bots' : !r.ranked ? 'lobby' : l.some(e => !e.rate) ? 'fault' : l.some((a, i) => l.some((b, k) => k > i && (a.pid === b.pid || (a.net && a.net === b.net && a.team !== b.team)))) ? 'net' : !r.weight ? 'often' : '';
+    if (r.car) r.xk = r.pace; r.why = r.car ? 'car' : r.cup ? 'cup' : r.mode === 'duel' ? 'duel' : l.length < this.size(r) ? 'bots' : !r.ranked ? 'lobby' : l.some(e => !e.rate) ? 'fault' : l.some((a, i) => l.some((b, k) => k > i && (a.pid === b.pid || (a.net && a.net === b.net && a.team !== b.team)))) ? 'net' : !r.weight ? 'often' : '';
   }
 
   /** Punkte eines Teilnehmers bei Sieg oder Niederlage, mit den Werten vom Anpfiff. Gilt für die Anzeige im Countdown und für die Buchung. */
@@ -258,12 +260,12 @@ export class Rooms {
     for (const e of list) {
       if (e.done) continue; e.done = 1; const foes = r.log.filter(o => o.team !== e.team), mates = r.log.filter(o => o.team === e.team), ff = foes.length > 0 && foes.every(o => o.left); e.left = left && !ff ? 1 : 0;
       if (r.log.some(o => o !== e && o.pid === e.pid)) continue;                             // dasselbe Profil spielt gegen oder mit sich selbst
-      if (left && !foes.length) continue;                                                    // Übungsmatch gegen Bots abgebrochen
+      if (left && !foes.length && !r.car) continue;                                                    // Übungsmatch gegen Bots abgebrochen
       const sc = [m.sc[e.team], m.sc[1 - e.team]], w = ff || (!left && sc[0] > sc[1]) ? 1 : 0; let rk = null, why = r.why, fresh = 0;      // haben alle Gegner aufgegeben, ist es ein Sieg, egal wie es steht
       if (!why) {
         const q = this.worth(r, e, w, !e.left && mates.some(o => o.left)); fresh = q.fresh; if (fresh && w && metToday(e.foes, 'neu', now) >= FRESH_PER_DAY) why = 'fresh'; else rk = { foe: q.foe, d: q.d };
       }
-      const res = { t: now, id: r.id, mode: r.mode, bots: foes.length ? 0 : 1, sc, w, left: e.left, ff: ff ? 1 : 0, sec, ot: m.ot ? 1 : 0, xk: r.xk, fresh, rk, why, foes: [...foes.map(o => short(o.pid)), ...(foes.some(o => e.net && o.net === e.net) ? [HOME] : [])], fk: m.goals.filter(g => g[1] === e.j && !g[4] && g[5] === 2 && g[3] >= (e.from || 0)).length, ...(r.cup ? { cup: 1 } : {}), st: Object.fromEntries(Object.entries(m.tally[e.j]).map(([k, v]) => [k, v - (e.base?.[k] || 0)])), vs: r.roster.filter(q => q.team !== e.team).map(q => q.name) };
+      const res = { t: now, id: r.id, mode: r.mode, bots: foes.length ? 0 : 1, sc, w, left: e.left, ff: ff ? 1 : 0, sec, ot: m.ot ? 1 : 0, xk: r.xk, fresh, rk, why, foes: [...foes.map(o => short(o.pid)), ...(foes.some(o => e.net && o.net === e.net) ? [HOME] : [])], fk: m.goals.filter(g => g[1] === e.j && !g[4] && g[5] === 2 && g[3] >= (e.from || 0)).length, ...(r.cup ? { cup: 1 } : {}), ...(r.car ? { car: { mode: r.car.mode, n: r.car.n, day: r.car.day } } : {}), st: Object.fromEntries(Object.entries(m.tally[e.j]).map(([k, v]) => [k, v - (e.base?.[k] || 0)])), vs: r.roster.filter(q => q.team !== e.team).map(q => q.name) };
       book.push({ pid: e.pid, name: e.name, look: e.look, res });
     }
     this.guard.review(r, news); this.recall(r, Date.now()); if (!book.length) return; const who = r.log.filter(e => book.some(b => b.pid === e.pid));
@@ -271,7 +273,7 @@ export class Rooms {
   }
 
   /** Wer dabei war, bleibt nach dem Match kurz bekannt, damit eine Meldung vom Ergebnis aus den Richtigen trifft. */
-  recall(r, now) { for (const e of r.log) if (e.c.pid === e.pid) e.c.played = { id: r.id, t: now, mode: r.mode, kind: r.ranked ? 'rank' : r.cup ? 'cup' : r.quick ? 'quick' : 'lobby', sc: [...r.match.sc], list: r.log.filter(o => o.pid !== e.pid).map(o => ({ peer: o.c.id, pid: o.pid, same: o.team === e.team ? 1 : 0 })) }; }
+  recall(r, now) { for (const e of r.log) if (e.c.pid === e.pid) e.c.played = { id: r.id, t: now, mode: r.mode, kind: r.ranked ? 'rank' : r.cup ? 'cup' : r.car ? 'car' : r.quick ? 'quick' : 'lobby', sc: [...r.match.sc], list: r.log.filter(o => o.pid !== e.pid).map(o => ({ peer: o.c.id, pid: o.pid, same: o.team === e.team ? 1 : 0 })) }; }
 
   canStart(r) {
     return !this.closing && !r.match && !r.seek && (!r.ranked || r.members.length === this.size(r)) && r.members.length > 0 && r.members.length + r.fill[0] + r.fill[1] === this.size(r) && r.members.every(p => p.send && (p.ready || (!r.quick && p === this.host(r)))) &&
@@ -279,6 +281,7 @@ export class Rooms {
   }
 
   push(r) {
+    if (r.car) return;                                       // Ligaspiele haben keine Lobby
     const auto = (r.quick && (r.members.length === this.size(r) || (r.cup && !r.played)) || r.members.every(p => p.again)) && this.canStart(r);      // Schnellsuche voll oder alle wollen eine Revanche
     if (auto && r.ranked && !r.startAt) this.enlist(r);      // schon im Countdown soll zu sehen sein, falls es keine Punkte gibt
     r.startAt = auto ? r.startAt || Date.now() + (r.ranked || r.cup ? this.versusMs : r.members.length > 1 ? this.countdownMs : 0) : 0;
@@ -295,15 +298,15 @@ export class Rooms {
     r.roster = dressRoster(roster, randomInt(PLAYERS.length));      // Aussehen legt der Server fest, damit alle dieselben Spieler sehen
     for (const x of roster) if (x.stand) { x.name = x.stand; x.stand = 1; }      // im Turnier trägt der Vertreter den Namen des fehlenden Partners
     r.ground = pickVenue(r.venue);
-    r.kits = pickKits(...[0, 1].map(t => { const p = r.members.find(q => q.team === t); return p ? this.profiles.fitKit(p.pid, p.kit) : null; }));     // der erste Spieler eines Teams bestimmt das Trikot
-    r.match = createMatch({ roster, time: this.matchTime, mode: r.mode === 'duel' ? 'duel' : 'match', level: r.level });
+    r.kits = pickKits(...[0, 1].map(t => { if (r.car && t) return r.car.kit; const p = r.members.find(q => q.team === t); return p ? this.profiles.fitKit(p.pid, p.kit) : null; }));     // der erste Spieler eines Teams bestimmt das Trikot
+    r.match = createMatch({ roster, time: this.matchTime * r.pace, mode: r.mode === 'duel' ? 'duel' : 'match', level: r.level });
     r.id = r.cup ? this.cups.matchId(r) : randomBytes(8).toString('hex'); this.enlist(r); this.social.met(r);
     r.acc = 0; r.since = 0; this.log(`Match ${r.code} startet (${r.mode}, ${r.members.length} Spieler), laufend: ${this.active}`);
     for (const p of r.members) this.sendStart(r, p);
     this.push(r);
   }
 
-  sendStart(r, p) { p.send?.('start', { roster: r.roster, kits: r.kits, venue: r.ground, me: p.j, mode: r.mode === 'duel' ? 'duel' : 'match', rated: r.why ? 0 : 1 }); }
+  sendStart(r, p) { p.send?.('start', { roster: r.roster, kits: r.kits, venue: r.ground, me: p.j, mode: r.mode === 'duel' ? 'duel' : 'match', rated: r.why ? 0 : 1, ...(r.car ? { car: r.car } : {}) }); }
 
   /** Vom Server-Takt aufgerufen. Ein Fehler in einem Raum darf nie andere Räume treffen. */
   tick(dt, now = Date.now()) {

@@ -31,7 +31,7 @@ export function levelOf(xp) { let lv = 1, at = Math.max(0, Math.floor(xp) || 0),
 /** Ergebnis eintragen. r: { t: Zeitpunkt, mode, bots: ohne menschliche Gegner, sc: [eigene, fremde], w: gewonnen, left: aufgegeben, st: TALLY-Werte, vs: Namen der Gegner }. Liefert die Erfahrung. */
 export function addResult(s, r) {
   const g = s.m[r.bots ? 'bots' : r.mode], xp = xpFor(r); g.n++; if (r.w) g.w++; else g.l++; for (const k of SUMS.slice(3)) g[k] += r.st[k] || 0;
-  s.xp += xp; s.hist.unshift({ t: r.t, mode: r.mode, bots: r.bots ? 1 : 0, sc: r.sc, w: r.w ? 1 : 0, left: r.left ? 1 : 0, g: r.st.g, a: r.st.a, xp, ...(r.cup ? { cup: 1 } : {}), vs: r.vs.slice(0, 2) }); s.hist.length = Math.min(s.hist.length, HISTORY); if (r.bots) return xp;
+  s.xp += xp; s.hist.unshift({ t: r.t, mode: r.mode, bots: r.bots ? 1 : 0, sc: r.sc, w: r.w ? 1 : 0, left: r.left ? 1 : 0, g: r.st.g, a: r.st.a, xp, ...(r.cup ? { cup: 1 } : {}), ...(r.car ? { car: 1 } : {}), vs: r.vs.slice(0, 2) }); s.hist.length = Math.min(s.hist.length, HISTORY); if (r.bots) return xp;
   const b = s.best; b.g = Math.max(b.g, r.st.g || 0); b.a = Math.max(b.a, r.st.a || 0); b.run = r.w ? b.run + 1 : 0; b.streak = Math.max(b.streak, b.run); b.fk += r.fk || 0; if (r.w && !r.ff) { b.diff = Math.max(b.diff, r.sc[0] - r.sc[1]); if (!r.sc[1]) b.zero++; if (r.ot) b.ot++; } return xp;
 }
 /** Summe über mehrere Gruppen. */
@@ -43,6 +43,6 @@ export function cleanStats(raw) {
   const s = emptyStats(); if (!raw || typeof raw !== 'object') return s; s.xp = int(raw.xp);
   for (const g of GROUPS) for (const k of SUMS) s.m[g][k] = int(raw.m?.[g]?.[k]);
   for (const k of BEST) s.best[k] = int(raw.best?.[k]);
-  if (Array.isArray(raw.hist)) s.hist = raw.hist.filter(h => h && MODES.includes(h.mode) && Array.isArray(h.sc)).slice(0, HISTORY).map(h => ({ t: int(h.t, 1e14), mode: h.mode, bots: h.bots ? 1 : 0, sc: [int(h.sc[0], 999), int(h.sc[1], 999)], w: h.w ? 1 : 0, left: h.left ? 1 : 0, g: int(h.g, 999), a: int(h.a, 999), xp: int(h.xp, 9999), ...(Number.isInteger(h.d) && Math.abs(h.d) < 500 ? { d: h.d } : {}), ...(h.cup ? { cup: 1 } : {}), vs: Array.isArray(h.vs) ? h.vs.slice(0, 2).map(text) : [] }));
+  if (Array.isArray(raw.hist)) s.hist = raw.hist.filter(h => h && MODES.includes(h.mode) && Array.isArray(h.sc)).slice(0, HISTORY).map(h => ({ t: int(h.t, 1e14), mode: h.mode, bots: h.bots ? 1 : 0, sc: [int(h.sc[0], 999), int(h.sc[1], 999)], w: h.w ? 1 : 0, left: h.left ? 1 : 0, g: int(h.g, 999), a: int(h.a, 999), xp: int(h.xp, 9999), ...(Number.isInteger(h.d) && Math.abs(h.d) < 500 ? { d: h.d } : {}), ...(h.cup ? { cup: 1 } : {}), ...(h.car ? { car: 1 } : {}), vs: Array.isArray(h.vs) ? h.vs.slice(0, 2).map(text) : [] }));
   return s;
 }

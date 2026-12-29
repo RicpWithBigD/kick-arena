@@ -69,7 +69,7 @@ export function infoView(p, own, k, tried, lv = 1) {
 }
 
 // ---------- Münzen ----------
-const when = t => new Date(t).toLocaleDateString('de-DE', { day: 'numeric', month: 'short' }), why = w => (w === 'm' ? 'Match' : w === 'c' ? 'Turnier' : w === 't' ? 'Training' : WARE.has(w) ? `${KIND[w.split(':')[0]]} „${nameOf(itemOf(w))}“` : 'Einkauf');
+const when = t => new Date(t).toLocaleDateString('de-DE', { day: 'numeric', month: 'short' }), why = w => (w === 'm' ? 'Match' : w === 'c' ? 'Turnier' : w === 't' ? 'Training' : w === 'l' ? 'Karriere' : WARE.has(w) ? `${KIND[w.split(':')[0]]} „${nameOf(itemOf(w))}“` : 'Einkauf');
 export function purseView(p, t) {
   if (!p) return '<p class="empty">Dein Guthaben erscheint, sobald der Server erreichbar ist.</p>'; const c = p.coins, today = Math.floor(t / 864e5) === c.d ? c.n : 0, row = (n, v) => `<li><span>${n}</span><b>${v}</b></li>`;
   return `<section><h2>So bekommst du Münzen</h2><ul class="earn">${row('Online-Match beendet', `+${PAY.match}`)}${row('Sieg', `+${PAY.win}`)}${row(`Je Tor, höchstens ${PAY.goals}`, `+${PAY.goal}`)}${row(`Match gegen Bots, höchstens ${BOTS} am Tag`, `+${PAY.bots}`)}${row('Tagesaufgabe', `+${PAY.d}`)}${row('Wochenaufgabe', `+${PAY.w}`)}${row('Saisonaufgabe', `+${PAY.s}`)}${row('Alle Aufgaben eines Tages oder einer Woche', `+${PAY.dayAll} / +${PAY.weekAll}`)}${row('Neue Stufe', `+${PAY.level}`)}${row('Turnier, je nach Erfolg', 'ab +15')}</ul><p class="hint">Aus Matches gibt es höchstens ${DAILY} Münzen am Tag, heute hast du ${today}. Gegen immer denselben Gegner werden es weniger, Aufgeben bringt nichts, Übungsspiele auch nicht. Münzen kann man nicht mit Geld kaufen, und nichts im Shop macht dich im Spiel stärker.</p></section>

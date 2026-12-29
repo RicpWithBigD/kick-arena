@@ -9,12 +9,13 @@ import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promise
 import { gunzip, gzip } from 'node:zlib';
 import { promisify } from 'node:util';
 import path from 'node:path';
-import { RANKED, cleanProgress, applyCup, applyResult, applyTraining, titleOpen } from '../shared/progress.js';
+import { RANKED, cleanProgress, applyCareer, applyCup, applyResult, applyTraining, titleOpen } from '../shared/progress.js';
 import { GROUPS, levelOf, total } from '../shared/stats.js';
 import { cleanLook } from '../shared/roster.js';
 import { cleanKit, cleanNumber } from '../shared/kits.js';
 import { buy, pay } from '../shared/shop.js';
 import { advance, fitKit, fitLook, roll, take } from '../shared/season.js';
+import { careerView } from '../shared/career.js';
 import { cleanName } from '../shared/names.js';
 import { Board } from './board.js';
 
@@ -108,7 +109,7 @@ export class Profiles {
   async write(id, p) { p.tag = this.tag(id); if (this.dir) await save(this.file(id), JSON.stringify(p)); }
 
   /** Das eigene Profil, wie es der Browser bekommt. */
-  view(id, p) { return { name: p.name, since: p.since, tag: this.tag(id), xp: p.xp, m: p.m, best: p.best, r: p.r, ach: p.ach, title: p.title, cup: p.cup, hist: p.hist, s: p.s, past: p.past, own: p.own, coins: p.coins, tr: p.tr, gear: { at: p.eq, look: p.look, kit: p.kit, nr: p.nr }, now: this.clock(), keep: this.keep ? 1 : 0 }; }
+  view(id, p) { return { name: p.name, since: p.since, tag: this.tag(id), xp: p.xp, m: p.m, best: p.best, r: p.r, ach: p.ach, title: p.title, cup: p.cup, hist: p.hist, s: p.s, past: p.past, own: p.own, coins: p.coins, tr: p.tr, car: careerView(p.car), gear: { at: p.eq, look: p.look, kit: p.kit, nr: p.nr }, now: this.clock(), keep: this.keep ? 1 : 0 }; }
   /** Für den Server: Ansicht fürs Senden und die Werte, mit denen gewertet wird. */
   card(id) { return this.queue(id, async () => this.pair(id, await this.today(id))); }
   /** Profil auf dem Stand von heute. Endete inzwischen eine Saison, liegen deren Belohnungen jetzt in der Sammlung; das wird gleich gespeichert. Klappt das nicht, rechnet der nächste Aufruf dasselbe noch einmal aus. */
@@ -148,7 +149,7 @@ export class Profiles {
   record(id, name, result, look = null) {
     return this.queue(id, async () => {
       const p = await this.read(id), last = (result.cup === 1 && result.wins !== undefined ? applyCup : applyResult)(p, result); let ok = true;
-      if (last) { advance(p, result, last); pay(p, result, last); p.name = name; p.since ||= result.t; if (look && !p.eq) p.look = fitLook(look, levelOf(p.xp).lv, p.own); this.note(id, p); try { await this.write(id, p); } catch (e) { ok = false; this.log('Profil nicht gespeichert', id.slice(0, 6), e.message); } }
+      if (last) { advance(p, result, last); pay(p, result, last); if (result.car) applyCareer(p, result, last); p.name = name; p.since ||= result.t; if (look && !p.eq) p.look = fitLook(look, levelOf(p.xp).lv, p.own); this.note(id, p); try { await this.write(id, p); } catch (e) { ok = false; this.log('Profil nicht gespeichert', id.slice(0, 6), e.message); } }
       roll(p, this.clock()); const c = this.pair(id, p); if (last) Object.assign(c.view, { gain: last.xp, last }); return { ...c, ...c.view, ok };
     });
   }
@@ -181,6 +182,15 @@ export class Profiles {
       const run = applyTraining(p, drill, pts, this.clock()); try { await this.write(id, p); } catch (e) { Object.assign(p, old); this.log('Training nicht gespeichert', id.slice(0, 6), e.message); throw e; } this.note(id, p); return { ...this.pair(id, p), run };
     });
   }
+  /** Eine Änderung an der Karriere, die kein Match ist (neue Saison). f bekommt eine Kopie und liefert '' oder den Grund, warum nichts geschah. Gilt erst, wenn es gespeichert ist. */
+  career(id, f) {
+    return this.queue(id, async () => {
+      const p = await this.today(id), old = p.car; if (!p.reg && !p.since) return { ...this.pair(id, p), no: 'name' }; p.car = structuredClone(old); const no = f(p.car); if (no) { p.car = old; return { ...this.pair(id, p), no }; }
+      try { await this.write(id, p); } catch (e) { p.car = old; this.log('Karriere nicht gespeichert', id.slice(0, 6), e.message); throw e; } return { ...this.pair(id, p), no: '' };
+    });
+  }
+  /** Profil nur lesen, nachdem alle offenen Buchungen durch sind */
+  peek(id) { return this.queue(id, () => this.today(id)); }
   /** Titel tragen, sofern freigespielt; leer = keiner. */
   wear(id, title) { return this.queue(id, async () => { const p = await this.today(id); if (p.since && p.title !== title && (title === '' || titleOpen(p, title))) { p.title = title; this.note(id, p); await this.write(id, p); } return this.pair(id, p); }); }
   remove(id) { return this.queue(id, async () => { this.cache.delete(id); this.board.remove(id); this.faces.delete(id); if (this.dir) await rm(this.file(id), { force: true }); }); }

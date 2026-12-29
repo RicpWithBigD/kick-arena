@@ -6,6 +6,7 @@ import { crest, esc, levelBar, portrait } from './views.js';
 import { ACHIEVEMENTS, PLACE, RANKED, START, STEP, TIERS, TITLES, WHY, count, placed, share, rankByCode, rankOf, titleName, titleOpen } from '../shared/progress.js';
 import { gainPart } from './season.js';
 import { coinPart } from './wares.js';
+import { dayGain } from './career.js';
 import { BOOTS } from '../shared/roster.js';
 import { levelOf } from '../shared/stats.js';
 
@@ -57,7 +58,7 @@ export function overview(p) {
 /** l: Buchung des Servers (applyResult in shared/progress.js, l.s aus shared/season.js) · p: Profil danach */
 export function gainView(l, p) {
   const up = l.lv[1] > l.lv[0], gifts = [...rewardsFor(...l.lv).map(r => `${r[1]} „${r[2]}“`), ...l.ach.flatMap(id => TITLES.filter(t => t.ach === id).map(t => `Titel „${t.name}“`))]; let rank = '';
-  if (l.rk) {
+  if (l.car) rank = dayGain(l.car); else if (l.rk) {
     const e = { ...p.r[l.rk.mode], p: l.rk.to, n: l.rk.n }, r = rankInfo(e), was = l.rk.n > PLACE ? rankOf(l.rk.from).code : -1, move = r.code < 0 || was < 0 ? 0 : Math.sign(r.code - was);
     rank = `<section class="grk tier${r.tier}">${badge(r.code, e.n)}<div><b>${r.code >= 0 && was < 0 ? `Eingestuft: ${r.name}` : move > 0 ? `Aufstieg: ${r.name}` : move < 0 ? `Abstieg: ${r.name}` : r.name}</b><strong class="${l.rk.d < 0 ? 'down' : 'up'}">${signed(l.rk.d)}<small>${num(l.rk.to)} Punkte</small></strong>${bar(r.part)}<span>${r.line}</span></div></section>`;
   } else rank = l.why ? `<section class="grk none"><p>${(l.cup ? CUP_WHY : WHY)[l.why] || ''}</p></section>` : '';

@@ -18,6 +18,7 @@ export const SHOTS = {
   shopFeet: { at: HOME, yaw: NORTH + 0.3, eye: 0.62, y: 0.3, h: 0.74, w: 0.8, fov: 26 },
   train: { at: HOME, yaw: NORTH + 0.42, eye: 1.4, y: 1.22, h: 1.5, w: 0.86, fov: 30 },
   drillEnd: { at: [-6, -2], yaw: NORTH, eye: 1.2, y: 1.2, h: 2.75, w: 1.0, fov: 30 },
+  career: { at: HOME, yaw: NORTH + 0.42, eye: 1.4, y: 1.22, h: 1.5, w: 0.86, fov: 30 },
   play: { at: HOME, yaw: NORTH + 0.42, eye: 1.4, y: 1.22, h: 1.5, w: 0.86, fov: 30 },
   friends: { at: HOME, yaw: NORTH - 0.5, eye: 1.4, y: 1.22, h: 1.5, w: 0.86, fov: 30 },
   profile: { at: HOME, yaw: NORTH - 0.3, eye: 1.5, y: 1.16, h: 1.62, w: 1.1, fov: 27 },
