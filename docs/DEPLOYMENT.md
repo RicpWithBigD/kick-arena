@@ -110,8 +110,11 @@ Ohne diese Schritte ist die Moderation ganz abgeschaltet, Meldungen werden trotz
 
 Die Anmeldung endet nach 30 Minuten ohne Aktion, spätestens nach 8 Stunden, und nach fünf Fehlversuchen ist 15 Minuten Pause. Zugang entziehen: ID aus `MODERATORS` löschen. Jede Entscheidung braucht eine Begründung und steht unter „Protokoll“. Schutz und Restrisiken: `docs/SICHERHEIT.md`.
 
+### Wenn der Speicherplatz knapp wird
+`/health?json` nennt den freien Platz als `platzMB` und die Auslastung durch Matches als `last` (0 bis 1). Unter 40 MB meldet das Protokoll „Speicher fast voll“, neue Spieler und neue Tagessicherungen warten dann, damit der Fortschritt der vorhandenen Spieler weiter gespeichert werden kann. Abhilfe: Volume vergrößern.
+
 ## Schutz
-Der Server berechnet alles selbst und nimmt nur begrenzte Eingaben an. Fremde Webseiten, zu viele Verbindungen, Nachrichtenfluten, übergroße Nachrichten und stumme Verbindungen werden abgewiesen (`test/online.test.js`, `test/fair.test.js`). `npm run angriff` greift einen eigenen, frisch gestarteten Server auf diesem Rechner an, nie den öffentlichen.
+Der Server berechnet alles selbst und nimmt nur begrenzte Eingaben an. Fremde Webseiten, zu viele Verbindungen, Nachrichtenfluten, übergroße Nachrichten und stumme Verbindungen werden abgewiesen (`test/online.test.js`, `test/fair.test.js`). Downloads sind je Anschluss auf 600 MB in 10 Minuten und 5 GB am Tag begrenzt, laufende freie Matches auf 12 (`TRAFFIC` in `server/app.js`, `PER_NET` in `server/rooms.js`). Einzelheiten und verbleibende Risiken: `docs/SICHERHEIT.md`. `npm run angriff` greift einen eigenen, frisch gestarteten Server auf diesem Rechner an, nie den öffentlichen.
 
 ## Last messen
 `node tools/loadtest.js 4 20` startet einen eigenen Server mit 4 Matches für 20 s. Mit einer Adresse als drittem Wert wird der öffentliche Server gemessen. Dort nur wenige Matches verwenden, denn das verbraucht Guthaben und stört Spieler.
@@ -123,5 +126,6 @@ Am Entwicklungs-PC (Ryzen 7 3800X, simulierte Spieler):
 | 1 | 2 | 2,3 % | 48 MB | 12 KB/s |
 | 6 | 18 | 8,5 % | 55 MB | 14 KB/s |
 | 20 | 60 | 16,8 % | 64 MB | 14 KB/s |
+| 40 | 120 | 26,4 % | 84 MB | 15 KB/s |
 
 Öffentlicher Server (Railway, 26.12.2026): 4 Matches mit 12 simulierten Spielern brauchten 14,5 % eines Kerns und 91 MB, Ping 29 ms, keine Abbrüche. Ein vollständiges 1 gegen 1 und 2 gegen 2 mit simulierten Spielern liefen gleichzeitig bis zum Abpfiff, samt Abbruch, Rückkehr und Rematch. Im 2 gegen 2 gab es zwei Lücken über 250 ms, die längste 0,9 s, Ursache nicht geklärt.

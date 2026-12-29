@@ -539,6 +539,6 @@ touch.onMenu = input.onMenu;
 addEventListener('gamepadconnected', () => { document.body.classList.add('pad'); say('Controller verbunden'); net.send('set', { pad: 1 }); }); addEventListener('gamepaddisconnected', () => { document.body.classList.remove('pad'); say('Controller getrennt'); });
 
 setTimeout(async () => {
-  try { await Promise.all([loadFigures(phone, [opt.look]), loadTextures(phone)]); world = new World($('#c'), opt.quality, +store.get('tier', 1)); world.onTier = i => store.set('tier', i); idle(); show('main'); net.connect(); invited(); requestAnimationFrame(frame); $('#load').classList.add('off'); bake(); loadRest(); } catch (e) { console.error(e); $('#loadText').textContent = 'Die 3D-Grafik konnte nicht gestartet werden: ' + e.message; }
+  try { await Promise.all([loadFigures(phone, [opt.look]), loadTextures(phone)]); world = new World($('#c'), opt.quality, +store.get('tier', 1)); world.onTier = i => store.set('tier', i); idle(); show('main'); net.connect(); await world.prepare().catch(e => { console.warn('Vorbereitung', e); world.cold = 0; world.reflect(); }); invited(); last = performance.now(); requestAnimationFrame(frame); $('#load').classList.add('off'); bake(); loadRest(); } catch (e) { console.error(e); $('#loadText').textContent = 'Die 3D-Grafik konnte nicht gestartet werden: ' + e.message; }
 }, 30);
 if (new URLSearchParams(location.search).has('debug')) window.KA = { get world() { return world; }, get game() { return game; }, net, input, solo, opt, sound, debugAudio };

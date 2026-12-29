@@ -1,6 +1,6 @@
 # Sicherheit und Fair Play
 
-Stand 29.12.2026 (Fair Play 1.0, Saison 1.0). Grundsatz: Der Server rechnet das Spiel, der Browser schickt nur Tasten und Wünsche. Bestraft wird nie automatisch, jede Maßnahme trifft ein Mensch mit Begründung.
+Stand 29.12.2026 (Prüfung „Performance, Security & Anti-Cheat 1.0“). Grundsatz: Der Server rechnet das Spiel, der Browser schickt nur Tasten und Wünsche. Bestraft wird nie automatisch, jede Maßnahme trifft ein Mensch mit Begründung.
 
 ## Was geschützt wird und wovor
 | Angriff | Schutz | Datei | Wie geprüft |
@@ -35,6 +35,13 @@ Stand 29.12.2026 (Fair Play 1.0, Saison 1.0). Grundsatz: Der Server rechnet das 
 | Meldungen missbrauchen | Grenzen je Tag, keine Folge ohne Mensch, missbräuchliche Meldungen werden vermerkt | `server/guard.js` | Test, Angriff über Verbindung |
 | Moderation ohne Berechtigung | eingetragene Spieler-ID **und** Zugangscode, beides nur in den Servereinstellungen; Fehlversuche begrenzt | `server/guard.js` | Test, Angriff über Verbindung |
 | Verbindungsflut, auch über viele IPv6-Adressen | Grenze je Anschluss (IPv6 je /64-Netz), je Minute und je Nachrichtenzahl | `server/app.js` | Test, Angriff über Verbindung |
+| Viele Downloads öffnen und nie abholen | Gepackte Dateien liegen einmal im Speicher und werden geteilt, alles andere geht stückweise von der Platte; stille Leitungen enden nach 60 s | `server/static.js` | Test, Angriff über Verbindung (400 Downloads: vorher bis 3.132 MB, jetzt höchstens 75 MB) |
+| Datenguthaben beim Anbieter verbrauchen | je Anschluss 600 MB in 10 Minuten und 5 GB am Tag (`TRAFFIC`), danach „429“; spielen geht weiter | `server/app.js` | Test, Angriff über Verbindung |
+| Server mit Botspielen auslasten | höchstens 12 laufende freie Matches je Anschluss (`PER_NET`), verlassene enden zuerst; über 80 % Auslastung (`HEAVY`) beginnt kein weiteres freies Match | `server/rooms.js` (`crowded()`) | Test, Angriff über Verbindung (vorher 240, jetzt 12) |
+| XP vervielfachen mit mehreren Fenstern desselben Profils | gleichzeitige freie Matches zählen einmal | `server/rooms.js` (`twice()`) | Test über Verbindung (zehn Fenster: vorher 620 XP, jetzt 58) |
+| XP und Münzen durch Herumstehen gegen Bots | Wer im ganzen Match weniger als drei Sekunden steuert, bekommt nichts (`TOOK_PART`) | `server/rooms.js`, `shared/fair.js` (`on`) | Test über Verbindung |
+| Nachrichten nie abholen, damit sie sich am Server stauen | Leitung wird bei 1 MB Rückstand getrennt | `server/app.js` (`STUCK`) | Test über Verbindung |
+| Protokoll mit unsinnigen Nachrichten fluten | höchstens 20 Einträge je Minute, der Rest wird gezählt | `server/app.js` (`slip()`) | Test über Verbindung |
 | Speicher füllen | feste Obergrenzen und Fristen für jede Datei (`KEEP`) | `server/cases.js`, `messages.js` | Test |
 
 „Test“ heißt automatischer Test, „Angriff über Verbindung“ heißt: `npm run angriff` hat es an einem eigenen, frisch gestarteten Server auf diesem Rechner versucht. Am öffentlichen Server gab es nur einzelne Anfragen mit eigenen Testprofilen (gefälschtes Ergebnis, Moderation ohne Zugang, Name „Admin“, interne Dateien, eine kurze Nachrichtenflut im Chat), keine Verbindungsfluten und keine Codeversuche.
@@ -43,6 +50,12 @@ Stand 29.12.2026 (Fair Play 1.0, Saison 1.0). Grundsatz: Der Server rechnet das 
 Der Server merkt sich nur, was ein unverändertes Spiel nie tut. Ein Hinweis entsteht erst bei zwei unabhängigen Anzeichen oder einem sehr deutlichen. Schlechte Leitungen (bis 100 Bilder Aussetzer, 9 bis 144 Bilder je Sekunde) lösen im Test keinen Hinweis aus. Hinweise landen bei der Moderation und haben sonst keine Wirkung.
 
 ## Bleibende Risiken
+- Die neuen Grenzen gelten je Anschluss. Wer über viele Anschlüsse verfügt, kann den Server weiterhin auslasten oder Guthaben verbrauchen. Eine Ausgabengrenze beim Anbieter bleibt der letzte Schutz.
+- Teilen sich sehr viele Spieler einen Anschluss (Schule, manche Mobilfunknetze), können sie an 12 freie Matches, 24 Verbindungen oder 600 MB in 10 Minuten stoßen.
+- Ein kleines Programm, das sich im Botspiel bewegt, bekommt weiterhin die geringen XP für Botspiele. Ligaspiele zählen auch ohne eigene Bewegung, sonst bliebe die Saison stehen.
+- Neue Anmeldungen sind auf 600 je Stunde für alle zusammen begrenzt. Ein Angreifer mit vielen Anschlüssen könnte sie zeitweise blockieren, vorhandene Spieler merken nichts.
+- Der Gastgeber einer privaten Lobby kann niemanden hinauswerfen, nur eine neue Lobby öffnen.
+- Alle Sicherungen liegen auf demselben Datenträger wie die Profile. Geht das Volume verloren, sind beide weg.
 - Ein Programm, das erlaubte Tasten sehr gut drückt (Zielhilfe, Bot), ist von einem guten Spieler nicht sicher zu unterscheiden.
 - Grätschen werden bis 250 ms zurückgerechnet. Wer seine Leitung künstlich verzögert, behält davon einen kleinen Vorteil.
 - Es gibt keine Konten: Ein Gesperrter kann mit neuem Profil und anderem Anschluss wiederkommen. Am selben Anschluss bekommt die Moderation einen Hinweis; er liegt nur im Arbeitsspeicher und ist nach einem Neustart weg.

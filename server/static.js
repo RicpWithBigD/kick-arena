@@ -1,7 +1,9 @@
 // Liefert ausschließlich freigegebene Ordner aus.
+import { createReadStream } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { gzip } from 'node:zlib';
+import { pipeline } from 'node:stream/promises';
 import { promisify } from 'node:util';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -36,22 +38,27 @@ export function resolveFile(url) {
   return null;
 }
 
-export async function serve(req, res) {
+/** Gepackte Fassung: einmal je Datei erzeugt und von allen gemeinsam benutzt, auch wenn viele gleichzeitig danach fragen. */
+function packed(file, tag) {
+  let z = zipped.get(file); if (z?.tag === tag) return z.body;
+  z = { tag, body: readFile(file).then(b => pack(b)) }; zipped.set(file, z); z.body.catch(() => { if (zipped.get(file) === z) zipped.delete(file); }); return z.body;
+}
+
+/** spend(Bytes) erfährt, wie viel gleich gesendet wird. Was nicht gepackt wird, geht stückweise von der Platte in die Leitung: Wer viele Downloads öffnet und nie abholt, belegt so kaum Speicher. */
+export async function serve(req, res, spend = () => {}) {
   if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405).end(); return; }
   if (req.url === '/health' || req.url === '/health/') { res.writeHead(200, { 'Content-Type': 'text/plain' }).end('ok'); return; }
   const file = resolveFile(req.url);
   try {
     if (!file) throw new Error('nicht gefunden');
-    const info = await stat(file), tag = `"${info.size}-${Math.floor(info.mtimeMs)}"`, ext = path.extname(file);
+    const info = await stat(file), tag = `"${info.size}-${Math.floor(info.mtimeMs)}"`, ext = path.extname(file); if (!info.isFile()) throw new Error('nicht gefunden');
     const head = { 'Content-Type': TYPES[ext], 'Cache-Control': /^\/(vendor|client\/assets)\//.test(req.url) ? 'public, max-age=3600' : 'no-cache', 'Referrer-Policy': 'same-origin', ETag: tag, 'X-Content-Type-Options': 'nosniff', Vary: 'Accept-Encoding' };
     if (req.headers['if-none-match'] === tag) { res.writeHead(304, head).end(); return; }
-    let body = await readFile(file); if (ext === '.html') head['Content-Security-Policy'] = guard(body.toString('utf8'));
-    if (TEXT.has(ext) && /\bgzip\b/.test(req.headers['accept-encoding'] || '')) {
-      let z = zipped.get(file);
-      if (!z || z.tag !== tag) { z = { tag, body: await pack(body) }; zipped.set(file, z); }
-      body = z.body; head['Content-Encoding'] = 'gzip';
-    }
-    head['Content-Length'] = body.length;
-    res.writeHead(200, head).end(req.method === 'HEAD' ? undefined : body);
-  } catch { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }).end('Nicht gefunden'); }
+    if (ext === '.html') head['Content-Security-Policy'] = guard(await readFile(file, 'utf8'));
+    const body = TEXT.has(ext) && /\bgzip\b/.test(req.headers['accept-encoding'] || '') ? await packed(file, tag) : null; if (body) head['Content-Encoding'] = 'gzip';
+    head['Content-Length'] = body ? body.length : info.size; res.writeHead(200, head); if (req.method === 'HEAD') { res.end(); return; } spend(head['Content-Length']);
+    if (body) res.end(body); else await pipeline(createReadStream(file), res);
+  } catch {
+    if (res.headersSent) res.destroy(); else res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }).end('Nicht gefunden');      // schon angefangen: Der Empfänger hat abgebrochen
+  }
 }

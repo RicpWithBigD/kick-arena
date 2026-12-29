@@ -5,17 +5,17 @@ import { WebSocket } from 'ws';
 
 const matches = +process.argv[2] || 4, seconds = +process.argv[3] || 20, target = process.argv[4];
 const wait = ms => new Promise(r => setTimeout(r, ms));
-let url = target?.replace(/^http/, 'ws').replace(/\/$/, ''), child = null;
+let nr = 0, url = target?.replace(/^http/, 'ws').replace(/\/$/, ''), child = null;
 if (!url) {
   const port = 8100 + process.pid % 800; url = 'ws://127.0.0.1:' + port;
-  child = spawn(process.execPath, ['server.js'], { env: { ...process.env, PORT: port, HOST: '127.0.0.1', MAX_PER_IP: '1000' }, stdio: ['ignore', 'ignore', 'inherit'] });
+  child = spawn(process.execPath, ['server.js'], { env: { ...process.env, PORT: port, HOST: '127.0.0.1', MAX_PER_IP: '1000', TRUST_PROXY: '1' }, stdio: ['ignore', 'ignore', 'inherit'] });
   for (let i = 0; i < 50; i++) { try { if ((await fetch(url.replace('ws', 'http') + '/health')).ok) break; } catch { /* startet noch */ } await wait(100); }
 }
 
 process.on('exit', () => child?.kill());
 const players = [];
 async function player(join) {
-  const p = { n: 0, st: 0, bytes: 0, gaps: [], rtt: [], last: 0, code: '' }, ws = p.ws = new WebSocket(url), send = p.send = (k, d) => ws.readyState === 1 && ws.send(JSON.stringify({ k, d }));
+  const p = { n: 0, st: 0, bytes: 0, gaps: [], rtt: [], last: 0, code: '' }, ws = p.ws = new WebSocket(url, { headers: { 'x-real-ip': `7.7.${++nr >> 8}.${nr & 255}` } }), send = p.send = (k, d) => ws.readyState === 1 && ws.send(JSON.stringify({ k, d }));
   ws.on('open', () => send('hello', {})); ws.on('error', e => { p.error = e.message; }); ws.on('close', c => { p.closed = c; });
   ws.on('message', d => {
     p.bytes += d.length; const m = JSON.parse(d);

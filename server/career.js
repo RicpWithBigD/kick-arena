@@ -21,7 +21,7 @@ export class Career {
     const { rooms } = this, stop = rooms.guard.stop(c.pid, 'all'); if (rooms.closing) return this.no(c, 'close'); if (stop) return this.no(c, stop);
     if (this.busy(c.pid)) return this.no(c, 'busy'); rooms.queue.drop(c); rooms.leave(c); await Promise.allSettled([...rooms.profiles.busy]);      // erst muss das letzte Ergebnis im Profil stehen, sonst würde derselbe Spieltag noch einmal angepfiffen
     const p = await rooms.profiles.peek(c.pid), car = p.car[mode]; if (!c.send) return; if (!p.reg && !p.since) return this.no(c, 'name'); if (!running(car)) return this.no(c, 'none'); rooms.leave(c);
-    const r = rooms.create(mode, true); if (!r) return this.no(c, 'full'); const day = car.res.length, f = fixture(day), foe = car.foes[f.foe - 1];
+    const full = rooms.crowded(c.net); if (full) return this.no(c, full); const r = rooms.create(mode, true); if (!r) return this.no(c, 'full'); const day = car.res.length, f = fixture(day), foe = car.foes[f.foe - 1];
     r.car = { mode, n: car.n, day, foe, home: f.home ? 1 : 0, div: car.div, kit: CLUBS[foe][1] }; r.pace = PACE; r.level = levelFor(car.div, starsOf(powers(car)[f.foe - 1])); r.venue = f.home ? 0 : 1 + foe % 3;
     rooms.dress(c, d); rooms.shop.keep(c); c.home = ''; rooms.seat(r, c); c.team = 0; rooms.start(r);
   }

@@ -49,7 +49,7 @@ const SNAP = { side: [1.9, 0.08, 16, 1.75, 'head', [0, 0.02], [0, 1, 2]], head: 
 
 export class World {
   constructor(canvas, quality = 'high', tier = 1) {
-    const world = this; this.quality = quality; this.auto = quality === 'auto'; this.tier = clamp(Math.round(tier) || 0, 0, 3); this.meas = { t: -1.5, n: 0, good: 0, up: 0, stop: 0 };
+    const world = this; this.cold = 1; this.quality = quality; this.auto = quality === 'auto'; this.tier = clamp(Math.round(tier) || 0, 0, 3); this.meas = { t: -1.5, n: 0, good: 0, up: 0, stop: 0 };
     const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: quality === 'low' || this.auto, powerPreference: 'high-performance' });
     r.toneMapping = THREE.CustomToneMapping; r.toneMappingExposure = 1.04; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap;
     this.scene = new THREE.Scene(); this.scene.fog = new THREE.Fog(0x0a1020, 75, 190);
@@ -139,8 +139,26 @@ export class World {
 
   /** Umgebungslicht und Spiegelungen kommen aus dem Stadion selbst (Flutlicht, Himmel, Rasen, Ränge), einmal je Stadion aufgenommen. */
   reflect() {
+    if (this.cold === 1) return; if (!this.cold) this.order();      // erst in prepare() · neue Kulisse: gleich mit anfordern, nicht erst nach der Aufnahme
     const s = this.scene, keep = [...this.bodies().map(f => f.root), ...(this.stage.ball ? [this.stage.ball, this.stage.trophy] : []), this.ball, this.shade, this.marker, this.aim, this.way, this.guilty, this.trail, this.confMesh, this.props.root], was = keep.map(o => o.visible), old = this.envMap, i = s.environmentIntensity, gen = new THREE.PMREMGenerator(this.renderer);
-    keep.forEach(o => { o.visible = false; }); this.stadium.mirror(true); s.environment = null; this.envMap = gen.fromScene(s, 0, 0.5, 400, { position: new THREE.Vector3(0, 2.2, 0) }); s.environment = this.envMap.texture; s.environmentIntensity = i; keep.forEach((o, j) => { o.visible = was[j]; }); this.stadium.mirror(false); gen.dispose(); old?.dispose();
+    keep.forEach(o => { o.visible = false; }); this.stadium.mirror(true); s.environment = null; this.order(this.blank ??= new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType })); if (!this.cold) this.envMap = gen.fromScene(s, 0, 0.5, 400, { position: new THREE.Vector3(0, 2.2, 0) }); s.environment = this.envMap?.texture ?? null; s.environmentIntensity = i; keep.forEach((o, j) => { o.visible = was[j]; }); this.stadium.mirror(false); gen.dispose(); if (!this.cold) old?.dispose();
+  }
+
+  /** Alle Grafikprogramme für das, was gerade sichtbar ist, auf einmal anfordern. Der Treiber übersetzt sie dann nebeneinander statt einzeln beim ersten Zeichnen (erster Besuch am PC: 9 s Stillstand). Ändert nichts am Bild.
+   *  target: wohin gezeichnet wird, davon hängt die Fassung ab (null: direkt auf die Leinwand). */
+  order(target = this.composer?.readBuffer ?? null) {
+    const r = this.renderer, s = this.scene, was = r.getRenderTarget();
+    s.traverse = f => s.traverseVisible(f); r.setRenderTarget(target); try { r.compile(s, this.camera); } finally { delete s.traverse; r.setRenderTarget(was); }
+  }
+  /** Beim Start: warten, bis alles übersetzt ist, ohne die Seite anzuhalten. Danach erst Spiegelungen aufnehmen und zeichnen. */
+  async prepare() {
+    const s = this.scene, wait = async () => { for (const end = performance.now() + 20000; performance.now() < end && this.renderer.info.programs.some(p => !p.isReady());) await new Promise(ok => setTimeout(ok, 15)); };
+    const gen = new THREE.PMREMGenerator(this.renderer); this.envMap = gen.fromScene(new THREE.Scene(), 0, 0.5, 400); gen.dispose(); s.environment = this.envMap.texture;      // leere Aufnahme als Platzhalter: Mit Umgebungslicht sind es andere Programme
+    this.order(); this.cold = 2;
+    if (this.composer) {      // Nachbearbeitung und Vorschaubilder (snap() zeichnet nur eine Figur, direkt auf die Leinwand)
+      const b = this.composer.passes[1], g = new THREE.PlaneGeometry(2, 2).deleteAttribute('normal'), q = new THREE.Scene(); for (const m of [b.materialHighPassFilter, ...b.separableBlurMaterials, b.compositeMaterial, b.blendMaterial]) if (m) q.add(new THREE.Mesh(g, m)); const r = this.renderer; r.setRenderTarget(this.composer.readBuffer); r.compile(q, this.camera); r.setRenderTarget(null); g.dispose();
+      const show = new Set(this.bodies().map(f => f.root)), rest = s.children.filter(o => !o.isLight && !show.has(o) && o.visible); for (const o of rest) o.visible = false; this.order(null); for (const o of rest) o.visible = true;
+    } this.reflect(); await wait(); this.cold = 0; this.reflect(); await wait();
   }
 
   bodies() { return [...this.players, ...this.keepers, ...this.wall, this.ref, this.model, ...this.stage.cast].filter(Boolean); }

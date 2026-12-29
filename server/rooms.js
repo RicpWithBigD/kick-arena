@@ -23,6 +23,8 @@ import { cleanName, reserved } from '../shared/names.js';
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const MAX_ROOMS = 500, SNAP = 1 / 30;
 const code = () => Array.from({ length: 6 }, () => ALPHABET[randomInt(32)]).join('');
+const TOOK_PART = 180;      // drei Sekunden Bewegung oder drei Aktionen im ganzen Match: Wer weniger tut, hat nicht gespielt
+const PER_NET = 12, HEAVY = 0.8;      // so viele Matches außerhalb von Rangliste und Turnier laufen je Internetanschluss gleichzeitig · ab dieser Auslastung beginnen keine weiteren davon
 const HOME = 'anschluss', short = pid => pid.slice(0, 12), avg = l => l.reduce((a, b) => a + b, 0) / l.length;
 const live = r => !!r?.match && r.match.ph !== 'end';
 const street = r => kindOf(r.mode) === 'street', matchMode = r => (r.mode === 'duel' || street(r) ? kindOf(r.mode) : 'match');
@@ -30,7 +32,7 @@ const cleanMode = v => ROOM_MODES.includes(String(v)) ? String(v) : '1';
 
 export class Rooms {
   constructor({ graceMs = 45000, lobbyGraceMs = 180000, countdownMs = 3000, versusMs = countdownMs * 5 / 3, versusGraceMs = 8000, matchTime = 300, acceptMs, seekGraceMs, seekRules, cups, social, chat, guard, season, clock = Date.now, log = console.error, profiles = new Profiles({ clock, log }) } = {}) {
-    Object.assign(this, { clock, closing: false, graceMs, lobbyGraceMs, countdownMs, versusMs, versusGraceMs, matchTime, log, profiles, rooms: new Map(), tokens: new Map(), nextId: 1, guesses: [] }); this.queue = new Queue(this, { acceptMs, goneMs: seekGraceMs, rules: seekRules }); this.setBot = setBot; this.cups = new Cups(this, { ...cups, log }); this.social = new Social(this, { ...social, log }); this.chat = new Chat(this, { ...chat, log }); this.guard = new Guard(this, { ...guard, log }); this.seasons = new Seasons(this, { ...season, log }); this.shop = new Shop(this, { log }); this.training = new Training(this, { log, clock }); this.career = new Career(this, { log });
+    Object.assign(this, { clock, closing: false, graceMs, lobbyGraceMs, countdownMs, versusMs, versusGraceMs, matchTime, log, profiles, rooms: new Map(), tokens: new Map(), nextId: 1, guesses: [], load: 0, ends: new Map() }); this.queue = new Queue(this, { acceptMs, goneMs: seekGraceMs, rules: seekRules }); this.setBot = setBot; this.cups = new Cups(this, { ...cups, log }); this.social = new Social(this, { ...social, log }); this.chat = new Chat(this, { ...chat, log }); this.guard = new Guard(this, { ...guard, log }); this.seasons = new Seasons(this, { ...season, log }); this.shop = new Shop(this, { log }); this.training = new Training(this, { log, clock }); this.career = new Career(this, { log });
   }
 
   /** Laufende Matches */
@@ -98,7 +100,7 @@ export class Rooms {
     else if (k === 'shop') this.shop.handle(c, d);
     else if (k === 'train') this.training.handle(c, d);
     else if (k === 'career') this.career.handle(c, d);
-    else if (k === 'start') { if (c.room && !c.room.quick && this.host(c.room) === c && this.canStart(c.room)) this.start(c.room); else c.send('err', 'Start nicht möglich'); }
+    else if (k === 'start') { if (c.room && !c.room.quick && this.host(c.room) === c && this.canStart(c.room)) { const t = this.crowded(c.net); if (t) c.send('err', t); else this.start(c.room); } else c.send('err', 'Start nicht möglich'); }
     else if (k === 'back') this.back(c, d);
     else if (k === 'set') this.set(c, d);
     else if (k === 'kick') this.kick(c, d);
@@ -270,6 +272,8 @@ export class Rooms {
       if (e.done) continue; e.done = 1; const foes = r.log.filter(o => o.team !== e.team), mates = r.log.filter(o => o.team === e.team), ff = foes.length > 0 && foes.every(o => o.left); e.left = left && !ff ? 1 : 0;
       if (r.log.some(o => o !== e && o.pid === e.pid)) continue;                             // dasselbe Profil spielt gegen oder mit sich selbst
       if (left && !foes.length && !r.car) continue;                                                    // Übungsmatch gegen Bots abgebrochen
+      if (!foes.length && !r.car && !r.cup && (m.p[e.j]?.fp?.on || 0) < TOOK_PART) { e.c.send?.('note', 'Dieses Match zählt nicht: Du hast nicht mitgespielt.'); continue; }      // sonst brächte ein Spiel gegen Bots auch XP und Münzen, wenn niemand am Gerät sitzt
+      if (!e.left) { if (this.twice(r, e)) { e.c.send?.('note', 'Dieses Match zählt nicht: Mit deinem Profil wurde gleichzeitig in einem anderen Fenster gespielt.'); continue; } if (this.ends.size > 5000) this.ends.clear(); this.ends.set(e.pid, now); }
       const sc = [m.sc[e.team], m.sc[1 - e.team]], w = ff || (!left && sc[0] > sc[1]) ? 1 : 0; let rk = null, why = r.why, fresh = 0;      // haben alle Gegner aufgegeben, ist es ein Sieg, egal wie es steht
       if (!why) {
         const q = this.worth(r, e, w, !e.left && mates.some(o => o.left)); fresh = q.fresh; if (fresh && w && metToday(e.foes, 'neu', now) >= FRESH_PER_DAY) why = 'fresh'; else rk = { foe: q.foe, d: q.d };
@@ -278,7 +282,7 @@ export class Rooms {
       book.push({ pid: e.pid, name: e.name, look: e.look, res });
     }
     this.guard.review(r, news); this.recall(r, Date.now()); if (!book.length) return; const who = r.log.filter(e => book.some(b => b.pid === e.pid));
-    this.profiles.book(left ? `${r.id}-${who[0].j}` : r.id, book).then(done => done.forEach((p, i) => { const e = who.find(q => q.pid === book[i].pid); if (!p.view) return; if (e.c.pid === e.pid) this.take(e.c, p); const { gain, last, ...view } = p.view; for (const o of this.shop.mates(e.pid)) if (o !== e.c) this.take(o, { ...p, view }); }))      // andere Fenster desselben Profils: sonst rechnen sie mit altem Rang und alten Tagesgrenzen weiter.catch(e => this.log('Buchung', e));
+    this.profiles.book(left ? `${r.id}-${who[0].j}` : r.id, book).then(done => done.forEach((p, i) => { const e = who.find(q => q.pid === book[i].pid); if (!p.view) return; if (e.c.pid === e.pid) this.take(e.c, p); const { gain, last, ...view } = p.view; for (const o of this.shop.mates(e.pid)) if (o !== e.c) this.take(o, { ...p, view }); })).catch(e => this.log('Buchung', e));      // andere Fenster desselben Profils: sonst rechnen sie mit altem Rang und alten Tagesgrenzen weiter
   }
 
   /** Wer dabei war, bleibt nach dem Match kurz bekannt, damit eine Meldung vom Ergebnis aus den Richtigen trifft. */
@@ -299,8 +303,20 @@ export class Rooms {
       soon: r.startAt ? Math.max(0, r.startAt - Date.now()) : 0, players: r.members.map((p, i) => ({ id: p.id, ...(r.quick ? {} : { tag: this.profiles.tag(p.pid) }), ...(stake ? { stake: stake[i] } : {}), name: p.name, team: p.team, ready: p.ready, pad: p.pad, kit: this.profiles.fitKit(p.pid, p.kit), nr: p.nr, look: this.style(p), lv: levelOf(p.xp).lv, title: p.title, rk: !RANKED.includes(r.mode) ? -1 : rankCode(p.rate?.[r.mode]), ...((r.ranked || r.cup) && p.rate ? { p: p.rate[r.mode].p, n: p.rate[r.mode].n, w: p.rate[r.mode].w, l: p.rate[r.mode].l, duo: p.home ? 1 : 0 } : {}), again: p.again, stay: p.stay, swap: p.swap, on: p.send ? 1 : 0 })) });
   }
 
+  /** Warum gerade kein weiteres freies Match beginnt, sonst ''. Ohne Grenze könnte ein einziger Rechner mit ständig neuen Botspielen den ganzen Server auslasten. Verlassene Matches zählen mit; ist es voll, endet zuerst das am längsten verlassene. */
+  crowded(net) {
+    if (this.load > HEAVY) return 'Der Server ist gerade voll. Bitte später erneut versuchen.'; if (!net) return '';
+    const l = [...this.rooms.values()].filter(r => live(r) && !r.ranked && !r.cup && r.log[0]?.net === net), gone = r => Math.max(...r.members.map(p => p.gone)); let n = l.length;
+    for (const r of l.filter(r => r.members.every(p => !p.send)).sort((a, b) => gone(a) - gone(b))) { if (n < PER_NET) break; for (const p of [...r.members]) this.forget(p); n--; } return n < PER_NET ? '' : 'An deinem Internetanschluss laufen gerade sehr viele Spiele. Bitte warte, bis eines zu Ende ist.';
+  }
+  /** Hat dieses Profil gleichzeitig in einem anderen Fenster gespielt? Dann zählt das freie Match nicht, sonst brächten zehn offene Fenster zehnmal so viel XP. Rangliste, Turnier und Karriere zählen immer, sie haben eigene Sperren. */
+  twice(r, e) {
+    if (r.ranked || r.cup || r.car) return false; if ((this.ends.get(e.pid) || 0) > r.begun) return true;
+    for (const o of this.rooms.values()) if (o !== r && live(o) && (o.ranked || o.cup || o.car) && o.log.some(q => q.pid === e.pid && !q.done && q.c.send)) return true; return false;
+  }
+
   start(r) {
-    r.startAt = 0; if (r.ranked && !this.queue.clear(r)) return; r.played = 1; r.from = null; r.members.forEach(p => { p.again = p.stay = p.swap = p.away = 0; });
+    r.startAt = 0; if (r.ranked && !this.queue.clear(r)) return; r.played = 1; r.begun = this.clock(); r.from = null; r.members.forEach(p => { p.again = p.stay = p.swap = p.away = 0; });
     const roster = r.members.map((p, j) => { p.j = j; return { peer: p.id, name: p.name, team: p.team, nr: p.nr, look: this.style(p), bot: 0 }; });
     let n = 0;
     for (const t of [0, 1]) for (let i = 0; roster.filter(x => x.team === t).length < this.size(r) / 2; i++, n++) roster.push({ peer: 'bot' + n, name: 'Bot ' + (n + 1), team: t, bot: 1, ...(r.cup?.stand[t][i] ? { stand: r.cup.stand[t][i] } : {}) });
@@ -347,7 +363,7 @@ export class Rooms {
     if (r.cup && r.match && r.match.ph !== 'end') { if (this.absent(r, now)) return; }
     else for (const p of [...r.members]) if (!p.send && live(r) && r.ranked && now - p.gone <= this.graceMs && this.over(p, now)) { this.guard.note(p.pid, 'away', { sec: Math.round((p.away + now - p.gone) / 1000) }); this.forget(p); } else if (!p.send && now - p.gone > (r.match ? this.graceMs : (r.ranked || r.cup) && !r.played ? this.versusGraceMs : r.quick ? 0 : this.lobbyGraceMs)) this.forget(p);
     if (!this.rooms.has(r.code)) return;
-    if (r.startAt && now >= r.startAt) { if (this.canStart(r)) this.start(r); else r.startAt = 0; }
+    if (r.startAt && now >= r.startAt) { const t = r.ranked || r.cup ? '' : this.crowded(r.members[0]?.net); if (t) { r.startAt = 0; for (const p of r.members) { p.ready = p.again = 0; p.send?.('err', t); } this.push(r); } else if (this.canStart(r)) this.start(r); else r.startAt = 0; }
     const m = r.match;
     if (!m || r.over === m) return;
     r.acc += Math.min(dt, 0.25);

@@ -53,7 +53,7 @@ export class Social {
   /** Wer einen Namen hat, wird dauerhaft angemeldet und ist ab dann über seine Spieler-ID zu finden, egal ob online. Vorher zeigt der Browser keine ID an. */
   async enroll(c) {
     await this.profiles.ready; if (!c.named) return; const pid = c.pid, p = this.profiles.faces.get(pid); if (p && p.name === c.name && (!c.look || String(p.look) === String(this.profiles.fit(pid, c.look)))) return;
-    if (!p && !this.allow(c, 'reg')) return c.send?.('err', 'Gerade melden sich sehr viele neue Spieler an. Deine Spieler-ID bekommst du beim nächsten Öffnen.');
+    if (!p && (this.profiles.tight || !this.allow(c, 'reg'))) return c.send?.('err', 'Gerade melden sich sehr viele neue Spieler an. Deine Spieler-ID bekommst du beim nächsten Öffnen.');
     if (await this.profiles.register(pid, c.name, c.look, { kit: c.kit, nr: c.nr })) { const f = this.profiles.faces.get(pid); if (c.pid === pid && f && String(f.look) === String(c.look) && f.kit === c.kit) c.worn = [pid, f.eq]; this.full.add(pid); this.due = 0; if (!p) this.rooms.guard.newcomer(c); } else c.send?.('err', 'Deine Spieler-ID konnte nicht gespeichert werden. Bitte lade die Seite später neu.');
   }
 

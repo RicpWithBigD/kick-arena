@@ -5,7 +5,7 @@
 // Wer die Dateien liest, kann sich damit nicht als jemand anderes ausgeben. Ergebnisse schreibt allein rooms.js aus dem eigenen Match, nie der Browser.
 // Ein Match steht vor dem Buchen im Journal (Ordner .journal). Stürzt der Server mittendrin ab, wird es beim Start nachgeholt; die Matchnummer im Profil verhindert, dass es doppelt zählt.
 import { createHash, randomBytes, randomInt } from 'node:crypto';
-import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, open, readFile, readdir, rename, rm, statfs } from 'node:fs/promises';
 import { gunzip, gzip } from 'node:zlib';
 import { promisify } from 'node:util';
 import path from 'node:path';
@@ -19,18 +19,18 @@ import { careerView } from '../shared/career.js';
 import { cleanName } from '../shared/names.js';
 import { Board } from './board.js';
 
-const TAG = /^[A-HJ-NP-Z2-9]{3}(-[A-HJ-NP-Z2-9]{3}){2}$/, KEY = /^[0-9a-f]{48}$/, FILE = /^([0-9a-f]{32})\.json$/, LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', CACHE = 3000, BACKUPS = 14;
+const TAG = /^[A-HJ-NP-Z2-9]{3}(-[A-HJ-NP-Z2-9]{3}){2}$/, KEY = /^[0-9a-f]{48}$/, FILE = /^([0-9a-f]{32})\.json$/, LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', CACHE = 3000, BACKUPS = 14, TIGHT = 40 << 20;      // TIGHT: Ist weniger frei, gibt es keine neuen Spieler und keine neue Sicherung mehr, damit der Fortschritt der vorhandenen weiter gespeichert werden kann
 const wait = ms => new Promise(r => setTimeout(r, ms)), pack = promisify(gzip), unpack = promisify(gunzip), names = d => readdir(d).catch(() => []);
 
 /** Erst vollständig daneben schreiben, dann umbenennen: Ein Absturz hinterlässt nie eine halbe Datei. */
 export async function save(f, data) {
-  const tmp = f + '.neu'; await mkdir(path.dirname(f), { recursive: true }); await writeFile(tmp, data);
-  for (let n = 0; ; n++) try { await rename(tmp, f); return; } catch (e) { if (n > 4) throw e; await wait(60 * (n + 1)); }      // Virenscanner oder Cloud-Abgleich halten die Datei unter Windows kurz fest
+  const tmp = f + '.neu'; await mkdir(path.dirname(f), { recursive: true }); const h = await open(tmp, 'w'); try { await h.writeFile(data); await h.sync(); } finally { await h.close(); }      // erst wirklich auf der Platte, dann an die richtige Stelle: Fällt der ganze Rechner aus, bliebe sonst eine leere Datei zurück
+  for (let n = 0; ; n++) try { await rename(tmp, f); return; } catch (e) { if (n > 9) throw e; await wait(60 * (n + 1)); }      // Virenscanner oder Cloud-Abgleich halten die Datei unter Windows kurz fest, bei viel Betrieb auch über eine Sekunde
 }
 
 export class Profiles {
   /** dir: Ordner für die Dateien, ohne Angabe nur im Arbeitsspeicher (Tests). keep: Überstehen die Dateien ein Update des Servers? Der Browser zeigt sonst einen Hinweis. */
-  constructor({ dir = null, keep = false, linkMs = 600000, clock = Date.now, log = console.error } = {}) { Object.assign(this, { dir, keep, linkMs, clock, log, cache: new Map(), jobs: new Map(), links: new Map(), tags: new Map(), owners: new Map(), faces: new Map(), want: new Map(), opening: false, rev: 0, wiped: new Map(), busy: new Set(), board: new Board(id => this.tag(id)), ready: Promise.resolve() }); }
+  constructor({ dir = null, keep = false, linkMs = 600000, clock = Date.now, log = console.error } = {}) { Object.assign(this, { dir, keep, linkMs, clock, log, cache: new Map(), jobs: new Map(), links: new Map(), tags: new Map(), owners: new Map(), faces: new Map(), want: new Map(), opening: false, free: null, rev: 0, wiped: new Map(), busy: new Set(), board: new Board(id => this.tag(id)), ready: Promise.resolve() }); }
 
   static newKey() { return randomBytes(24).toString('hex'); }
   static id(key) { return KEY.test(key) ? createHash('sha256').update(key).digest('hex').slice(0, 32) : null; }
@@ -64,9 +64,12 @@ export class Profiles {
   // ---------- Start, Sicherung ----------
   /** Beim Serverstart: angefangene Buchungen nachholen, Rangliste aus den Profilen aufbauen, Tagessicherung anlegen. */
   open() {
-    if (!this.dir) return this.ready; this.timer = setInterval(() => this.backup().catch(e => this.log('Sicherung', e.message)), 3600000); this.timer.unref(); this.opening = true;
-    return this.ready = (async () => { await this.replay(); await this.scan(); this.opening = false; await this.backup(); })().catch(e => this.log('Profile laden', e.message)).finally(() => { this.opening = false; });
+    if (!this.dir) return this.ready; this.timer = setInterval(() => this.backup().catch(e => this.log('Sicherung', e.message)), 3600000); this.timer.unref(); this.meter = setInterval(() => this.space(), 60000); this.meter.unref(); this.opening = true;
+    return this.ready = (async () => { await this.space(); await this.replay(); await this.scan(); this.opening = false; await this.backup(); })().catch(e => this.log('Profile laden', e.message)).finally(() => { this.opening = false; });
   }
+  /** Freier Platz auf dem Datenträger. Ohne Angabe des Systems (null) gilt er als ausreichend. */
+  async space() { const was = this.tight; try { await mkdir(this.dir, { recursive: true }); const s = await statfs(this.dir); this.free = s.bavail * s.bsize; } catch { this.free = null; } if (this.tight && !was) this.log(`Speicher fast voll: nur noch ${Math.round(this.free / 1048576)} MB frei`); }
+  get tight() { return this.free !== null && this.free < TIGHT; }
   async ids() { const l = []; for (const d of await names(this.dir)) if (/^[0-9a-f]{2}$/.test(d)) for (const f of await names(path.join(this.dir, d))) { const m = FILE.exec(f); if (m) l.push(m[1]); } return l; }
   async each(list, f) { for (let i = 0; i < list.length; i += 32) await Promise.all(list.slice(i, i + 32).map(f)); }
   /** Verzeichnis aller Profile aufbauen: Nur was hier steht, findet die Suche. Klappt das Lesen einer Datei nicht, wird es noch zweimal versucht. */
@@ -83,7 +86,7 @@ export class Profiles {
   backups() { return names(path.join(this.dir, '.sicherung')).then(l => l.filter(f => /^\d{4}-\d\d-\d\d\.json\.gz$/.test(f)).sort().reverse()); }
   /** Einmal am Tag alle Profile in eine gepackte Datei; die letzten 14 bleiben. Zurückspielen: tools/restore.js */
   async backup(day = new Date().toISOString().slice(0, 10)) {
-    if (!this.dir) return false; const dir = path.join(this.dir, '.sicherung'), old = await this.backups(); if (old.includes(day + '.json.gz')) return false; const all = {};
+    if (!this.dir) return false; const dir = path.join(this.dir, '.sicherung'), old = await this.backups(); if (this.tight || old.includes(day + '.json.gz')) return false; const all = {};
     await this.each(await this.ids(), async id => { try { all[id] = JSON.parse(await readFile(this.file(id), 'utf8')); } catch { /* gerade gelöscht oder beschädigt */ } }); if (!Object.keys(all).length) return false;
     await save(path.join(dir, day + '.json.gz'), await pack(JSON.stringify({ day, profiles: all }))); for (const f of (await this.backups()).slice(BACKUPS)) await rm(path.join(dir, f), { force: true }); return true;
   }
@@ -201,5 +204,5 @@ export class Profiles {
   claim(code) { const c = String(code ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8), l = this.links.get(c); this.links.delete(c); return l && l.until >= Date.now() ? l.key : null; }
 
   /** Vor dem Beenden: alles Angefangene fertig schreiben. */
-  async flush() { clearInterval(this.timer); await this.ready; while (this.jobs.size || this.busy.size) await Promise.allSettled([...this.jobs.values(), ...this.busy]); }
+  async flush() { clearInterval(this.timer); clearInterval(this.meter); await this.ready; while (this.jobs.size || this.busy.size) await Promise.allSettled([...this.jobs.values(), ...this.busy]); }
 }

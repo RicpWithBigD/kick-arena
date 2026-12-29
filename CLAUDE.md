@@ -141,5 +141,8 @@ Aktueller Stand, offene Punkte und Fahrplan: `docs/STATUS.md` (nach jeder Phase 
 - Im Straßenkick zählt ein Tor nur, wenn der Schütze im Halbkreis am Ball war (`ZONE`, `counts()`), Eigentore immer. Der gemalte Halbkreis in `client/street.js` nutzt denselben Wert. Kein Torwart, keine Fouls, keine Rangpunkte.
 - Räume und Lobbys kennen `s1` und `s2` (`ROOM_MODES`), Match und Statistik nur `street` (`kindOf()`). `ROOM_MODES` nur hinten erweitern, neue Modi überall über `sizeOf()`/`kindOf()` abfragen, nie über den Namen raten.
 - `street.glb` lädt erst bei Bedarf (`loadStreet()`). Was zwischen Kamera und Platz steht, blendet `clear()` (`client/street.js`) aus; neue Teile am Rand brauchen das auch.
+- Überlastung: Freie Matches starten nur nach `crowded()` (`server/rooms.js`), neue Wege zu einem Match brauchen diese Abfrage. Dateien nie ganz in den Speicher lesen, außer über `packed()` (`server/static.js`). Verbrauch je Anschluss: `TRAFFIC` (`server/app.js`).
+- Ob ein freies Match zählt, entscheiden `twice()` und `TOOK_PART` (`server/rooms.js`). Tests mit Botspielen müssen deshalb Eingaben senden, sonst wird nichts gebucht (`test/audit.test.js`).
+- Grafikprogramme fordert `order()` (`client/world.js`) gemeinsam an, bevor etwas gezeichnet wird; der Start läuft über `prepare()`. Neue Kulissen gehen über `reflect()`, dann ist das schon enthalten. Einzeln beim ersten Zeichnen übersetzt, steht die Seite beim ersten Besuch sekundenlang still.
 - Neue Dateien in `client/` und `shared/` als `modulepreload` in `client/index.html` eintragen (Test vorhanden).
 - Neue ausgelieferte Ordner in `server/static.js` freigeben.

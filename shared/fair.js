@@ -24,7 +24,7 @@ export const SIGNS = { cheat: 'Manipulierte Eingaben im Match', deal: 'Mögliche
 // ---------- Eingaben im Match ----------
 const FULL = 54, SLACK = 0.15, CREDIT = 120;      // FULL: Takte bis zur vollen Schusskraft (0,9 s, client/input.js) · CREDIT: so viele Takte darf jemand nach einem Aussetzer nachliefern
 /** Beobachtung eines Spielers. Zählt nur, was ein unverändertes Spiel nie schickt: jump mehr Zeit als vergangen ist · power Schuss stärker als aufgeladen · view Bild aus der Zukunft · form Werte außerhalb des Erlaubten. gaps: Aussetzer der Leitung, zur Entlastung */
-export const createWatch = () => ({ jump: 0, power: 0, view: 0, form: 0, gaps: 0, shots: 0, n: -1, credit: 60, sh: 0, pw: 1, from: 0, at: 0, vt: 0 });
+export const createWatch = () => ({ jump: 0, power: 0, view: 0, form: 0, gaps: 0, shots: 0, on: 0, act: 0, n: -1, credit: 60, sh: 0, pw: 1, from: 0, at: 0, vt: 0 });
 /** Neue Verbindung: Die Zählung der Eingaben beginnt von vorn, die Beobachtungen bleiben. */
 export const resumeWatch = w => Object.assign(w, { n: -1, credit: 60, sh: 0, pw: 1, vt: 0 });
 
@@ -32,6 +32,7 @@ const odd = r => { const num = v => v === undefined || (typeof v === 'number' &&
 /** Eingabe prüfen und auf das begrenzen, was möglich ist. i: bereits gesäubert (cleanInput), raw: wie empfangen, time: Spielzeit.
  *  Schusskraft: Aufladen dauert. Mehr Kraft, als seit dem letzten Schuss Zeit war, gibt es nicht. Gezählt wird großzügig: Es gilt die Zeit des Browsers oder die des Servers, je nachdem, welche mehr erlaubt. */
 export function inspect(w, i, raw, time) {
+  const act = i.sh + i.p + i.t + i.k; if (i.x || i.z) w.on++; if (act > w.act) w.on += 60; w.act = act;      // on: wie viel jemand überhaupt gesteuert hat
   if (odd(raw)) w.form++; if (w.n < 0) { w.n = i.n; w.from = i.n - FULL; w.at = time - 1; }
   w.credit -= i.n - w.n; w.n = i.n; if (w.credit < 0) { w.jump++; w.from -= w.credit; w.credit = 0; }      // Zeit, die es nicht gab, lädt auch keinen Schuss auf
   if (i.sh > w.sh) { const most = Math.max(0.2, SLACK + Math.max(i.n - w.from, (time - w.at) * 60) / FULL); w.shots++; if (i.pw > most) { w.power++; i.pw = most; } Object.assign(w, { sh: i.sh, pw: i.pw, from: i.n, at: time }); } else i.pw = Math.min(i.pw, w.pw);
