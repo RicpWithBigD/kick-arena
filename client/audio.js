@@ -175,6 +175,7 @@ const pipe = (at, len) => play('whistle', 0.5, { at, end: len, rate: 1 });
 /** Alle Klänge: (a = Zusatzwert des Ereignisses, p = Ort { x, z }) */
 export const sound = {
   click: () => { blip(880, 0.05, 0.12); blip(1320, 0.04, 0.05, 0.012); }, msg: () => { blip(988, 0.09, 0.13); blip(1319, 0.14, 0.11, 0.075); }, found: () => { [587, 784, 1174].forEach((f, i) => { blip(f, 0.34, 0.24, i * 0.13); blip(f * 2, 0.2, 0.07, i * 0.13); }); }, count: () => { blip(587, 0.22, 0.2); blip(1174, 0.16, 0.06); },
+  mark: ok => { if (ok) { blip(784, 0.12, 0.17); blip(1175, 0.2, 0.15, 0.07); } else blip(233, 0.2, 0.13); },      // Training: Treffer oder nicht
   shot: (a, p) => play('kick', 1.15, { p }), pass: (a, p) => play('pass', 1, { p }), touch: (a, p) => play('touch', 0.8, { p }),
   bounce: (a, p) => play('bounce', Math.min(1, 0.18 + a * 0.06), { p }), board: (a, p) => play('board', Math.min(1.1, 0.2 + a * 0.05), { p }),
   post: (a, p) => { play('post', 1.1, { p, rate: rnd(1.02, 0.98) }); react('ooh', 0.95); }, tackle: (a, p) => play('slide', 1, { p }), block: (a, p) => { play('glove', 0.8, { p, rate: 0.85 }); },

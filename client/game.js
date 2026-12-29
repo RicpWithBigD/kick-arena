@@ -2,14 +2,15 @@
 import { createMatch, stepMatch, snapshot, setInput } from '../shared/match.js';
 import { createPlayer, stepPlayer, unpackSelf, emptyInput } from '../shared/player.js';
 import { TICK, lerp, wrap, clamp } from '../shared/core.js';
+import { createTape } from '../shared/training.js';
 
 // Online läuft die Anzeige etwas hinterher, um Schwankungen zu verstecken. Wie viel, richtet sich nach der Leitung.
 const MIN_DELAY = 0.075, MAX_DELAY = 0.32, AHEAD = 0.2, SNAP_DIST = 4;
 
 export class Game {
-  constructor({ roster, me, mode, solo, level = 1, time = 300, send }) {
-    Object.assign(this, { roster, me, mode, solo, send, buf: [], acc: 0, n: 0, out: [], pending: [], fired: -1, cur: null, dead: false, lastRx: performance.now(), late: [], delay: 0.1, time: undefined });
-    if (solo) { this.match = createMatch({ roster, mode, level, time }); this.receive(snapshot(this.match, true)); }
+  constructor({ roster, me, mode, solo, level = 1, time = 300, send, drill = null, open, seed }) {
+    Object.assign(this, { roster, me, mode, solo, send, buf: [], acc: 0, n: 0, out: [], pending: [], fired: -1, cur: null, dead: false, lastRx: performance.now(), late: [], delay: 0.1, time: undefined, drill, tape: drill?.medals ? createTape() : null });      // tape: Aufzeichnung einer Trainingsübung, der Server spielt sie nach
+    if (solo) { this.match = createMatch({ roster, mode, level, time, ...(drill && { drill, open, seed }) }); this.receive(snapshot(this.match, true)); }
     else if (me >= 0) { this.self = createPlayer(roster[me]); this.old = { x: 0, z: 0, ry: 0 }; this.err = { x: 0, z: 0 }; this.stick = 0; }
   }
 
@@ -39,7 +40,7 @@ export class Game {
     while (this.acc >= TICK) {
       this.acc -= TICK;
       const i = { ...input() };
-      if (this.solo) { if (this.me >= 0) setInput(this.match, this.me, i); if (this.match.ph !== 'end') { stepMatch(this.match); this.receive(snapshot(this.match, true)); } continue; }
+      if (this.solo) { if (this.me >= 0) { if (this.match.ph !== 'end') setInput(this.match, this.me, this.tape ? this.tape.put(i) : i); } if (this.match.ph !== 'end') { stepMatch(this.match); this.receive(snapshot(this.match, true)); } continue; }
       if (!this.self || this.dead) continue;
       i.n = ++this.n; i.vt = Math.round((this.time || 0) * 1000) / 1000; this.pending.push(i); if (this.pending.length > 90) this.pending.shift();
       Object.assign(this.old, { x: this.self.x, z: this.self.z, ry: this.self.ry });
@@ -72,6 +73,8 @@ export class Game {
       g: b.g.map((q, j) => { const o = a.g[j]; return { x: mix(o[0], q[0]), y: mix(o[1], q[1]), z: mix(o[2], q[2]), act: q[3], dz: q[4], off: q[5] }; }),
       r: { x: mix(a.r[0], b.r[0]), z: mix(a.r[1], b.r[1]), ry: a.r[2] + wrap(b.r[2] - a.r[2]) * f, vx: span ? (b.r[0] - a.r[0]) / span : 0, vz: span ? (b.r[1] - a.r[1]) / span : 0, act: b.r[3] } };
     if (b.d) { v.duel = b.d; if (b.d.st === 'prep') this.spot = [b.b[0], b.b[2]]; v.duel.bx = this.spot?.[0] ?? b.b[0]; v.duel.bz = this.spot?.[1] ?? b.b[2]; }
+    // Training: Standards und Torwartübungen sehen aus wie das Freistoß-Duell (v.set: Kamera und Bedienung für ruhende Bälle)
+    if (b.dr) { v.drill = b.dr; [v.drill.bx, v.drill.bz] = b.dr.at; const k = this.drill.kind; if (k === 'free' || k === 'pen' || k === 'save' || (k === 'open' && b.dr.open.spot)) v.set = { ...b.dr, sh: k === 'save' ? -1 : 0, st: b.ph !== 'play' ? 'aim' : b.dr.st === 'result' ? 'result' : 'flight' }; } else v.set = v.duel;
     if (this.self && b.ph === 'play' && this.phase === 'play' && !v.p[this.me].off) {   // eigene Figur: sofortige Reaktion
       const p = this.self, me = v.p[this.me], q = this.acc / TICK, sx = me.x, sz = me.z, decay = Math.exp(-dt_ * 9);
       this.err.x *= decay; this.err.z *= decay;

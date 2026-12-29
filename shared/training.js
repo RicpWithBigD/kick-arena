@@ -49,7 +49,7 @@ export const DRILLS = [
     tasks: [[0, -2.3, 0.5], [1, 2.3, 0.5], [2, 0.9, 1.2], [0, 2.1, 1.4], [1, -2.1, 1.4], [2, -2.4, 0.6], [0, 0.4, 0.8], [1, -0.6, 0.6], [2, 2.4, 0.9], [0, -1.6, 1.5], [1, 1.6, 1.5], [2, -0.8, 0.5]].map(([q, a, y]) => ({ q, b: [[13, -7], [11, 0], [13, 7]][q], to: [a, y], pw: 0.38 })) },
 ];
 /** Freies Training: ohne Punkte, Ende und Belohnung. Auswahl: keeper 0 kein, 1 träge, 2 normal, 3 stark · men 0 bis 5 · spot 0 offenes Spiel, sonst SPOTS · mate Mitspieler */
-export const OPEN = { id: 'offen', cat: 'offen', kind: 'open', level: 0, name: 'Freies Training', text: 'Dribbeln, schießen, passen, ohne Zeitdruck.', how: 'Mit der Taste „Pass fordern“ liegt jederzeit ein neuer Ball bereit.' };
+export const OPEN = { id: 'offen', cat: 'offen', kind: 'open', level: 0, name: 'Freies Training', text: 'Dribbeln, schießen, passen, ohne Zeitdruck.', how: 'Ein neuer Ball liegt auf Knopfdruck jederzeit bereit.' };
 export const SPOTS = [['Offenes Spiel'], ['Zentral', 12, 0], ['Halblinks', 13, -6], ['Halbrechts', 13, 6], ['Außen links', 17, -11], ['Außen rechts', 17, 11], ['Weit weg', 5, 0], ['Elfmeter', L - 7, 0]];
 export const KEEPERS = ['Kein Torwart', 'Träge', 'Normal', 'Stark'];
 const whole = (v, max) => clamp(Math.floor(+v || 0), 0, max);
@@ -68,7 +68,7 @@ export function drillRoster(d, me, open = {}) {
 // Der Browser zeichnet seine Eingaben auf, der Server spielt sie nach. Gerechnet wird auf beiden Seiten mit genau den gerundeten Werten.
 const ABC = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_', NUM = new Map([...ABC].map((c, n) => [c, n]));
 const num = (v, lo, hi) => { const n = Math.round((clamp(v, lo, hi) - lo) / (hi - lo) * 4095); return ABC[n >> 6] + ABC[n & 63]; }, back = (n, lo, hi) => lo + n / 4095 * (hi - lo);
-export const MAX_TICKS = 60 * 210, MAX_TAPE = 5e4, CHUNK = 12000;
+export const MAX_TICKS = 60 * 240, MAX_TAPE = 6e4, CHUNK = 12000;
 const KEYS = ['sh', 'p', 't', 'k'], AIM = [['pw', 0, 1], ['tx', -L - 4, L + 4], ['ty', 0, 8], ['tz', -22, 22]];
 
 /** Aufzeichnung. put(Eingabe) liefert die gerundete Eingabe, mit der gespielt werden muss. */

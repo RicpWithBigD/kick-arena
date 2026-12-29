@@ -160,11 +160,21 @@ Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 97 %** (Schätz
   - Am öffentlichen Server mit eigenen Testprofilen: 490 Saison-XP und eine abgeholte Belohnung haben das Update überstanden, sechs gleichzeitige Bestellungen ergaben genau einen Kauf, Fälschungen und Kauf ohne Guthaben wurden abgelehnt, gekauftes Trikot und Schal waren im echten Freistoß-Duell beim Gegner sichtbar, eine neue Verbindung bekam Ausrüstung und Münzen zurück. Kauf, Münzen und angelegtes Trikot haben die nächste Veröffentlichung nachweislich überstanden
 
 - Shop, Gestaltung nach den Referenzbildern (online seit 29.12.2026, Stand `22f88b0`): Startseite mit zwei Highlights der Woche und sechs Teilen des Tages (`spots()`, `client/wares.js`), Karten nach Seltenheit eingefärbt, angelegte Ausrüstung als Liste mit „Wechseln“. Reine Anzeige, am Server ändert sich nichts. Geprüft in vier Fenstergrößen am lokalen Server und mit einem Test über 400 Tage
+- Training Arena und Skill Challenges 1.0 (lokal auf `feature/training-1.0`, noch nicht online; `shared/training.js`, `shared/drill.js`, `server/training.js`, `client/drills.js`, `client/training.js`, `client/practice.js`)
+  - 18 Übungen: je 3 für Schuss, Pass, Dribbling, Freistoß, Elfmeter und Torwart, dazu freies Training mit wählbarer Situation, Torwart, Mauer und Anspielpartner
+  - Jede Übung ist ein normales Match mit derselben Ballphysik, Steuerung und demselben Torwart. Punkte, Bronze, Silber, Gold und Bestwert je Übung
+  - Der Browser schickt keine Punkte, sondern die Aufzeichnung der Eingaben. Der Server spielt sie mit seinem eigenen Startwert nach und bucht erst dann
+  - Belohnung je Übung und Medaille genau einmal (zusammen 1800 XP und 630 Münzen), nichts für Wiederholungen. Rang, Saison, Matchstatistik und Turniere bleiben unberührt
+  - Eigener Trainingsplatz aus Blender (`training.glb`, 0,34 MB, lädt erst beim Öffnen) und 19 Vorschaubilder aus dem Spiel (0,57 MB)
+  - Automatisch geprüft: 407 Tests (15 neu in `test/training.test.js`), `angriff` mit fünf neuen Angriffen, `drillbots`, `netcheck`, `balance`, `physics`, `loadtest`, `seasonsim`
+  - Im Browser am lokalen Server: alle 18 Übungen vom künstlichen Spieler bis zur Ergebnisseite gespielt und vom Server bestätigt. Von Hand mit Tastatur und Maus: freies Training mit Laufen, Schuss, Elfmeter und neuem Ball. Handy-Nachbildung hochkant und quer: Menüs und fünf Übungen, ein Freistoß mit nachgestellter Berührung. Neunmal gestartet und beendet ohne wachsenden Speicher, Übung ohne Verbindung, danach Match und Duell gegen Bots
 
 ## Nicht am echten Gerät bzw. im echten Einsatz geprüft
 - Controller, Klang, Spielgefühl durch Menschen, Partien zwischen echten Menschen über das Internet (nur mit simulierten Spielern geprüft), schwächere PCs
 
 ## Bekannte Lücken
+- Training: noch nicht von Menschen durchgespielt, nicht auf einem echten Smartphone und nicht mit einem echten Controller. Die Medaillengrenzen stammen von künstlichen Spielern und sind Startwerte; Gold in „Richtungswechsel“, „In den Winkel“ und der dritten Passübung hat in der letzten Messung keiner von ihnen erreicht. Grenzen später nur senken
+- Training: Ein Programm, das sehr gut spielt, kann Medaillen holen. Der Gewinn ist je Medaille einmalig und klein, eine Bestenliste gibt es deshalb nicht. Ohne Verbindung zählt ein Bestwert nur auf dem Gerät
 - Shop: am öffentlichen Server nur mit eigenen, danach gelöschten Testprofilen geprüft, nicht mit echten Menschen und nicht auf einem echten Smartphone. Preise und Einnahmen sind Startwerte und müssen sich beim Spielen zeigen.
 - Shop: Münzen gibt es nicht zurück, Umtausch gibt es nicht. Solo-Spiele ohne Verbindung bringen keine Münzen, weil der Server sie nicht sieht. Schal und Haarknoten sind aus nächster Nähe einfach gehalten, Stoff wird nicht simuliert
 - Saison: noch nicht mit echten Menschen und nicht auf einem echten Smartphone geprüft. Den Wechsel von Tag, Woche und Saison gab es nur mit gestellter Uhr am lokalen Server. Saisonfortschritt und Sammlung haben eine Veröffentlichung bei Railway nachweislich überstanden
@@ -214,9 +224,12 @@ Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 97 %** (Schätz
 1. ~~Fundament~~ 2. ~~Umbau in Module~~ 3. ~~Fairness, Torwart, Ball, Bots (erste Runde)~~ 5. ~~Freistoß-Duell~~
 4. Grafik: Grundlage steht. Halbrealistische Figuren, Torjubel und Zeitlupe fertig. Grafik 1.0 (Licht, Rasen, Stadion, Stoff, Gang) fertig. Visual Polish 1.1 (Kamera, Anzeigen, Schussbewegung) fertig. Character Development 1.0 (neue Figuren und Bewegungen) fertig. Stadium & Atmosphere 1.0 (Stadion, Publikum, Licht) fertig. Match Presentation 1.0 (Regie, Jubel, Wiederholung) fertig. Player Roster 1.0 (zwölf Spieler, Umkleide) fertig. Offen: Mimik, Torwartbewegungen
 6. Multiplayer: Paketverlust, Verzögerungsausgleich und Gegnersuche fertig. Offen: Partien mit echten Spielern über das Internet
-7. Ausbau: Tastenbelegung, Trikots, Klänge, Stadien, Touch, wählbares Aussehen, Saisonpass und Shop fertig. Offen: Inhalte für Saison 3
+7. Ausbau: Tastenbelegung, Trikots, Klänge, Stadien, Touch, wählbares Aussehen, Saisonpass, Shop und Training fertig. Offen: Inhalte für Saison 3
 
 ## Entscheidungen
+- 29.12.2026: Trainingspunkte rechnet der Server aus der Aufzeichnung nach, statt dem Browser zu glauben. Das kostet je Durchlauf nur wenige Millisekunden und braucht keinen Raum auf dem Server.
+- 29.12.2026: Training belohnt nur neue Medaillen, nie Wiederholungen. So lohnt sich Üben, aber kein Farmen.
+- 29.12.2026: Von den Referenzbildern des Trainings übernommen sind Aufbau und Idee (Zielfelder, Übungskarten nach Bereichen). Platz, Geräte, Farben und Bilder sind eigene.
 - 29.12.2026: Saisons dauern sechs Wochen und wechseln fest nach Kalender. So braucht niemand einen Schalter umzulegen, und ein Serverausfall verschiebt nichts.
 - 29.12.2026: Belohnungen kehren nach zwei Saisons zurück. Wer später anfängt, verpasst nichts für immer; einmalig ist nur das nummerierte Abzeichen.
 - 29.12.2026: Von den Referenzbildern der Saison übernommen ist der Aufbau (waagerechte Stufenleiste, Aufgabenlisten mit Balken). Farben, Symbole und Figuren sind eigene.

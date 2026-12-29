@@ -25,3 +25,11 @@ export const LOOKS = [
     key: [0xe4edff, 2.2, [-26, 38, 25]], fill: [0xd7e4ff, 1.5, 1.0, 0.9], hemi: [0x9db0d0, 0x1f2c26, 0.5], sound: { crowd: 0.9, wet: 0.34, rain: 1 },
   },
 ];
+
+/** Trainingsgelände (client/practice.js): früher Morgen, tiefe warme Sonne, leer und ruhig. Gehört nicht zu den Stadien und steht nicht zur Auswahl. */
+export const PRACTICE = {
+  ground: 1, flood: 0, trees: 1, top: 8,
+  sky: { low: [0.98, 0.70, 0.42], top: [0.10, 0.24, 0.55], glow: [0.24, 0.13, 0.05], stars: 0, cloud: 0.8, cloudCol: [1, 0.82, 0.7], sunCol: [1, 0.72, 0.4] },
+  pitch: { tint: [1.12, 1.14, 0.98], out: [0.25, 0.235, 0.20], apron: [0.05, 0.13, 0.075], rough: 0.94 }, fog: [0xe2c3a2, 60, 240], exposure: 0.92, env: 0.8,
+  key: [0xffdcae, 4.1, [-30, 27, 26]], fill: [0xcfdcff, 0.4, 0.4, 0.25], hemi: [0xcfdcff, 0x5c6a3c, 1.1], sound: { crowd: 0, wet: 0.04, rain: 0 },
+};

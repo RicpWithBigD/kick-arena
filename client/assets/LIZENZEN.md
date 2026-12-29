@@ -10,6 +10,7 @@ Grundkörper, Gesichtsformen, Hautbilder, Augenbrauen und Wimpern stammen aus de
 - Lizenz: CC0 1.0 (gemeinfrei). Nutzung, Veränderung und Verkauf sind ohne Namensnennung erlaubt.
 - Alle zwölf Spieler sind erfunden, ihre Gesichter sind aus den Grundformen gemischt und stellen keine echten Personen dar.
 - Frisuren, Bärte, Trikots, Hosen, Stutzen, Handschuhe, Schuhe und alle Teile aus dem Shop (Brillen, Masken, Schals, Bandagen, Armling) sind eigene, berechnete Formen ohne echte Vereins- oder Markenzeichen.
+- Trainingsgelände und Geräte (`training.glb`) sowie die Vorschaubilder der Übungen (`menu/t-*.webp`, Aufnahmen aus dem Spiel) sind vollständig eigene Arbeit.
 
 ## Bewegungen (`moves.glb`)
 

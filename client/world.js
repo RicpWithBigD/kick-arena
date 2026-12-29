@@ -5,7 +5,8 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { buildStadium, tex } from './stadium.js';
-import { LOOKS } from './venues.js';
+import { LOOKS, PRACTICE } from './venues.js';
+import { Props } from './practice.js';
 import { Figure, DUMMY, WALL, FONT, lookReady } from './figure.js';
 import { getKit, pickOthers } from '../shared/kits.js';
 import { PLAYERS, castRoster } from '../shared/roster.js';
@@ -13,6 +14,7 @@ import { L, W, GD, BR, ACT, clamp } from '../shared/core.js';
 import { chase, viewFor, setPiece } from './camera.js';
 import { Stage } from './stage.js';
 
+const lookOf = i => (i === 'training' ? PRACTICE : LOOKS[i]);
 const DUEL = { shooter: 1, keeper: 1 };                        // Rollenwechsel im Duell: Schnitt statt Flug über den Platz
 export const css = h => '#' + h.toString(16).padStart(6, '0');
 
@@ -92,7 +94,7 @@ export class World {
       this.composer = new EffectComposer(r, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
       this.composer.addPass(new RenderPass(this.scene, this.camera)); this.composer.addPass(new UnrealBloomPass(new THREE.Vector2(256, 256), 0.16, 0.55, 1.6)); this.composer.addPass(new OutputPass());
     }
-    this.setVenue(0); this.resize(); addEventListener('resize', () => this.resize());
+    this.props = new Props(this.scene); this.setVenue(0); this.resize(); addEventListener('resize', () => this.resize());
   }
 
   resize() {
@@ -125,10 +127,10 @@ export class World {
 
   clear() { for (const f of [...this.players, ...this.keepers, ...this.wall, this.ref]) if (f) this.retire(f); this.players = []; this.keepers = []; this.wall = []; this.ref = null; }
 
-  /** Stadion wechseln (Index aus shared/venues.js): Kulisse, Licht, Himmel und Nebel. */
+  /** Stadion wechseln (Index aus shared/venues.js oder 'training'): Kulisse, Licht, Himmel und Nebel. */
   setVenue(i) {
     if (i === this.venue) return; this.venue = i;
-    const v = LOOKS[i], k = this.key; this.stadium.change(v); if (this.auto) { this.stadium.thin(TIERS[this.tier].crowd); this.meas.t = -1.5; this.meas.n = 0; }
+    const v = lookOf(i), k = this.key; this.stadium.change(v); if (this.auto) { this.stadium.thin(TIERS[this.tier].crowd); this.meas.t = -1.5; this.meas.n = 0; }
     k.color.set(v.key[0]); k.intensity = v.key[1]; k.position.set(...v.key[2]); this.fills.forEach((l, j) => { l.color.set(v.fill[0]); l.intensity = v.fill[j + 1]; l.castShadow = this.quality === 'high' && v.fill[j + 1] > 0.8; });
     this.hemi.color.set(v.hemi[0]); this.hemi.groundColor.set(v.hemi[1]); this.hemi.intensity = v.hemi[2];
     this.scene.fog.color.set(v.fog[0]); this.scene.fog.near = v.fog[1]; this.scene.fog.far = v.fog[2]; this.scene.environmentIntensity = v.env; this.renderer.toneMappingExposure = v.exposure;
@@ -137,7 +139,7 @@ export class World {
 
   /** Umgebungslicht und Spiegelungen kommen aus dem Stadion selbst (Flutlicht, Himmel, Rasen, Ränge), einmal je Stadion aufgenommen. */
   reflect() {
-    const s = this.scene, keep = [...this.bodies().map(f => f.root), ...(this.stage.ball ? [this.stage.ball, this.stage.trophy] : []), this.ball, this.shade, this.marker, this.aim, this.way, this.guilty, this.trail, this.confMesh], was = keep.map(o => o.visible), old = this.envMap, i = s.environmentIntensity, gen = new THREE.PMREMGenerator(this.renderer);
+    const s = this.scene, keep = [...this.bodies().map(f => f.root), ...(this.stage.ball ? [this.stage.ball, this.stage.trophy] : []), this.ball, this.shade, this.marker, this.aim, this.way, this.guilty, this.trail, this.confMesh, this.props.root], was = keep.map(o => o.visible), old = this.envMap, i = s.environmentIntensity, gen = new THREE.PMREMGenerator(this.renderer);
     keep.forEach(o => { o.visible = false; }); this.stadium.mirror(true); s.environment = null; this.envMap = gen.fromScene(s, 0, 0.5, 400, { position: new THREE.Vector3(0, 2.2, 0) }); s.environment = this.envMap.texture; s.environmentIntensity = i; keep.forEach((o, j) => { o.visible = was[j]; }); this.stadium.mirror(false); gen.dispose(); old?.dispose();
   }
 
@@ -232,7 +234,7 @@ export class World {
     this.time += dt; this.pace(real ?? dt);
     if (this.model) { const ry = cam.stage ? (this.held || this.modelAct ? this.turn : this.turn += dt * 0.45) : this.modelAct ? 0.15 : this.time * 0.7; this.model.update({ x: 0, y: 0, z: 0, ry, vx: 0, vz: 0, act: this.modelAct || 0 }, dt, { x: Math.sin(ry) * 5, y: 1.75, z: Math.cos(ry) * 5 }); }
     else if (v) this.pose(dt, v);
-    this.moveCamera(this.closeup ? real ?? dt : dt, v, cam); this.labels(); this.effects(dt, v); this.stadium.update(dt, this.camera); this.ground_();
+    this.moveCamera(this.closeup ? real ?? dt : dt, v, cam); this.labels(); this.effects(dt, v); this.stadium.update(dt, this.camera); this.props.update(dt, v, this.time, false); this.ground_();
     for (const f of this.bodies()) f.detail(f.full ?? this.quality !== 'low');
     if (this.jobs.length) this.snap();
     if (this.composer) this.composer.render(dt); else this.renderer.render(this.scene, this.camera);
@@ -242,25 +244,25 @@ export class World {
 
   /** Menü: nur Stadion und die Figuren des Auftritts (stage.js), keine Spielszene. */
   menu(dt, cam, real) {
-    this.shown = true; this.mode = 'show'; this.dusk(true); this.time += dt; this.pace(real ?? dt); this.stadium.near.visible = true; this.stage.camera(dt, cam.rect, cam.mouse); this.stage.update(dt); this.camera.getWorldDirection(this.look).multiplyScalar(6).add(this.camera.position);
+    this.shown = true; this.props.root.visible = false; this.mode = 'show'; this.dusk(true); this.time += dt; this.pace(real ?? dt); this.stadium.near.visible = true; this.stage.camera(dt, cam.rect, cam.mouse); this.stage.update(dt); this.camera.getWorldDirection(this.look).multiplyScalar(6).add(this.camera.position);
     this.effects(dt); this.stadium.update(dt, this.camera); this.ground_(); for (const f of this.bodies()) f.detail(f.full ?? this.quality !== 'low'); if (this.jobs.length) this.snap();
     if (this.composer) this.composer.render(dt); else this.renderer.render(this.scene, this.camera); this.sweep(); if (!this.warm) { this.warm = true; this.confMesh.visible = this.conf.t > 0; }
   }
 
   /** Nachtblaue Luft in den Menüs: Ränge und Rasen treten zurück, die Figur hebt sich ab. */
-  dusk(on) { const f = this.scene.fog, v = LOOKS[this.venue].fog; if (on) { f.color.setHex(0x0a1c4c); f.near = 7; f.far = 78; } else { f.color.set(v[0]); f.near = v[1]; f.far = v[2]; } }
+  dusk(on) { const f = this.scene.fog, v = lookOf(this.venue).fog; if (on) { f.color.setHex(0x0a1c4c); f.near = 7; f.far = 78; } else { f.color.set(v[0]); f.near = v[1]; f.far = v[2]; } }
 
   pose(dt, v) {
     const b = v.b;
-    v.p.forEach((p, j) => { const f = this.players[j]; f.root.visible = p.off !== 2; if (f.root.visible) f.update({ ...p, act: p.act || (p.off === 1 ? ACT.GLOOM : 0), y: 0, own: v.s?.ow === j, ...(v.duel && v.ph === 'duel' && j === v.duel.sh ? this.runUp(v.duel, p, dt) : null), alert: v.duel ? 0 : clamp(1.3 - Math.hypot(p.x - b.x, p.z - b.z) / 22, 0, 1), wind: j === this.me ? this.wind : 0 }, dt, b); f.tag.visible = !this.closeup && this.me >= 0 && !(v.duel && j === this.me); });
+    v.p.forEach((p, j) => { const f = this.players[j]; f.root.visible = p.off !== 2; if (f.root.visible) f.update({ ...p, act: p.act || (p.off === 1 ? ACT.GLOOM : 0), y: 0, own: v.s?.ow === j, ...(v.set && (v.ph === 'duel' || v.drill) && j === v.set.sh ? this.runUp(v.set, p, dt) : null), alert: v.set ? 0 : clamp(1.3 - Math.hypot(p.x - b.x, p.z - b.z) / 22, 0, 1), wind: j === this.me ? this.wind : 0 }, dt, b); f.tag.visible = !this.closeup && this.me >= 0 && !(v.set && j === this.me) && !(v.drill && j); });
     v.g.forEach((g, j) => { const f = this.keepers[j]; f.root.visible = !g.off; if (!g.off) f.update({ x: g.x, y: g.y, z: g.z, ry: g.x > 0 ? -Math.PI / 2 : Math.PI / 2, vx: 0, vz: 0, act: g.act, dz: g.dz, goalie: 1 }, dt, b); });
-    if (v.r) { this.ref.root.visible = !v.duel; this.ref.update({ ...v.r, y: 0 }, dt, b); this.card.visible = v.r.act === ACT.REF_CARD || v.r.act === ACT.REF_POCKET; this.card.material.color.set(v.fc === 2 ? 0xe11d2e : 0xffd400); this.card.scale.setScalar(this.card.scale.x + ((v.r.act === ACT.REF_CARD ? (this.closeup ? 1.25 : 2.6) : 1) - this.card.scale.x) * Math.min(1, dt * 9)); }
+    if (v.r) { this.ref.root.visible = !v.duel && !v.drill; this.ref.update({ ...v.r, y: 0 }, dt, b); this.card.visible = v.r.act === ACT.REF_CARD || v.r.act === ACT.REF_POCKET; this.card.material.color.set(v.fc === 2 ? 0xe11d2e : 0xffd400); this.card.scale.setScalar(this.card.scale.x + ((v.r.act === ACT.REF_CARD ? (this.closeup ? 1.25 : 2.6) : 1) - this.card.scale.x) * Math.min(1, dt * 9)); }
     this.cards(v); const by = v.ph === 'foul' && v.fc ? v.p[v.s?.fw] : null, g = this.guilty; g.visible = !!by && (!this.closeup || this.mode === 'scene pair'); if (by) { g.position.x = by.x; g.position.z = by.z; g.scale.setScalar(1 + Math.sin(this.time * 7) * 0.08); if (v.r.act === ACT.REF_CARD || v.r.act === ACT.REF_WARN || by.off) g.material.color.set(['', '#ffd400', '#e11d2e', '#ff9f43'][v.fc]); else g.material.color.set(0xffffff); }
     if (v.duel) this.wall.forEach((f, i) => { const w = v.duel.w[i]; f.update({ x: w[0], z: w[1], y: 0, ry: Math.atan2(v.duel.bx - w[0], v.duel.bz - w[1]), vx: 0, vz: 0, act: WALL }, dt, b); });
     const prev = this.ball.position, dx = b.x - prev.x, dz = b.z - prev.z, d = Math.hypot(dx, dz);
     if (d > 0.0005 && d < 3) { this.tmp.set(dz / d, 0, -dx / d); this.ball.rotateOnWorldAxis(this.tmp, d / BR); }
     this.ball.position.set(b.x, b.y, b.z); 
-    const me = v.p[this.me]; this.marker.visible = !!me && !me.off && !v.duel && !this.closeup; if (me) { const u = this.marker.material.uniforms, c = this.camera.position, d = Math.hypot(c.x - me.x, c.z - me.z) || 1; this.marker.position.x = me.x; this.marker.position.z = me.z; u.uSt.value = me.st ?? 1; u.uNear.value.set((c.x - me.x) / d, (c.z - me.z) / d); u.uWay.value.set(Math.sin(me.ry), Math.cos(me.ry)); u.uTime.value = this.time; }
+    const me = v.p[this.me]; this.marker.visible = !!me && !me.off && !v.set && !this.closeup; if (me) { const u = this.marker.material.uniforms, c = this.camera.position, d = Math.hypot(c.x - me.x, c.z - me.z) || 1; this.marker.position.x = me.x; this.marker.position.z = me.z; u.uSt.value = me.st ?? 1; u.uNear.value.set((c.x - me.x) / d, (c.z - me.z) / d); u.uWay.value.set(Math.sin(me.ry), Math.cos(me.ry)); u.uTime.value = this.time; }
   }
 
   /** a.from gesetzt: am Handy frei gezielt. Der Pfeil liegt genau auf der Schussrichtung, wird mit der Kraft länger und zeigt vorn die mögliche Streuung. */
@@ -280,7 +282,7 @@ export class World {
 
   /** Liegt der Ball außerhalb des Bildes? Dann Richtung vom Spieler zum Ball als Winkel auf dem Bildschirm (0 = rechts, im Uhrzeigersinn), sonst null. */
   lostBall(v) {
-    const me = v?.p[this.me], b = v?.b; if (!me || me.off || v.duel || this.mode !== 'chase' || v.ph !== 'play') return null;
+    const me = v?.p[this.me], b = v?.b; if (!me || me.off || v.set || this.mode !== 'chase' || v.ph !== 'play') return null;
     const s = this.screen(b.x, b.y, b.z); if (s.z < 1 && s.x > 6 && s.x < innerWidth - 6 && s.y > 6 && s.y < innerHeight - 6) return null;
     const d = this.camera.getWorldDirection(this.tmp), h = Math.hypot(d.x, d.z) || 1, fx = d.x / h, fz = d.z / h, dx = b.x - me.x, dz = b.z - me.z; return Math.atan2(-(dx * fx + dz * fz), -dx * fz + dz * fx);
   }
@@ -353,9 +355,9 @@ export class World {
     else if (!v || cam.mode === 'menu') { const a = this.time * 0.05; w.set(Math.cos(a) * 25, 7.5 + Math.sin(this.time * 0.11) * 2.5, Math.sin(a) * 15.5); l.set(v ? v.b.x * 0.35 : 0, 1, v ? v.b.z * 0.35 : 0); ease = 1.5; fov = 46; }
     else if (cam.mode === 'scene') { w.set(cam.x, cam.y, cam.z); l.set(cam.lx, cam.ly, cam.lz); fov = cam.fov; ease = cam.ease; }
     else if (cam.mode === 'kick') { const k = setPiece(v.b, cam.dir, this.camera.aspect); w.set(k.x, k.y, k.z); l.set(k.lx, k.ly, k.lz); fov = k.fov; ease = 3.5; }
-    else if (cam.mode === 'shooter') { const d = v.duel, a = Math.atan2(L - d.bx, -d.bz), fly = d.st === 'flight' || d.st === 'result' ? 1 : 0; const o = 1.25 * (d.w[1][1] > d.bz * 0.6 ? 1 : -1), back = 6.3 - fly * 1.2; w.set(d.bx - Math.sin(a) * back - Math.cos(a) * o, 2.7, d.bz - Math.cos(a) * back + Math.sin(a) * o); l.set(L, -0.9 + fly * 1.3, 0); fov = 44 - fly * 6; ease = 3;
+    else if (cam.mode === 'shooter') { const d = v.set, a = Math.atan2(L - d.bx, -d.bz), fly = d.st === 'flight' || d.st === 'result' ? 1 : 0; const o = 1.25 * ((d.w[d.w.length >> 1]?.[1] ?? 1) > d.bz * 0.6 ? 1 : -1), back = 6.3 - fly * 1.2; w.set(d.bx - Math.sin(a) * back - Math.cos(a) * o, 2.7, d.bz - Math.cos(a) * back + Math.sin(a) * o); l.set(L, -0.9 + fly * 1.3, 0); fov = 44 - fly * 6; ease = 3;
       if (this.camera.aspect < 0.8) { const q = -0.2, far = back + 1.7; w.set(d.bx - Math.sin(a) * far - Math.cos(a) * q, 3.8, d.bz - Math.cos(a) * far + Math.sin(a) * q); l.set(L, -2.4 + fly * 1.6, 0); } }      // hochkant: Ball und Schütze stehen über den Knöpfen
-    else if (cam.mode === 'keeper') { w.set(L + GD + 1.9, 3.8, v.g[1].z * 0.35); l.set(v.duel.bx, 0.6, v.duel.bz * 0.6); fov = 52; }
+    else if (cam.mode === 'keeper') { w.set(L + GD + 1.9, 3.8, v.g[1].z * 0.35); const far = Math.max(1, (L - v.set.bx) / 10); l.set(L - (L - v.set.bx) / far, 0.6, v.set.bz * 0.6 / far); fov = 52; }
     else {
       const by = v.ph === 'foul' && v.fc && v.r ? v.p[v.s?.fw] : null, me = v.p[this.me], b = by ? v.r : v.b, p = by || (me && !me.off ? me : b), gap = Math.hypot(p.x - b.x, p.z - b.z), cx = p.x * 0.58 + b.x * 0.42, cz = p.z * 0.58 + b.z * 0.42, zoom = clamp(gap / 16, 0, 1);
       const tall = this.camera.aspect < 0.8;

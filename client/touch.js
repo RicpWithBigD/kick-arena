@@ -10,6 +10,7 @@ export const phone = isPhone(globalThis.matchMedia?.bind(globalThis), globalThis
  *  v: Anzeigezustand aus game.js, me: eigene Nummer */
 export function staged(v, me) {
   if (!v) return false;
+  if (v.drill) return v.ph === 'end' || (v.set?.sh === me && v.set.st !== 'aim');      // Training: nur nach dem eigenen Standard gibt es kurz nichts zu tun
   if (v.duel && v.ph === 'duel') return v.duel.st === 'result' || (v.duel.st === 'flight' && v.duel.sh === me);      // der Torwart braucht seinen Knopf, solange der Ball fliegt
   if (v.ph === 'cd') return (v.s?.ct ?? 0) > 3;               // Einlauf vor dem ersten Anstoß
   return v.ph === 'goal' || v.ph === 'foul' || v.ph === 'end' || !!v.p[me]?.off && !v.duel;
@@ -29,7 +30,7 @@ export class Touch {
   constructor(root = null) {
     this.root = root; this.active = false; this.mode = ''; this.curve = false; this.hidden = false; this.center(); this.clear();
     if (!root) return;
-    this.base = root.querySelector('#stick'); this.knob = this.base.firstElementChild; this.buttons = [...root.querySelectorAll('[data-t]')];
+    this.base = root.querySelector('#stick'); this.knob = this.base.firstElementChild; this.buttons = [...root.querySelectorAll('[data-t]')]; this.askText = root.querySelector('[data-t=ask] span').textContent;
     this.enable(phone);
     // Wer tippt, bekommt die Touch-Knöpfe; wer eine echte Maus bewegt, nicht.
     addEventListener('pointerdown', e => { if (e.pointerType !== 'touch') return; this.enable(true); if (e.target.id === 'c') e.preventDefault(); }, true);
@@ -56,8 +57,8 @@ export class Touch {
   hold(el, id) { if (el.dataset.t) this.held[id] = el.dataset.t; try { el.setPointerCapture(id); } catch { /* Finger schon wieder weg */ } }
   enable(on) { if (on === this.active) return; this.active = on; if (!on) this.clear(); if (this.root) document.body.classList.toggle('touch', on); }
 
-  /** Welche Knöpfe sinnvoll sind: 'solo' (1 gegen 1), 'duo' (2 gegen 2), 'shooter' oder 'keeper' im Duell */
-  show(mode) { if (mode === this.mode) return; this.mode = mode; this.curve = false; this.pull = null; this.center(); if (this.root) { this.root.className = mode + (this.hidden ? ' staged' : ''); this.root.querySelector('[data-t=shoot] span').textContent = mode === 'keeper' ? 'Hechten' : 'Schuss'; this.draw(); } }
+  /** Welche Knöpfe sinnvoll sind: 'solo' (1 gegen 1), 'duo' (2 gegen 2), 'shooter' oder 'keeper' im Duell, 'fresh' im freien Training (Knopf für einen neuen Ball) */
+  show(mode) { if (mode === this.mode) return; this.mode = mode; this.curve = false; this.pull = null; this.center(); if (this.root) { this.root.className = mode + (this.hidden ? ' staged' : ''); this.root.querySelector('[data-t=shoot] span').textContent = mode === 'keeper' ? 'Hechten' : 'Schuss'; this.root.querySelector('[data-t=ask] span').textContent = mode === 'fresh' ? 'Neuer Ball' : this.askText; this.draw(); } }
 
   /** Blendet Stick und Knöpfe aus oder ein (Pause bleibt). Gedrückte Knöpfe lösen sich dabei, ein aufliegender Daumen steuert danach sofort weiter. */
   hide(on) { if (on === this.hidden) return; this.hidden = on; this.down = {}; this.hits = {}; this.held = {}; this.pull = null; if (!this.root) return; this.root.classList.toggle('staged', on); document.body.classList.toggle('staged', on); this.draw(); }

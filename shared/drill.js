@@ -22,7 +22,7 @@ export function wallAt(bx, bz, men) {
 const along = (path, from, wide = 1.35) => path.map(([x, z], n) => { const a = path[n - 1] || from, b = path[n + 1] || [x + x - a[0], z + z - a[1]], dx = b[0] - a[0], dz = b[1] - a[1], d = Math.hypot(dx, dz) || 1; return [x - dz / d * wide, z + dx / d * wide, x + dz / d * wide, z - dx / d * wide]; });
 
 export function startDrill(m, def, open) {
-  const flip = def.kind === 'run' && m.rng() < 0.5 ? -1 : 1, d = m.drill = { def, st: 'prep', t: 0, n: -1, of: triesOf(def), pts: 0, res: [], good: 0, clock: 0, pen: 0, last: null, seq: 0, wall: def.wall || [], gates: [], cones: [], down: [], gate: 0, on: -1, q: -1, kicks: 0, rest: 0, stand: 1, flip, tasks: def.kind === 'open' || !def.tasks ? [] : mix(def.tasks, m.rng), open: def.kind === 'open' ? cleanOpen(open) : null, over: 0 };
+  const flip = def.kind === 'run' && m.rng() < 0.5 ? -1 : 1, d = m.drill = { def, st: 'prep', t: 0, n: -1, of: triesOf(def), pts: 0, res: [], good: 0, clock: 0, pen: 0, last: null, seq: 0, wall: def.wall || [], gates: [], cones: [], down: [], gate: 0, at: [0, 0], on: -1, q: -1, kicks: 0, rest: 0, stand: 1, flip, tasks: def.kind === 'open' || !def.tasks ? [] : mix(def.tasks, m.rng), open: def.kind === 'open' ? cleanOpen(open) : null, over: 0 };
   const g = m.g[1]; m.g[0].off = 1; g.off = def.keeper || def.kind === 'save' ? 0 : 1; g.human = def.kind === 'save' ? 0 : -1; g.ease = def.ease || 0;
   if (d.open) { g.off = d.open.keeper ? 0 : 1; g.ease = [0, 0.22, 0, -0.08][d.open.keeper]; }
   m.p.forEach((p, k) => { if (k) { p.back = 1e9; resetPlayer(p, ...(def.mates?.[k - 1] || [0, 6]), Math.PI / 2); } });
@@ -66,6 +66,7 @@ function next(m) {
     if (d.open.spot) setPiece(m, x, z, x === L - 7 && !z ? 0 : d.open.men); else { if (!d.n) { face(m, p, 8, 0, Math.PI / 2, 0.8); d.wall = d.open.men ? wallAt(14, 0, d.open.men) : []; } placeBall(m.b, p.x + Math.sin(p.ry) * 0.8, p.z + Math.cos(p.ry) * 0.8); }
     d.t = 0; d.rq = p.i.rq;
   }
+  d.at = [m.b.x, m.b.z];
 }
 const presses = p => p.i.sh + p.i.p + p.i.t + p.i.k;
 
@@ -200,7 +201,7 @@ function openPlay(m) {
 
 /** Zustand für die Anzeige. Listen werden nie verändert, sondern ersetzt: Die Wiederholung merkt sie sich. */
 export function packDrill(m) {
-  const d = m.drill, { def } = d; return { id: def.id, st: d.st, n: d.n, of: d.of, pts: d.pts, res: [...d.res], good: d.good, last: d.last, clock: d.clock, left: def.time ? Math.max(0, def.time - d.clock) : 0, aim: d.st === 'go' && AIM - d.t > 5 ? Math.max(0, d.t) : 0, pen: d.pen, on: d.on, q: def.kind === 'mate' ? d.q : -1, w: d.wall, gates: d.gates, gate: d.gate, cones: d.cones, down: d.down, open: d.open, over: d.over };
+  const d = m.drill, { def } = d; return { id: def.id, st: d.st, n: d.n, of: d.of, pts: d.pts, res: [...d.res], good: d.good, last: d.last, clock: d.clock, left: def.time ? Math.max(0, def.time - d.clock) : 0, aim: d.st === 'go' && AIM - d.t > 5 ? Math.max(0, d.t) : 0, pen: d.pen, on: d.on, q: def.kind === 'mate' || def.kind === 'save' ? d.q : -1, at: d.at, room: def.kind === 'shot' ? d.task?.b : null, w: d.wall, gates: d.gates, gate: d.gate, cones: d.cones, down: d.down, open: d.open, over: d.over };
 }
 /** Wie lange darf ein Durchlauf höchstens dauern (Sekunden)? Danach bricht auch der Server ab. */
 export const longest = def => def.time ? def.time + 8 : def.kind === 'run' ? LIMIT + 8 : triesOf(def) * 18 + 10;

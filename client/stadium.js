@@ -4,6 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { L, W, GW, GH, GD } from '../shared/core.js';
 import { ASSET_V, FONT } from './figure.js';
 import { canvas, dice, shapes, loadArena, buildArena } from './arena.js';
+import { buildGround } from './practice.js';
 
 const box = (w, h, d, mat, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); return m; };
 
@@ -126,11 +127,13 @@ function boards(scene, phone) {
     g.fillStyle = 'rgba(0,0,10,.16)'; for (let y = 0; y < h; y += 4) g.fillRect(0, y, w, 1);      // Leuchtpunktzeilen
   });
   tex.wrapS = THREE.RepeatWrapping; tex.colorSpace = THREE.SRGBColorSpace;
-  const mats = [], frame = new THREE.MeshStandardMaterial({ color: 0x1a2133, roughness: 0.5, metalness: 0.5 }), glass = new THREE.MeshBasicMaterial({ color: 0x9fc6ff, transparent: true, opacity: 0.02, side: THREE.DoubleSide, depthWrite: false });
+  // Im Training: schlichte Bande ohne Werbung
+  const plain = canvas(2048, 64, (g, w, h) => { g.fillStyle = '#14301f'; g.fillRect(0, 0, w, h); g.fillStyle = '#c8ff3d'; g.fillRect(0, 0, w, 5); g.font = `italic 800 40px ${FONT}`; g.textBaseline = 'middle'; g.textAlign = 'center'; for (let i = 0; i < 4; i++) { g.globalAlpha = 0.85; g.fillText('KICK ARENA', i * 512 + 128, h / 2 + 5); g.globalAlpha = 0.35; g.fillText('TRAINING', i * 512 + 384, h / 2 + 5); } }); plain.colorSpace = THREE.SRGBColorSpace; plain.wrapS = THREE.RepeatWrapping;
+  const faces = [], mats = [], frame = new THREE.MeshStandardMaterial({ color: 0x1a2133, roughness: 0.5, metalness: 0.5 }), glass = new THREE.MeshBasicMaterial({ color: 0x9fc6ff, transparent: true, opacity: 0.02, side: THREE.DoubleSide, depthWrite: false });
   const wall = (len, x, z, ry, bottom = 0) => {
     const t = tex.clone(); t.repeat.x = len / 42; t.needsUpdate = true; mats.push(t);
     const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = ry;
-    if (!bottom) { const p = new THREE.Mesh(new THREE.PlaneGeometry(len, 0.82), new THREE.MeshBasicMaterial({ map: t, color: new THREE.Color(1.15, 1.15, 1.15) })); p.position.set(0, 0.45, 0.075); g.add(p, box(len, 0.95, 0.13, frame, 0, 0.475, 0)); }
+    if (!bottom) { const p = new THREE.Mesh(new THREE.PlaneGeometry(len, 0.82), new THREE.MeshBasicMaterial({ map: t, color: new THREE.Color(1.15, 1.15, 1.15) })); faces.push([p.material, t, len]); p.position.set(0, 0.45, 0.075); g.add(p, box(len, 0.95, 0.13, frame, 0, 0.475, 0)); }
     const y0 = bottom || 0.95, h = 3.4 - y0, pane = new THREE.Mesh(new THREE.PlaneGeometry(len, h), glass); pane.position.y = y0 + h / 2; g.add(pane, box(len, 0.05, 0.07, frame, 0, 3.4, 0));
     for (let i = 0, n = Math.max(1, Math.round(len / 5)); i <= n; i++) g.add(box(0.06, h, 0.06, frame, -len / 2 + i * len / n, y0 + h / 2, 0));
     scene.add(g); if (phone) fuse(g); return g;
@@ -141,6 +144,7 @@ function boards(scene, phone) {
     for (const z of [-1, 1]) wall(side, s * (L + 0.08), z * (GW + 0.1 + side / 2), -s * Math.PI / 2);
     wall(2 * GW + 0.2, s * (L + 0.08), 0, -s * Math.PI / 2, GH + 0.1);
   }
+  mats.plain = on => { for (const [m, t, len] of faces) { const old = m.map; if (on) { m.map = plain.clone(); m.map.repeat.x = len / 26; m.map.needsUpdate = true; } else m.map = t; m.color.setScalar(on ? 0.62 : 1.15); if (old !== t && old !== m.map) old.dispose(); } };
   return mats;
 }
 
@@ -249,7 +253,7 @@ export function buildStadium(scene, quality) {
     change(look) {
       if (group) { group.removeFromParent(); group.traverse(o => { o.geometry?.dispose(); for (const m of [o.material].flat()) if (m) { if (m.map !== wall.tex) m.map?.dispose(); m.emissiveMap?.dispose(); m.dispose(); } o.dispose?.(); }); }
       group = new THREE.Group(); scene.add(group); heaven.set(look.sky, look.key[2]); turf(look.pitch);
-      arena = buildArena(group, look, { low, phone, noise: tex.noise }); if (arena.screen) screens(group, wall, arena.screen); if (look.trees) trees(group, low, phone); if (look.city) city(group); if (look.rain) rain(group, low || phone, time); fuse(group);
+      ads.plain(!!look.ground); arena = look.ground ? buildGround(group, look) : buildArena(group, look, { low, phone, noise: tex.noise }); if (arena.screen) screens(group, wall, arena.screen); if (look.trees) trees(group, low, phone); if (look.city) city(group); if (look.rain) rain(group, low || phone, time); fuse(group);
     },
     joy(team, v) { if (team < 0) { joy[0] = Math.max(joy[0], v); joy[1] = Math.max(joy[1], v); } else joy[team] = Math.max(joy[team], v); },
     thin: f => arena.crowd.thin(f),                                  // Anteil der gezeichneten Zuschauer
