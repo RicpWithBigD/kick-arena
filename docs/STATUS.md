@@ -140,7 +140,7 @@ Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 97 %** (Schätz
   - Auffälligkeiten nur als Hinweis an die Moderation, nie als Strafe
   - Geprüft: 359 Tests (neu `test/fair.test.js`, 29), `angriff` mit 25 Angriffen auf einen lokalen Serverprozess, `cupsim`, `socialsim`, `matchsim`, `balance`, `physics`, `netcheck`, `loadtest`. Im Browser am lokalen Server mit zwei Profilen: Match, Melden mit Blockieren, Chatsperre, Hinweis, Aufheben; Melden und Hinweis auch in der Handy-Nachbildung
   - Am öffentlichen Server mit eigenen Testprofilen: Melden mit Blockieren gespeichert und ohne Folge für den Gemeldeten, Moderation weist normale Spieler ab, „Admin“ abgelehnt, gefälschtes Ergebnis wirkungslos, dazu Chat, Freunde, Gegnersuche, Turnier, Match und Profile. Keine Verbindungsfluten und keine Codeversuche. Eine Testmeldung liegt dort noch offen
-- Seasons & Rewards 1.0 (Zweig `feature/seasons-1.0`, noch nicht veröffentlicht): kostenloser Saisonpass mit 25 Stufen zu je 450 XP, Saison 1 „Flutlicht“ vom 28.12.2026 bis 7.2.2027, danach alle sechs Wochen die nächste
+- Seasons & Rewards 1.0 (Zweig `feature/seasons-1.0`, online seit 29.12.2026 als `993b126`): kostenloser Saisonpass mit 25 Stufen zu je 450 XP, Saison 1 „Flutlicht“ vom 28.12.2026 bis 7.2.2027, danach alle sechs Wochen die nächste
   - Aufbau: `shared/season.js` ist die ganze Rechnung (Kalender, Pass, Aufgaben, Sammlung) ohne eigene Uhr. `server/profiles.js` bucht sie zusammen mit dem Match, `server/seasons.js` wechselt Tag, Woche und Saison und führt das Archiv. Browser: `client/season.js` Ansichten, `client/pass.js` Ablauf, `client/crests.js` Profilbilder und Embleme
   - Es bleibt bei einer XP-Sorte: Jede Buchung zählt für die dauerhafte Stufe und für die laufende Saison. Beim Wechsel beginnt nur der Saisonfortschritt neu; Stufe, Statistik, Rang und Sammlung bleiben
   - Aufgaben: täglich 3, wöchentlich 3, je Saison 9, mit Bonus für vollständige Tage und Wochen. Sie zählen nur aus dem Matchergebnis des Servers. Gegen denselben Gegner zählen höchstens 3 Matches am Tag, Online-Matches mit Bots nur für Tagesaufgaben, verlassene Matches gar nicht
@@ -148,13 +148,14 @@ Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 97 %** (Schätz
   - Simuliert (`npm run seasonsim`): Wer regelmäßig spielt, hat den Pass in 91 % der Fälle voll, im Schnitt nach 4,4 Wochen; wer meistens verliert, erreicht im Schnitt Stufe 22,8
   - Automatisch geprüft: 376 Tests (neu `test/season.test.js`, 17, mit gestellter Uhr), davon Match, Abholen, Tragen, Saisonwechsel und Neustart über echte Verbindungen zu einem lokalen Server; `angriff` mit 28 Angriffen, dazu `cupsim`, `socialsim`, `matchsim`, `balance`, `physics`, `netcheck`, `loadtest`
   - Im Browser am lokalen Server mit gestellter Uhr: Pass, Aufgaben, Sammlung, Archiv, Freischaltung, Wechsel auf Saison 2, Umkleide, private Lobby und Ergebnis nach dem Match (zweiter Spieler simuliert, Spielstand vorgegeben). Handy-Nachbildung hochkant und quer
+  - Am öffentlichen Server mit eigenen, danach gelöschten Testprofilen: Profile, Freunde und Nachrichten haben das Update unverändert überstanden; zwei echte Freistoß-Duelle bis zum Abpfiff (325 und 165 Saison-XP, drei Aufgaben), Stufe 1 abgeholt, trotz dreier Anfragen nur einmal vergeben, Profilbild in der Lobby sichtbar, Fälschungen wirkungslos. Dazu Chat, Freunde, Gegnersuche, Turnier und Match
   - Ladegröße rund 0,3 MB mehr, vor allem durch die zwei Frisuren
 
 ## Nicht am echten Gerät bzw. im echten Einsatz geprüft
 - Controller, Klang, Spielgefühl durch Menschen, Partien zwischen echten Menschen über das Internet (nur mit simulierten Spielern geprüft), schwächere PCs
 
 ## Bekannte Lücken
-- Saison: noch nicht auf dem öffentlichen Server, nicht mit echten Menschen und nicht auf einem echten Smartphone geprüft. Den Wechsel gab es nur mit gestellter Uhr
+- Saison: noch nicht mit echten Menschen und nicht auf einem echten Smartphone geprüft. Den Wechsel von Tag, Woche und Saison gab es nur mit gestellter Uhr am lokalen Server. Dass Saisonfortschritt eine Veröffentlichung bei Railway übersteht, ist erst mit der nächsten nachweisbar; er liegt in derselben Datei wie das Profil, das sie überstanden hat
 - Saison: Eigene Belohnungen gibt es für zwei Saisons. Ab Saison 3 (Beginn 22.3.2027) wiederholen sie sich, neu ist dann nur das Abzeichen. Bis dahin sollten neue Inhalte dazukommen
 - Saison: Tage wechseln um 0 Uhr UTC, in Deutschland also um 1 Uhr, in der Sommerzeit um 2 Uhr. Solo-Spiele gegen Bots zählen nicht, weil der Server sie nicht sieht. Zwei Freunde können den Pass weiterhin über reine Match-XP füllen, brauchen dafür aber rund 13 Stunden echte Spielzeit
 - Tagessicherungen liegen auf demselben Volume wie die Profile: Sie helfen bei beschädigten oder gelöschten Dateien, nicht beim Verlust des ganzen Volumes. Gelöschte Profile bleiben bis zu 14 Tage in den Sicherungen
