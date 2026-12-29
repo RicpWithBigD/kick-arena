@@ -1,4 +1,4 @@
-# Projektstand (28.12.2026, Version 3.0.0)
+# Projektstand (29.12.2026, Version 3.0.0)
 
 Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 97 %** (Schätzung, kein Messwert).
 
@@ -140,11 +140,23 @@ Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 97 %** (Schätz
   - Auffälligkeiten nur als Hinweis an die Moderation, nie als Strafe
   - Geprüft: 359 Tests (neu `test/fair.test.js`, 29), `angriff` mit 25 Angriffen auf einen lokalen Serverprozess, `cupsim`, `socialsim`, `matchsim`, `balance`, `physics`, `netcheck`, `loadtest`. Im Browser am lokalen Server mit zwei Profilen: Match, Melden mit Blockieren, Chatsperre, Hinweis, Aufheben; Melden und Hinweis auch in der Handy-Nachbildung
   - Am öffentlichen Server mit eigenen Testprofilen: Melden mit Blockieren gespeichert und ohne Folge für den Gemeldeten, Moderation weist normale Spieler ab, „Admin“ abgelehnt, gefälschtes Ergebnis wirkungslos, dazu Chat, Freunde, Gegnersuche, Turnier, Match und Profile. Keine Verbindungsfluten und keine Codeversuche. Eine Testmeldung liegt dort noch offen
+- Seasons & Rewards 1.0 (Zweig `feature/seasons-1.0`, noch nicht veröffentlicht): kostenloser Saisonpass mit 25 Stufen zu je 450 XP, Saison 1 „Flutlicht“ vom 28.12.2026 bis 7.2.2027, danach alle sechs Wochen die nächste
+  - Aufbau: `shared/season.js` ist die ganze Rechnung (Kalender, Pass, Aufgaben, Sammlung) ohne eigene Uhr. `server/profiles.js` bucht sie zusammen mit dem Match, `server/seasons.js` wechselt Tag, Woche und Saison und führt das Archiv. Browser: `client/season.js` Ansichten, `client/pass.js` Ablauf, `client/crests.js` Profilbilder und Embleme
+  - Es bleibt bei einer XP-Sorte: Jede Buchung zählt für die dauerhafte Stufe und für die laufende Saison. Beim Wechsel beginnt nur der Saisonfortschritt neu; Stufe, Statistik, Rang und Sammlung bleiben
+  - Aufgaben: täglich 3, wöchentlich 3, je Saison 9, mit Bonus für vollständige Tage und Wochen. Sie zählen nur aus dem Matchergebnis des Servers. Gegen denselben Gegner zählen höchstens 3 Matches am Tag, Online-Matches mit Bots nur für Tagesaufgaben, verlassene Matches gar nicht
+  - Belohnungen: 48 neue Dinge (6 Trikots, 2 Frisuren, 4 Haarfarben, 6 Schuhe, 4 mal Zubehör, 6 Torjubel, 8 Profilbilder, 4 Rahmen, 4 Embleme, 4 Titel), dazu je Saison ein nummeriertes Abzeichen. Alles nur Aussehen. Erreichtes, aber nicht Abgeholtes kommt am Saisonende von selbst in die Sammlung
+  - Simuliert (`npm run seasonsim`): Wer regelmäßig spielt, hat den Pass in 91 % der Fälle voll, im Schnitt nach 4,4 Wochen; wer meistens verliert, erreicht im Schnitt Stufe 22,8
+  - Automatisch geprüft: 376 Tests (neu `test/season.test.js`, 17, mit gestellter Uhr), davon Match, Abholen, Tragen, Saisonwechsel und Neustart über echte Verbindungen zu einem lokalen Server; `angriff` mit 28 Angriffen, dazu `cupsim`, `socialsim`, `matchsim`, `balance`, `physics`, `netcheck`, `loadtest`
+  - Im Browser am lokalen Server mit gestellter Uhr: Pass, Aufgaben, Sammlung, Archiv, Freischaltung, Wechsel auf Saison 2, Umkleide, private Lobby und Ergebnis nach dem Match (zweiter Spieler simuliert, Spielstand vorgegeben). Handy-Nachbildung hochkant und quer
+  - Ladegröße rund 0,3 MB mehr, vor allem durch die zwei Frisuren
 
 ## Nicht am echten Gerät bzw. im echten Einsatz geprüft
 - Controller, Klang, Spielgefühl durch Menschen, Partien zwischen echten Menschen über das Internet (nur mit simulierten Spielern geprüft), schwächere PCs
 
 ## Bekannte Lücken
+- Saison: noch nicht auf dem öffentlichen Server, nicht mit echten Menschen und nicht auf einem echten Smartphone geprüft. Den Wechsel gab es nur mit gestellter Uhr
+- Saison: Eigene Belohnungen gibt es für zwei Saisons. Ab Saison 3 (Beginn 22.3.2027) wiederholen sie sich, neu ist dann nur das Abzeichen. Bis dahin sollten neue Inhalte dazukommen
+- Saison: Tage wechseln um 0 Uhr UTC, in Deutschland also um 1 Uhr, in der Sommerzeit um 2 Uhr. Solo-Spiele gegen Bots zählen nicht, weil der Server sie nicht sieht. Zwei Freunde können den Pass weiterhin über reine Match-XP füllen, brauchen dafür aber rund 13 Stunden echte Spielzeit
 - Tagessicherungen liegen auf demselben Volume wie die Profile: Sie helfen bei beschädigten oder gelöschten Dateien, nicht beim Verlust des ganzen Volumes. Gelöschte Profile bleiben bis zu 14 Tage in den Sicherungen
 - Zwei Gegner am selben Internetanschluss (etwa PC und Handy im selben WLAN) bekommen XP, aber keine Rangpunkte. Das verhindert Punkteschieberei, trifft aber auch ehrliche Mitbewohner
 - Gegnersuche noch nicht mit echten Menschen über das Internet geprüft. Bei wenigen Spielern kommt ein gewertetes 2 gegen 2 selten zustande, weil es vier Menschen braucht; „Match gefunden“ meldet sich nur, solange die Seite offen ist. Aufträge und Sperren liegen im Speicher und enden mit einem Neustart des Servers. Regionen gibt es nicht, der Ping fließt nur leicht ein. Rangstufen sind Startwerte und müssen mit echten Spielerzahlen überprüft werden
@@ -189,9 +201,12 @@ Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 97 %** (Schätz
 1. ~~Fundament~~ 2. ~~Umbau in Module~~ 3. ~~Fairness, Torwart, Ball, Bots (erste Runde)~~ 5. ~~Freistoß-Duell~~
 4. Grafik: Grundlage steht. Halbrealistische Figuren, Torjubel und Zeitlupe fertig. Grafik 1.0 (Licht, Rasen, Stadion, Stoff, Gang) fertig. Visual Polish 1.1 (Kamera, Anzeigen, Schussbewegung) fertig. Character Development 1.0 (neue Figuren und Bewegungen) fertig. Stadium & Atmosphere 1.0 (Stadion, Publikum, Licht) fertig. Match Presentation 1.0 (Regie, Jubel, Wiederholung) fertig. Player Roster 1.0 (zwölf Spieler, Umkleide) fertig. Offen: Mimik, Torwartbewegungen
 6. Multiplayer: Paketverlust, Verzögerungsausgleich und Gegnersuche fertig. Offen: Partien mit echten Spielern über das Internet
-7. Ausbau: Tastenbelegung, Trikots, Klänge, Stadien, Touch und wählbares Aussehen fertig
+7. Ausbau: Tastenbelegung, Trikots, Klänge, Stadien, Touch, wählbares Aussehen und Saisonpass fertig. Offen: Inhalte für Saison 3
 
 ## Entscheidungen
+- 29.12.2026: Saisons dauern sechs Wochen und wechseln fest nach Kalender. So braucht niemand einen Schalter umzulegen, und ein Serverausfall verschiebt nichts.
+- 29.12.2026: Belohnungen kehren nach zwei Saisons zurück. Wer später anfängt, verpasst nichts für immer; einmalig ist nur das nummerierte Abzeichen.
+- 29.12.2026: Von den Referenzbildern der Saison übernommen ist der Aufbau (waagerechte Stufenleiste, Aufgabenlisten mit Balken). Farben, Symbole und Figuren sind eigene.
 - 28.12.2026: Keine automatischen Strafen. Auffälligkeiten und Meldungen sind nur Hinweise, damit weder schlechte Leitungen noch Rachemeldungen jemanden sperren.
 - 28.12.2026: Moderatorenrechte stehen nur in den Einstellungen des Servers, nicht in den Spielerprofilen. So kann sie niemand im Spiel bekommen.
 - 28.12.2026: Der Chat zeigt „Zugestellt“, aber kein „Gelesen“, damit niemand unter Antwortdruck steht. Direkt schreiben können sich nur Freunde, Fremde erreichen einen nur in gemeinsamer Gruppe oder privater Lobby.

@@ -1,6 +1,6 @@
 # Sicherheit und Fair Play
 
-Stand 28.12.2026 (Fair Play 1.0). Grundsatz: Der Server rechnet das Spiel, der Browser schickt nur Tasten und Wünsche. Bestraft wird nie automatisch, jede Maßnahme trifft ein Mensch mit Begründung.
+Stand 29.12.2026 (Fair Play 1.0, Saison 1.0). Grundsatz: Der Server rechnet das Spiel, der Browser schickt nur Tasten und Wünsche. Bestraft wird nie automatisch, jede Maßnahme trifft ein Mensch mit Begründung.
 
 ## Was geschützt wird und wovor
 | Angriff | Schutz | Datei | Wie geprüft |
@@ -14,6 +14,11 @@ Stand 28.12.2026 (Fair Play 1.0). Grundsatz: Der Server rechnet das Spiel, der B
 | Fremde Sitzung oder fremdes Profil übernehmen | geheimer Schlüssel, Codes begrenzt und kurzlebig | `server/rooms.js`, `profiles.js` | Test, Angriff über Verbindung |
 | Lobby- und Gerätecodes durchprobieren | Grenze je Verbindung und je Anschluss | `rooms.js` (`lost()`), `social.js` (`LIMIT`) | Angriff über Verbindung |
 | Chat: Flut, fremde Absender, Skripte, Fremde, Blockierte | Rechte und Grenzen am Server, Text bleibt Text | `server/chat.js`, `shared/chat.js` | Test, Angriff über Verbindung |
+| Saisonfortschritt, Aufgaben oder Belohnungen erfinden | Der Browser kann nur „abholen“ und „Archiv zeigen“ senden; erreicht ist, was der Server gebucht hat | `shared/season.js`, `server/profiles.js` | Test, Angriff über Verbindung |
+| Belohnung doppelt abholen, auch gleichzeitig | jede Stufe steht je Saison einmal im Profil, Abholungen laufen nacheinander | `server/profiles.js` (`redeem()`) | Test, Angriff über Verbindung |
+| Uhr verstellen | Tag, Woche und Saison kommen nur aus der Serveruhr und laufen nur vorwärts | `shared/season.js` (`roll()`) | Test, Angriff über Verbindung |
+| Nicht Freigespieltes tragen | `fitLook()` und `fitKit()` am Server | `shared/season.js` | Test über Verbindung |
+| Aufgaben unter Freunden erspielen | höchstens 3 Matches am Tag gegen denselben Gegner zählen, geschenkte Siege nur bei Führung | `shared/season.js` (`eventsOf()`) | Test, Simulation |
 | Irreführende Namen („Admin“, unsichtbare Zeichen) | `cleanName()`, `reserved()` | `shared/names.js` | Test, Angriff über Verbindung |
 | Meldungen missbrauchen | Grenzen je Tag, keine Folge ohne Mensch, missbräuchliche Meldungen werden vermerkt | `server/guard.js` | Test, Angriff über Verbindung |
 | Moderation ohne Berechtigung | eingetragene Spieler-ID **und** Zugangscode, beides nur in den Servereinstellungen; Fehlversuche begrenzt | `server/guard.js` | Test, Angriff über Verbindung |

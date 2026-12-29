@@ -55,7 +55,7 @@ Ein Spieler ist eine Zeile in `PLAYERS` (`shared/roster.js`): Name, Körperbau, 
 | Schuhmodell | `MODELS` in `pipeline/boots.py`, Eintrag in `BOOTS` | `build.ps1 players` | ca. 0,05 MB |
 | Körperbau | `BUILDS` in `pipeline/players.py`, `BUILD`, `SHOULDER` und `WIDE` | `build.ps1 players` | ca. 0,05 MB |
 
-Neues immer hinten anhängen, denn die Nummern gehen über das Netz und stehen in gespeicherten Einstellungen. Im Kopfhautbild (`scalp`) ist Platz für 16 Frisuren.
+Neues immer hinten anhängen, denn die Nummern gehen über das Netz und stehen in gespeicherten Einstellungen. Im Kopfhautbild (`scalp`) ist Platz für 16 Frisuren, alle 16 sind belegt.
 
 Warum alles zusammenpasst: Schädeldach und Hals sind bei allen Gesichtern gleich (`morph()` in `head.py`), Gesichter und Körperbauten sind nur Verschiebungen derselben Punkte, und alle Teile hängen am selben Skelett. Frisuren ohne neue Gesichtsbilder ausprobieren: `build_heads.py` mit dem Zusatz `-- kurz`.
 
@@ -82,4 +82,4 @@ Person in `PEOPLE`, Haltung in der Haltungsliste von `pipeline/crowd.py` ergänz
 
 ## Neues Trikot
 
-Kein Blender nötig: Farben und Muster stehen in `shared/kits.js`, gezeichnet werden sie im Browser (`kitShader` in `client/figure.js`).
+Kein Blender nötig: Farben und Muster stehen in `shared/kits.js`, gezeichnet werden sie im Browser (`kitShader` in `client/figure.js`), das kleine Bild dazu macht `shirt()` in `client/crests.js`. Ab Nummer `OPEN` sind Trikots Belohnungen einer Saison.

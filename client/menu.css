@@ -146,8 +146,6 @@ table.ladder { width: 100%; border-collapse: separate; border-spacing: 0 5px; fo
 #options, #kit { background: linear-gradient(90deg, #040a1cf2 0, #040a1cd8 min(560px, 52%), #040a1c00 min(760px, 72%)); } #options .hole { position: fixed; width: auto; margin: 0; left: 640px; right: 30px; top: 8%; bottom: 6%; }
 
 /* Niedrige Fenster am Computer */
-@media (max-height: 940px) { body:not(.phone) #nav { gap: 8px; } body:not(.phone) .nav:not(.big) { min-height: 54px; padding-block: 5px; } }
-@media (max-height: 820px) { body:not(.phone) #nav { gap: 6px; } body:not(.phone) .nav:not(.big) { min-height: 46px; } body:not(.phone) .nav:not(.big) small { display: none; } body:not(.phone) .nav.big { min-height: 72px; } }
 @media (max-height: 700px) { body:not(.phone) :is(.nav) { min-height: 50px; } body:not(.phone) .nav b { font-size: 22px; } body:not(.phone) .nav small { display: none; } body:not(.phone) .nav.big { min-height: 66px; } body:not(.phone) .nav.big b { font-size: 32px; } }
 @media (max-height: 640px) { body:not(.phone) #fast { display: none; } }
 @media (max-width: 1080px) { body:not(.phone) #form { display: none; } }

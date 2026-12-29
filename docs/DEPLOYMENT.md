@@ -45,7 +45,7 @@ Ein einziger Node-Prozess liefert die Spieldateien, hält die WebSocket-Verbindu
 | `MAX_PER_IP` | Verbindungen je Internetanschluss | 24 |
 | `TRUST_PROXY` | `1`/`0`: Spieleradresse aus den Kopfzeilen des Anbieters lesen | bei Railway, Render, Fly automatisch an |
 | `ALLOWED_ORIGINS` | weitere erlaubte Webseiten, mit Komma getrennt | nur die eigene |
-| `DATA_DIR` | Ordner für Spielerprofile, Turniere (`.turniere/`), Freunde (`.freunde/`), Nachrichten (`.chat/`) und Fair Play (`.schutz/`) | Volume des Anbieters, sonst `data/` |
+| `DATA_DIR` | Ordner für Spielerprofile, Turniere (`.turniere/`), Freunde (`.freunde/`), Nachrichten (`.chat/`), Fair Play (`.schutz/`) und Saisonarchiv (`.saison/`) | Volume des Anbieters, sonst `data/` |
 | `MODERATORS` | Spieler-IDs mit Zugang zur Moderation, mit Komma getrennt | leer, Moderation aus |
 | `MODERATOR_CODE` | Zugangscode der Moderation, mindestens 12 Zeichen | leer, Moderation aus |
 | `DRAIN_SECONDS` | Wartezeit für laufende Matches beim Beenden. Unter `drainingSeconds` in `railway.json` (10) bleiben | 0 |
@@ -62,6 +62,9 @@ Kosten laut Railway (Stand 27.12.2026): 0,15 $ je GB und Monat für belegten Pla
 - `.journal/`: Matches, die gerade gebucht werden. Nach einem Absturz holt der Server sie beim Start nach. Normalerweise leer
 - `.sicherung/JJJJ-MM-TT.json.gz`: tägliche Sicherung aller Profile, 14 Tage. Sie liegt auf demselben Volume, schützt also nicht vor dessen Verlust
 - `.freunde/`: Freundschaften, Anfragen und Blockierungen. `stand.json` ist der Gesamtstand, `log.jsonl` jede Änderung seitdem, `sicherung/` je Tag eine Kopie (14 Tage). Einen beschädigten Stand ersetzt der Server selbst aus der letzten Sicherung
+- `.saison/<Nummer>.json`: Bestenliste je beendeter Saison, eine kleine Datei. Der eigene Fortschritt, abgeholte Belohnungen und die Sammlung stehen im Profil (`ab/`). War der Server beim Wechsel aus, holt er ihn beim Start nach; die Plätze der Rangliste fehlen nur, wenn er eine ganze Saison lang aus war
+
+`/health?json` nennt unter `saison` die laufende Nummer (`nr`), die restlichen Tage (`rest`) und die Zahl der Archive (`archiv`). Der Saisonwechsel richtet sich allein nach der Uhr des Servers und braucht keine Veröffentlichung.
 
 ### Nachrichten (`.chat/`)
 Aufbau wie `.freunde/`, Sicherungen 3 Tage. Damit der Speicher nicht voll läuft, räumt der Server beim Start und alle sechs Stunden auf:
