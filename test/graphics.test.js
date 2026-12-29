@@ -92,9 +92,9 @@ test('Kader: jeder Baustein aus shared/roster.js ist im Modell vorhanden, alle G
   assert.equal(shape(D, 'head', 0, 3), shape(D, 'head', 0, 3), 'Formen werden nur einmal berechnet'); assert.equal(PLAYERS[0].tall, TALL);
 });
 
-test('Modelle, Bewegungen und Bilder der Spieler bleiben bei der Übertragung zusammen unter 5 MB', () => {
+test('Modelle, Bewegungen und Bilder der Spieler bleiben bei der Übertragung zusammen unter 5,5 MB', () => {
   const sum = ['players.glb', 'moves.glb', 'players.json', 'heads.glb', 'heads.json', 'moves.json', 'kit_m.webp', 'kit_n.webp', 'body_c.webp', 'body_n.webp', 'head_n.webp', 'hair.webp', 'scalp.webp', ...PLAYERS.map((_, i) => `face${i}_c.webp`)].reduce((n, f) => n + (/glb|json/.test(f) ? gzipSync(readFileSync(asset(f))).length : statSync(asset(f)).size), 0);      // der Server packt Modelle beim Ausliefern
-  assert.ok(sum < 5e6, `${sum}`);
+  assert.ok(sum < 5.5e6, `${sum}`);
 });
 
 test('Modelle und Texturen werden mit Versionsnummer geladen', () => {

@@ -10,10 +10,13 @@ import { Profiles } from '../server/profiles.js';
 import { Board, PAGE } from '../server/board.js';
 import { createTally, emptyStats, addResult, xpFor, xpParts } from '../shared/stats.js';
 import { ACHIEVEMENTS, FLOOR, PLACE, START, TIERS, TITLES, applyResult, cleanProgress, count, emptyProgress, expected, rankByCode, rankOf, rankWeight, ratingChange, titleOpen, xpWeight } from '../shared/progress.js';
-import { BOOTS, PLAYERS, cleanLook, fitLook } from '../shared/roster.js';
+import { BOOTS, PLAYERS, cleanLook } from '../shared/roster.js';
+import { BONUS, fitLook, tasksOf } from '../shared/season.js';
 
 const quiet = { log() {} };
 const folder = t => { const d = mkdtempSync(path.join(tmpdir(), 'ka-')); t.after(() => rmSync(d, { recursive: true, force: true })); return d; };
+/** XP aus erledigten Saisonaufgaben */
+const bonus = s => ['d', 'w', 's'].reduce((n, kind) => { const o = kind === 's' ? s : s[kind]; return n + tasksOf(kind, o.k).filter(q => o.done.includes(q.id)).reduce((a, q) => a + q.xp, 0) + (o.done.includes('*') ? BONUS[kind] : 0); }, 0);
 let nr = 0; const st = o => ({ ...createTally(), ...o });
 const res = (o = {}) => ({ t: 1.8e12, id: 'm' + nr++, mode: '1', bots: 0, sc: [2, 1], w: 1, left: 0, ff: 0, sec: 300, st: st({ g: 2 }), vs: ['Ben'], foes: [], rk: { d: 20, foe: 1000 }, ...o });
 // ---------- Regeln ----------
@@ -43,7 +46,7 @@ test('Dasselbe Match wird nie zweimal gebucht; XP und Bewertung laufen getrennt'
   applyResult(p, res({ rk: null, why: 'lobby' })); assert.deepEqual([p.xp, p.r['1'].p, p.r['1'].n], [240, 1020, 1]); applyResult(p, res({ w: 0, left: 1, rk: { d: -30, foe: 1000 } })); assert.deepEqual([p.xp, p.r['1'].p, p.r['1'].l], [240, 990, 1]); for (let i = 0; i < 60; i++) applyResult(p, res({ w: 0, rk: { d: -30, foe: 1000 } })); assert.equal(p.r['1'].p, FLOOR); assert.ok(p.seen.length <= 80);
 });
 test('Erfolge: erreichbar, einmalig, mit Titel; Bot-Matches zählen nicht für Erfolge gegen Menschen', () => {
-  assert.equal(new Set(ACHIEVEMENTS.map(a => a.id)).size, ACHIEVEMENTS.length); for (const t of TITLES) assert.ok(t.lv || ACHIEVEMENTS.some(a => a.id === t.ach), t.id); const p = emptyProgress(); for (const a of ACHIEVEMENTS) assert.equal(count(p, a), 0, a.id);
+  assert.equal(new Set(ACHIEVEMENTS.map(a => a.id)).size, ACHIEVEMENTS.length); for (const t of TITLES) assert.ok(t.lv || t.pass || ACHIEVEMENTS.some(a => a.id === t.ach), t.id); const p = emptyProgress(); for (const a of ACHIEVEMENTS) assert.equal(count(p, a), 0, a.id);
   const first = applyResult(p, res({ st: st({ g: 5 }), sc: [5, 0], fk: 1, ot: 1 })); for (const id of ['start', 'win1', 'goal5', 'hat', 'five', 'zero', 'big', 'set1', 'gold']) assert.ok(first.ach.includes(id), id); assert.ok(titleOpen(p, 'five')); assert.ok(!titleOpen(p, 'goal50')); assert.ok(!titleOpen(p, 'quatsch')); assert.ok(!applyResult(p, res()).ach.includes('win1'));
   const b = emptyProgress(); assert.deepEqual(applyResult(b, res({ bots: 1, rk: null, st: st({ g: 9 }) })).ach, []); assert.equal(b.best.g, 0); for (let i = 0; i < 9; i++) applyResult(b, res({ bots: 1, rk: null })); assert.ok(b.ach.bots10); const s = emptyProgress(); for (let i = 0; i < 5; i++) applyResult(s, res()); assert.ok(s.ach.run5 && s.ach.ranked); applyResult(s, res({ w: 0 })); assert.deepEqual([s.best.run, s.best.streak], [0, 5]);
 });
@@ -62,7 +65,7 @@ test('Internetanschluss: gleiche Adresse und gleiches IPv6-Netz erkannt, Heimnet
 // ---------- Speicherung ----------
 test('Buchung: zwanzigmal gleichzeitig dasselbe Match ergibt genau eines, verschiedene gehen nicht verloren', async t => {
   const dir = folder(t), id = Profiles.id(Profiles.newKey()), a = new Profiles({ dir, ...quiet }), same = res(); await Promise.all(Array.from({ length: 20 }, () => a.book(same.id, [{ pid: id, name: 'Mia', res: same }]))); await Promise.all(Array.from({ length: 15 }, () => { const r = res(); return a.book(r.id, [{ pid: id, name: 'Mia', res: r }]); })); await a.flush();
-  const p = JSON.parse(readFileSync(a.file(id), 'utf8')); assert.deepEqual([p.m['1'].n, p.r['1'].n, p.r['1'].p, p.xp], [16, 16, START + 320, 16 * 120]); assert.deepEqual(readdirSync(path.join(dir, '.journal')), []);
+  const p = JSON.parse(readFileSync(a.file(id), 'utf8')), extra = bonus(p.s); assert.deepEqual([p.m['1'].n, p.r['1'].n, p.r['1'].p, p.xp], [16, 16, START + 320, 16 * 120 + extra]); assert.equal(p.s.xp, p.xp); assert.deepEqual(readdirSync(path.join(dir, '.journal')), []);
 });
 test('Absturz mitten im Buchen: Der Neustart holt das Match nach, ohne es doppelt zu zählen', async t => {
   const dir = folder(t), [x, y] = [1, 2].map(() => Profiles.id(Profiles.newKey())), a = new Profiles({ dir, ...quiet }), r = res(), list = [{ pid: x, name: 'Mia', res: r }, { pid: y, name: 'Ben', res: { ...r, w: 0, sc: [1, 2], rk: { d: -20, foe: 1000 } } }];

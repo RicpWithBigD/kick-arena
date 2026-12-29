@@ -51,6 +51,6 @@ export class Seasons {
   }
   /** Profil gelöscht: auch aus dem Archiv nehmen */
   wipe(c) { for (const e of this.past.values()) { let hit = 0; for (const k in e.top) { const l = e.top[k].filter(q => q[0] !== c.pid); if (l.length < e.top[k].length) { e.top[k] = l; hit = 1; } } if (hit && this.dir) this.saving = (this.saving || Promise.resolve()).then(() => save(path.join(this.dir, e.n + '.json'), JSON.stringify(e))).catch(x => this.log('Saisonarchiv', x.message)); } }
-  report() { return { nr: this.cal?.n || 0, tage: this.cal ? Math.ceil((this.cal.to - this.now()) / 864e5) : 0, archiv: this.past.size }; }
+  report() { return { nr: this.cal?.n || 0, rest: this.cal ? Math.ceil((this.cal.to - this.now()) / 864e5) : 0, archiv: this.past.size }; }
   async flush() { await this.open_; await this.busy; await this.saving; }
 }

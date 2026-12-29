@@ -11,6 +11,7 @@
     "physics": "node tools/physics.js",
     "cupsim": "node tools/cupsim.js",
     "angriff": "node tools/angriff.js",
+    "seasonsim": "node tools/seasonsim.js",
     "socialsim": "node tools/socialsim.js",
     "matchsim": "node tools/matchsim.js"
   },

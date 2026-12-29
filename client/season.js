@@ -13,7 +13,7 @@ const WEAR = { kit: 'Anziehen', boots: 'Anziehen', hair: 'Tragen', tint: 'Tragen
 const num = n => String(n | 0).replace(/\B(?=(\d{3})+$)/g, '.'), many = (n, one, more) => `${n} ${n === 1 ? one : more}`, bar = v => `<i class="gauge"><u style="width:${Math.round(Math.min(1, Math.max(0, v)) * 100)}%"></u></i>`, date = t => new Date(t).toLocaleDateString('de-DE', { day: 'numeric', month: 'long', timeZone: 'UTC' });
 export const nameOf = it => (it[0] === 'title' ? titleName(it[1]) : itemName(it));
 /** Restzeit in Worten: grob, solange viel Zeit ist, zum Schluss genauer */
-export function left(ms) { const m = Math.max(0, Math.ceil(ms / 60000)), h = Math.floor(m / 60), d = Math.floor(h / 24); return d > 1 ? many(d, 'Tag', 'Tage') : h > 0 ? `${d ? `1 Tag ${h - 24} Std.` : `${h} Std. ${m % 60} min`}` : `${m} min`; }
+export function left(ms, dat = '') { const m = Math.max(0, Math.ceil(ms / 60000)), h = Math.floor(m / 60), d = Math.floor(h / 24); return d > 1 ? many(d, 'Tag', 'Tage' + dat) : h > 0 ? `${d ? `1 Tag ${h - 24} Std.` : `${h} Std. ${m % 60} min`}` : `${m} min`; }
 /** Aussehen, das diese Belohnung zeigt: das eigene, nur mit dem neuen Teil */
 export const wearing = (look, [kind, i]) => (PART[kind] ? look.map((v, k) => (k === PART[kind] ? i : kind === 'tint' && k === PART.hair && v === BALD ? 0 : v)) : look);
 const BALD = HAIR.indexOf('Glatze'), SHOT = { boots: 'feet', gear: 'body', cheer: 'cheer', hair: 'head', tint: 'head' };
@@ -53,7 +53,7 @@ function group(title, kind, o, k, rest) {
   const l = tasksOf(kind, k), n = l.filter(q => o.done.includes(q.id)).length, b = BONUS[kind]; return `<section class="tasks t-${kind}"><header><h2>${title}</h2><span>${rest}</span></header><ul>${l.map(q => task(o, q)).join('')}</ul>${b ? `<p class="bonus${o.done.includes('*') ? ' done' : ''}">${o.done.includes('*') ? `<span>${icon('check')}Alle geschafft, +${b} XP Bonus erhalten</span>` : `Alle ${l.length} geschafft: +${b} XP Bonus`}<b>${n}/${l.length}</b></p>` : `<p class="bonus">Geschafft<b>${n}/${l.length}</b></p>`}</section>`;
 }
 export function tasksView(p, t) {
-  const c = calendar(t), s = p.s; return group('Heute', 'd', s.d, c.day, `Neu in ${left(c.dayTo - t)}`) + group('Diese Woche', 'w', s.w, c.week, `Neu in ${left(c.weekTo - t)}`) + group('Ganze Saison', 's', s, c.n, `Noch ${left(c.to - t)}`)
+  const c = calendar(t), s = p.s; return group('Heute', 'd', s.d, c.day, `Neu in ${left(c.dayTo - t, 'n')}`) + group('Diese Woche', 'w', s.w, c.week, `Neu in ${left(c.weekTo - t, 'n')}`) + group('Ganze Saison', 's', s, c.n, `Noch ${left(c.to - t)}`)
     + '<p class="hint trules">Gezählt werden beendete Online-Matches, sobald der Server das Ergebnis gebucht hat. Gegen denselben Gegner zählen drei Matches am Tag. Matches mit Bots als Gegner zählen nur für die Tagesaufgaben. Übungsspiele zählen nicht.</p>';
 }
 
