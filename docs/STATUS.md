@@ -186,10 +186,20 @@ Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 97 %** (Schätz
 - Öffentlich seit 29.12.2026 (Stand 684a8f3), geprüft mit eigenen Testprofilen und simulierten Spielern: Vierer-Lobby, ein ganzes Match mit einem Menschen und drei Bots (102 s), Schnellsuche, Buchung, keine Rangpunkte. Profile, Käufe, Freunde, Chat, Saison und erstmals auch ein Karrierestand haben die Veröffentlichung überstanden
 - Dabei gefunden, behoben und veröffentlicht (Stand 4f9c96f, öffentlich nachgeprüft: Match mit zwei stillstehenden Menschen endet nach 191 s mit 2:5): Standen im 2 gegen 2 beide Menschen still, holte kein Bot den Ball und das Match endete nie. Jetzt gilt ein stehender Mitspieler nicht mehr als „geht zum Ball“ (`shared/bot.js`, nur Straßenkick, mit Test)
 
+### Gesamtprüfung aller Systeme (29.12.2026)
+- `tools/gesamtsim.js`: alle Systeme gemeinsam, zufällig, mit Abstürzen; 28 Durchläufe mit über 300 Abstürzen ohne Regelverstoß, jedes Profil stimmt mit dem Kassenbuch überein
+- `test/integration.test.js`: eine Laufbahn durch alle Systeme mit echtem Serverprozess, der mitten im Match hart beendet wird; dazu Tests für jeden Fehler unten. Insgesamt 442 Tests
+- 40 Matches mit 112 künstlichen Spielern gleichzeitig: alle Beteiligten eines Matches bekamen dieselben Spielstände (21.744 Vergleiche), 20 von 20 Abbrüchen stiegen wieder ein, 32 % eines Prozessorkerns
+- Chrome 159, Edge 159, Firefox 162 und WebKit 27.2 (Rechner, bei Chrome und WebKit auch nachgestelltes Handy quer und hochkant): Menüseiten, Shop, Solo-Matches, Neuladen; dazu ein gemeinsames Match aller vier Browser
+- Behoben: zweites Fenster desselben Profils kannte neue Ergebnisse nicht · ältere Fassung überschrieb neuere · gelöschtes Profil kam durch ein laufendes Match zurück · zwei gewertete Spiele desselben Profils über eine Revanche · vergessene Verbindungen nach Turniermatches · „Verbindung stockt“ nach jedem Abpfiff · Trennung beim ersten Laden · unlesbare Auswahlfelder in WebKit
+
 ## Nicht am echten Gerät bzw. im echten Einsatz geprüft
 - Controller, Klang, Spielgefühl durch Menschen, Partien zwischen echten Menschen über das Internet (nur mit simulierten Spielern geprüft), schwächere PCs
 
 ## Bekannte Lücken
+- Spielt in einem Online-Match niemand (alle verbunden, keiner bewegt sich), läuft es bei Gleichstand im Golden Goal endlos weiter und belegt einen Raum
+- Endet ein Match in den Millisekunden vor einem harten Absturz des Servers, zählt es für niemanden (alles oder nichts, bewusst so)
+- WebKit unter Windows hat keine Klangausgabe: Klang ist auf dem iPhone weiterhin nur von Hand prüfbar
 - Auf dem öffentlichen Server bleiben fünf eigene Testprofile ohne Schlüssel zurück („Test B“, „Shop A“, „Shop B“, „Gasse A“, „Gasse B“). Sie stören nicht, lassen sich aber nicht mehr über das Spiel löschen. Prüfskripte müssen Schlüssel sofort in eine eigene Datei schreiben
 - Straßenkick: noch nicht von Menschen gespielt, nicht auf einem echten Smartphone. Größe des Halbkreises, Zahl der Tore und Stärke der Bots sind Startwerte aus der Simulation
 - Straßenkick: 2 gegen 2 online nur über private Lobby oder Gruppe, keine Rangliste, keine Turniere und keine Karriere auf der Straße. Bewusst so: Eine weitere Warteschlange würde die wenigen Suchenden aufteilen
@@ -249,6 +259,7 @@ Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 97 %** (Schätz
 7. Ausbau: Tastenbelegung, Trikots, Klänge, Stadien, Touch, wählbares Aussehen, Saisonpass, Shop, Training, Karriere und Straßenkick fertig. Offen: Inhalte für Saison 3
 
 ## Entscheidungen
+- 29.12.2026: Dasselbe Profil darf weiter in mehreren Fenstern offen sein, statt das ältere zu trennen. Alle Fenster bekommen denselben Stand; gewertete Spiele bleiben auf eines beschränkt.
 - 29.12.2026: Neuer Modus ist Straßenkick, nicht Elfmeterschießen. Das Freistoß-Duell ist schon ein Wechsel aus Schießen und Halten, ein Elfmeterschießen wäre fast dasselbe. Der kleine Platz spielt sich anders und nutzt Physik, Bots, Figuren und Lobbys weiter.
 - 29.12.2026: Straßenkick gibt keine Rangpunkte. Ohne Torwart und auf kleinem Feld entscheidet anderes Können, die Rangliste bliebe sonst nicht vergleichbar.
 - 29.12.2026: Die Karriere läuft gegen Bots statt gegen Menschen. Eine Liga mit festem Spielplan bräuchte sonst sieben Menschen, die über Wochen zur gleichen Zeit spielen; dafür gibt es Rangliste und Turniere.

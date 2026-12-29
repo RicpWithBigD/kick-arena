@@ -171,7 +171,8 @@ function hud(v, dt) {
     const key = JSON.stringify(s.d.res) + s.d.sh + (s.ph === 'end'); if (hudOld.duel !== key) { hudOld.duel = key; $('#duel').innerHTML = [0, 1].map(t => { const j = game.roster.findIndex(r => (r.team ? 1 : 0) === t), res = s.d.res[j], from = Math.max(0, res.length - (res.length >= 5 ? 4 : 5)); return '<div>' + Array.from({ length: 5 }, (_, i) => { const r = res[from + i]; return `<i class="${r === 1 ? 'g' : r === 0 ? 'x' : i + from === res.length && s.d.sh === j && s.ph !== 'end' ? 'now' : ''}"></i>`; }).join('') + '</div>'; }).join(''); }
   }
   text('#role', role); charge(v, p); pointer(v);
-  if (playT > 14) $('#keys').style.opacity = 0; const slow = game.silence > 0.7; text('#ping', game.solo ? '' : slow ? 'Verbindung stockt …' : `${net.ping} ms`); $('#ping').classList.toggle('bad', slow || net.ping > 180);
+  if (playT > 14) $('#keys').style.opacity = 0; const slow = game.silence > 0.7 && s.ph !== 'end';   // nach dem Abpfiff schickt der Server nichts mehr
+  text('#ping', game.solo ? '' : slow ? 'Verbindung stockt …' : `${net.ping} ms`); $('#ping').classList.toggle('bad', slow || net.ping > 180);
   if (s.ph === 'end' && !resultAt) { const w = s.sc[0] > s.sc[1] ? 0 : 1, duo = game.roster.length === 2 && !game.car; resultAt = performance.now() + FINAL * 1000; world.celebrate(w, { x: 0, y: 0, z: 0 }); banner(m && m.team === w ? 'SIEG!' : 'ABPFIFF', 1300); tor(`${duo ? game.roster.find(r => r.team === w).name : teamName(w)} gewinnt`, s.ot ? 'Golden Goal' : 'Endstand', css(getKit(game.kits[w]).jersey), 3600); }
   if (resultAt && performance.now() > resultAt && screen === 'game') finish(s);
 }

@@ -208,12 +208,12 @@ export class Cups {
   /** Auf einer Seite spielt kein Mensch mehr mit: Die andere kommt weiter, niemand muss gegen Bots zu Ende spielen. */
   forfeit(room, team) { this.rooms.settle(room, room.log); this.finished(room, 1 - team, 'left'); this.close(room, 'Der Gegner hat aufgegeben. Du bist weiter!'); }
   /** Alle sind weg: Wer führt, kommt weiter. Bei Gleichstand wird das Match neu aufgerufen. */
-  deserted(room) { const [a, b] = room.match.sc; if (a !== b) { this.rooms.settle(room, room.log); this.finished(room, a > b ? 0 : 1, 'left'); } else this.recall(room); const l = [...room.members]; this.close(room, ''); for (const c of l) this.rooms.tokens.delete(c.token); }
+  deserted(room) { const [a, b] = room.match.sc; if (a !== b) { this.rooms.settle(room, room.log); this.finished(room, a > b ? 0 : 1, 'left'); } else this.recall(room); this.close(room, ''); }
   /** Match zurück auf „aufgerufen“, z. B. wenn jemand kurz vor dem Anpfiff geht. */
   recall(room, more = this.callMs) { const { t, r, i } = room.cup, h = this.state(t), m = t.rounds[r][i]; if (h.rooms.get(key(r, i)) !== room) return; h.rooms.delete(key(r, i)); if (m.st === 'live') { m.st = 'call'; m.due = Math.max(m.due || 0, Date.now() + more); } this.store(t); }
   undo(room, c) { const { t, r, i } = room.cup; this.state(t).ready.get(key(r, i))?.delete(c.pid); this.recall(room, 20000); this.close(room, `${c.name} ist nicht bereit. Das Match startet, sobald alle da sind.`, c); }
   broken(room) { this.recall(room); this.state(room.cup.t).ready.delete(key(room.cup.r, room.cup.i)); this.close(room, 'Das Match wurde wegen eines Serverfehlers beendet. Es wird neu aufgerufen.'); }
-  close(room, message, except) { this.rooms.rooms.delete(room.code); for (const c of room.members) { Object.assign(c, { room: null, j: -1, ready: 0, gone: 0 }); if (c !== except) c.send?.('cupback', { text: message }); else c.send?.('cupback', { text: '' }); } room.members = []; room.match = null; }
+  close(room, message, except) { this.rooms.rooms.delete(room.code); for (const c of room.members) { Object.assign(c, { room: null, j: -1, ready: 0, gone: 0 }); if (c !== except) c.send?.('cupback', { text: message }); else c.send?.('cupback', { text: '' }); if (!c.send) this.rooms.tokens.delete(c.token); } room.members = []; room.match = null; }
 
   /** Belohnung für alle, deren Turnier vorbei ist. Die Kennung im Profil verhindert eine zweite Buchung, auch nach einem Absturz dazwischen. */
   reward(t, now) {

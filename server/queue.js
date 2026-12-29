@@ -46,7 +46,13 @@ export class Queue {
     const t = { id: ++this.nr, mode, at, members, party, hit: null, told: 0 }; for (const p of members) p.ticket = t; this.tickets.add(t); this.due = Math.min(this.due, now + SOON); if (party) { party.seek = t; this.rooms.push(party); } this.tell(t, now); return t;
   }
   /** Spielt dieses Profil gerade in einem gewerteten Match (auch in einem anderen Fenster)? */
-  busy(c) { for (const r of this.rooms.rooms.values()) if (r.ranked && (!r.played || (r.match && r.match.ph !== 'end')) && r.members.some(p => p.pid === c.pid)) return true; return false; }
+  busy(c, except) { for (const r of this.rooms.rooms.values()) if (r !== except && r.ranked && (!r.played || (r.match && r.match.ph !== 'end')) && r.members.some(p => p.pid === c.pid)) return true; return false; }
+
+  /** Revanche in der Rangliste: Ein zweites Fenster desselben Profils darf nicht zugleich spielen oder suchen. Eine Suche dort endet, ein Match dort geht vor. */
+  clear(r) {
+    const c = r.members.find(p => this.busy(p, r)); if (c) { for (const p of r.members) p.ready = p.again = 0; c.send?.('err', 'Mit diesem Profil läuft schon ein Ranglistenspiel'); this.rooms.push(r); return false; }
+    for (const t of [...this.tickets]) if (t.members.some(p => r.members.some(q => q !== p && q.pid === p.pid))) this.cancel(t, 'twin'); return true;
+  }
 
   // ---------- Beenden ----------
   off(c, why, left = 0) { c.send?.('seek', { st: 'off', why, left }); }

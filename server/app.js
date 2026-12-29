@@ -25,7 +25,7 @@ function sameSite(req, extra) {
 }
 
 export function createApp(options = {}) {
-  const { maxPerIp = 1000, origins = [], proxy = false, build = 'lokal', helloMs = 10000, hoard = HOARD, dataDir = null, keepData = false } = options, perIp = new Map(), knocks = new Map();
+  const { maxPerIp = 1000, origins = [], proxy = false, build = 'lokal', helloMs = 20000, beatMs = 5000, hoard = HOARD, dataDir = null, keepData = false } = options, perIp = new Map(), knocks = new Map();
   /** Zählt je Anschluss. Bei IPv6 gehört jemandem ein ganzes Netz, einzelne Adressen zu zählen wäre wirkungslos. */
   const source = req => { const ip = address(req, proxy); return network(ip) || ip; };
   const knock = ip => { const now = Date.now(), k = knocks.get(ip); if (!k || now - k.t > 60000) { if (knocks.size > 20000) knocks.clear(); knocks.set(ip, { t: now, n: 1 }); return true; } return ++k.n <= maxPerIp * KNOCKS; };
@@ -68,14 +68,14 @@ export function createApp(options = {}) {
       if (!msg || typeof msg.k !== 'string') return;
       if (msg.k !== 'in' && msg.k !== 'ping' && --talk < 0) { talk = 0; if (++lost === 100 && member) rooms.guard.note(member.pid, 'flood'); return; }      // so schnell klickt niemand: Eine Flut darf weder Mitspieler noch Festplatte treffen
       try {
-        if (msg.k === 'hello') { if (!member) { member = rooms.attach(send, msg.d?.token, msg.d?.key, network(address(req, proxy))); ws.asked = performance.now(); ws.ping(); } } else if (member?.send === send) rooms.handle(member, msg.k, msg.d);
+        if (msg.k === 'hello') { if (!member) { ws.known = ws.alive = true; member = rooms.attach(send, msg.d?.token, msg.d?.key, network(address(req, proxy))); ws.asked = performance.now(); ws.ping(); } } else if (member?.send === send) rooms.handle(member, msg.k, msg.d);
       } catch (e) { rooms.log('Fehler bei Nachricht', msg.k, e); }
     });
   });
 
   let last = performance.now();
   const loop = setInterval(() => { const now = performance.now(), dt = (now - last) / 1000; last = now; rooms.tick(dt); }, 6);
-  const beat = setInterval(() => { for (const ws of wss.clients) { if (!ws.alive) { ws.terminate(); continue; } ws.alive = false; ws.asked = performance.now(); ws.ping(); } }, 5000);
+  const beat = setInterval(() => { for (const ws of wss.clients) { if (!ws.known) continue; if (!ws.alive) { ws.terminate(); continue; } ws.alive = false; ws.asked = performance.now(); ws.ping(); } }, beatMs);      // vor der Anmeldung gilt nur helloMs: Beim ersten Laden ist ein Browser bis zu 6 s beschäftigt und antwortet nicht
 
   /** Vor einem Neustart: keine neuen Matches mehr, laufende dürfen höchstens ms lang zu Ende gespielt werden. */
   const drain = async ms => {

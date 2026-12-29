@@ -30,7 +30,7 @@ export async function save(f, data) {
 
 export class Profiles {
   /** dir: Ordner für die Dateien, ohne Angabe nur im Arbeitsspeicher (Tests). keep: Überstehen die Dateien ein Update des Servers? Der Browser zeigt sonst einen Hinweis. */
-  constructor({ dir = null, keep = false, linkMs = 600000, clock = Date.now, log = console.error } = {}) { Object.assign(this, { dir, keep, linkMs, clock, log, cache: new Map(), jobs: new Map(), links: new Map(), tags: new Map(), owners: new Map(), faces: new Map(), want: new Map(), opening: false, busy: new Set(), board: new Board(id => this.tag(id)), ready: Promise.resolve() }); }
+  constructor({ dir = null, keep = false, linkMs = 600000, clock = Date.now, log = console.error } = {}) { Object.assign(this, { dir, keep, linkMs, clock, log, cache: new Map(), jobs: new Map(), links: new Map(), tags: new Map(), owners: new Map(), faces: new Map(), want: new Map(), opening: false, rev: 0, wiped: new Map(), busy: new Set(), board: new Board(id => this.tag(id)), ready: Promise.resolve() }); }
 
   static newKey() { return randomBytes(24).toString('hex'); }
   static id(key) { return KEY.test(key) ? createHash('sha256').update(key).digest('hex').slice(0, 32) : null; }
@@ -114,7 +114,7 @@ export class Profiles {
   card(id) { return this.queue(id, async () => this.pair(id, await this.today(id))); }
   /** Profil auf dem Stand von heute. Endete inzwischen eine Saison, liegen deren Belohnungen jetzt in der Sammlung; das wird gleich gespeichert. Klappt das nicht, rechnet der nächste Aufruf dasselbe noch einmal aus. */
   async today(id) { const p = await this.read(id); if (roll(p, this.clock())) { this.note(id, p); await this.write(id, p).catch(e => this.log('Saisonwechsel nicht gespeichert', id.slice(0, 6), e.message)); } return p; }
-  pair(id, p) { return { view: this.view(id, p), info: { xp: p.xp, title: p.title, r: structuredClone(p.r), foes: structuredClone(p.foes) } }; }
+  pair(id, p) { return { rev: ++this.rev, view: this.view(id, p), info: { xp: p.xp, title: p.title, r: structuredClone(p.r), foes: structuredClone(p.foes) } }; }
   load(id) { return this.card(id).then(c => c.view); }
   /** Gibt es dieses Profil schon? */
   exists(key) { const id = Profiles.id(key); return id ? this.queue(id, async () => (this.cache.get(id) || await this.fetch(id))).then(p => p.since > 0 || p.reg > 0) : Promise.resolve(false); }
@@ -153,12 +153,13 @@ export class Profiles {
       roll(p, this.clock()); const c = this.pair(id, p); if (last) Object.assign(c.view, { gain: last.xp, last }); return { ...c, ...c.view, ok };
     });
   }
-  async post(id, list) {
-    const done = await Promise.all(list.map(e => this.record(e.pid, e.name, e.res, e.look).catch(() => ({ ok: false })))); if (this.dir && done.every(d => d.ok)) await rm(path.join(this.dir, '.journal', id + '.json'), { force: true }); return done;
+  /** at: Stand beim Buchen. Wer sein Profil seitdem gelöscht hat, bekommt nichts mehr eingetragen, sonst wäre es wieder da. */
+  async post(id, list, at = Infinity) {
+    const done = await Promise.all(list.map(e => this.wiped.get(e.pid) > at ? { ok: true } : this.record(e.pid, e.name, e.res, e.look).catch(() => ({ ok: false })))); if (this.dir && done.every(d => d.ok)) await rm(path.join(this.dir, '.journal', id + '.json'), { force: true }); return done;
   }
   /** Ein Match für alle Beteiligten gemeinsam buchen. id: eindeutiger Name der Buchung, list: [{ pid, name, look, res }] */
   book(id, list) {
-    const job = (async () => { if (this.dir) try { await save(path.join(this.dir, '.journal', id + '.json'), JSON.stringify({ id, list })); } catch (e) { this.log('Journal', e.message); } return this.post(id, list); })(); this.busy.add(job); job.finally(() => this.busy.delete(job)).catch(() => {}); return job;
+    const at = this.rev, job = (async () => { if (this.dir) try { await save(path.join(this.dir, '.journal', id + '.json'), JSON.stringify({ id, list })); } catch (e) { this.log('Journal', e.message); } return this.post(id, list, at); })(); this.busy.add(job); job.finally(() => this.busy.delete(job)).catch(() => {}); return job;
   }
   /** Belohnungen der laufenden Saison abholen. step: Stufe oder 'all'. took: was davon neu ist. Gilt erst, wenn es gespeichert ist; ein zweiter Versuch liefert nichts mehr. */
   redeem(id, step) {
@@ -193,7 +194,7 @@ export class Profiles {
   peek(id) { return this.queue(id, () => this.today(id)); }
   /** Titel tragen, sofern freigespielt; leer = keiner. */
   wear(id, title) { return this.queue(id, async () => { const p = await this.today(id); if (p.since && p.title !== title && (title === '' || titleOpen(p, title))) { p.title = title; this.note(id, p); await this.write(id, p); } return this.pair(id, p); }); }
-  remove(id) { return this.queue(id, async () => { this.cache.delete(id); this.board.remove(id); this.faces.delete(id); if (this.dir) await rm(this.file(id), { force: true }); }); }
+  remove(id) { if (this.wiped.size > 5000) this.wiped.clear(); this.wiped.set(id, ++this.rev); return this.queue(id, async () => { this.cache.delete(id); this.board.remove(id); this.faces.delete(id); if (this.dir) await rm(this.file(id), { force: true }); }); }
 
   /** Einmaliger Code, mit dem ein zweites Gerät dasselbe Profil übernimmt. */
   link(key) { const now = Date.now(); for (const [c, l] of this.links) if (l.until < now || l.key === key) this.links.delete(c); if (this.links.size > 2000) return null; const code = Array.from({ length: 8 }, () => LETTERS[randomInt(32)]).join(''); this.links.set(code, { key, until: now + this.linkMs }); return { code, ms: this.linkMs }; }

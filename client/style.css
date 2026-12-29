@@ -15,6 +15,7 @@ button:disabled { opacity: .4; cursor: default; }
 button.primary, .seg button.on { background: var(--go); color: #10180a; border-color: transparent; }
 button.quiet { background: none; }
 input:not([type]), input[type=number], select { font: 16px var(--text); color: var(--fg); background: #0a1122; border: 1px solid #ffffff33; border-radius: 10px; padding: 11px 13px; }
+select { appearance: none; -webkit-appearance: none; padding-right: 34px !important; background: #0a1122 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5 6 6.5 11 1.5' fill='none' stroke='%23cfdcf8' stroke-width='2'/%3E%3C/svg%3E") no-repeat right 12px center / 11px; } option { background: #0a1122; color: var(--fg); }
 input[type=range] { width: 220px; accent-color: var(--go); }
 .field { display: flex; align-items: center; justify-content: space-between; gap: 16px; } .field input:not([type]), .field input[type=number], .field select { width: 240px; }
 .check { display: flex; gap: 10px; align-items: center; } .check input { width: 20px; height: 20px; accent-color: var(--go); }

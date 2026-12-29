@@ -52,7 +52,7 @@ export class Rooms {
       this.tell(old); this.push(r);
       return old;
     }
-    const c = { id: 'p' + this.nextId++, token: randomBytes(16).toString('hex'), send, name: 'Spieler', team: 0, ready: 0, pad: 0, kit: 0, nr: 0, look: null, room: null, j: -1, gone: 0, again: 0, stay: 0, swap: 0, xp: 0, title: '', rate: null, foes: null, net, seen: 0, ask: null, wait: 0, ticket: null, home: '', lead: 9, ms: 0, watch: '', named: 0, at: 'menu', soc: 0, chat: 0, away: 0, played: null, mod: null };
+    const c = { id: 'p' + this.nextId++, token: randomBytes(16).toString('hex'), send, name: 'Spieler', team: 0, ready: 0, pad: 0, kit: 0, nr: 0, look: null, room: null, j: -1, gone: 0, again: 0, stay: 0, swap: 0, xp: 0, title: '', rate: null, foes: null, net, seen: 0, ask: null, wait: 0, ticket: null, home: '', lead: 9, rev: 0, ms: 0, watch: '', named: 0, at: 'menu', soc: 0, chat: 0, away: 0, played: null, mod: null };
     this.tokens.set(c.token, c); const own = Profiles.id(key) ? key : Profiles.newKey(); c.key = own; c.pid = Profiles.id(own); this.profiles.tag(c.pid);
     send('hi', { id: c.id, token: c.token, resumed: 0, key: own }); this.tell(c); this.cups.greet(c);
     return c;
@@ -60,8 +60,11 @@ export class Rooms {
 
   /** Dem Browser sein Profil schicken. */
   tell(c) { this.profiles.card(c.pid).then(p => { this.take(c, p); if (c.room && !c.room.match) this.push(c.room); }, () => {}); }
-  /** Werte aus dem Profil übernehmen: Stufe, Titel und Bewertung für Lobby und Wertung. */
-  take(c, { view, info }) { c.xp = info.xp; c.title = info.title; c.rate = info.r; c.foes = info.foes; c.send?.('me', view); }
+  /** Werte aus dem Profil übernehmen: Stufe, Titel und Bewertung für Lobby und Wertung. rev zählt die Fassungen: Eine Buchung antwortet erst, wenn alle Beteiligten gespeichert sind. Kam inzwischen Neueres (Kauf, Training), wird frisch gelesen statt zurückgesprungen. */
+  take(c, { view, info, rev }) {
+    if (rev < c.rev) { if (view.last) this.profiles.card(c.pid).then(p => this.take(c, { ...p, view: { ...p.view, gain: view.gain, last: view.last } }), () => {}); return; }
+    c.rev = rev; c.xp = info.xp; c.title = info.title; c.rate = info.r; c.foes = info.foes; c.send?.('me', view);
+  }
 
   /** Verbindung verloren: im laufenden Match übernimmt vorübergehend ein Bot. */
   detach(c) {
@@ -101,14 +104,19 @@ export class Rooms {
     else if (k === 'kick') this.kick(c, d);
     else if (k === 'link') { const l = this.social.allow(c, 'link') && this.profiles.link(c.key); if (l) c.send('link', l); else c.send('err', 'Gerade nicht möglich. Bitte später erneut versuchen.'); }
     else if (k === 'top') this.top(c, d);
-    else if (k === 'title') this.profiles.wear(c.pid, String(d.id ?? '').slice(0, 12)).then(p => { this.take(c, p); if (c.room) this.push(c.room); }, () => c.send?.('err', 'Speichern hat nicht geklappt'));
+    else if (k === 'title') this.profiles.wear(c.pid, String(d.id ?? '').slice(0, 12)).then(p => { for (const o of new Set([c, ...this.shop.mates(c.pid)])) this.take(o, p); if (c.room) this.push(c.room); }, () => c.send?.('err', 'Speichern hat nicht geklappt'));
     else if (k === 'claim' && !this.guess(c)) c.send('err', 'Zu viele Versuche. Bitte später erneut probieren.');
     else if (k === 'claim' && typeof d.key === 'string') { this.profiles.exists(d.key).then(ok => (ok ? this.adopt(c, d.key) : c.send?.('err', 'Zu diesem Schlüssel gibt es kein Profil')), () => {}); }
     else if (k === 'claim') { const key = this.profiles.claim(d.code); if (key) this.adopt(c, key); else c.send('err', 'Dieser Code ist falsch oder abgelaufen'); }
-    else if (k === 'wipe') { if (!this.social.allow(c, 'wipe')) return c.send('err', 'Das ging etwas zu schnell. Bitte später erneut versuchen.'); this.guard.wipe(c); this.cups.wipe(c); this.social.wipe(c); this.chat.wipe(c); this.seasons.wipe(c); this.profiles.remove(c.pid).then(() => { this.social.full.add(c.pid); this.tell(c); }, () => c.send?.('err', 'Löschen hat nicht geklappt')); }
+    else if (k === 'wipe') { if (!this.social.allow(c, 'wipe')) return c.send('err', 'Das ging etwas zu schnell. Bitte später erneut versuchen.'); this.vanish(c); this.guard.wipe(c); this.cups.wipe(c); this.social.wipe(c); this.chat.wipe(c); this.seasons.wipe(c); this.profiles.remove(c.pid).then(() => { this.social.full.add(c.pid); for (const o of new Set([c, ...this.shop.mates(c.pid)])) this.tell(o); }, () => c.send?.('err', 'Löschen hat nicht geklappt')); }
     else if (k === 'ping') c.send('pong', { t: +d.t || 0 });
   }
 
+  /** Vor dem Löschen eines Profils: Läuft in einem anderen Fenster noch ein Match oder eine Suche, endet das jetzt ohne Buchung. Sonst würde der Abpfiff das gelöschte Profil wieder anlegen. Für die Gegner gilt es als Aufgabe. */
+  vanish({ pid }) {
+    for (const r of this.rooms.values()) if (live(r)) for (const e of r.log) if (e.pid === pid && !e.done) Object.assign(e, { done: 1, left: 1 });
+    for (const o of [...this.tokens.values()]) if (o.pid === pid && (o.ticket || live(o.room) || ((o.room?.ranked || o.room?.cup) && !o.room.played))) { const m = live(o.room); this.leave(o); if (m) o.send?.('abort', 'Das Match endet hier, weil du dein Profil gelöscht hast.'); if (!o.send) this.forget(o); }
+  }
   /** Gegen das Durchprobieren von Gerätecodes: Neu verbinden hilft nicht, gezählt wird auch je Internetanschluss und insgesamt. */
   guess(c, now = Date.now()) {
     this.guesses = this.guesses.filter(g => now - g.t < 6e5); const mine = this.guesses.filter(g => g.c === c.id || (c.net && g.net === c.net)).length; if (mine >= 8 || this.guesses.length >= 500) return false; this.guesses.push({ t: now, c: c.id, net: c.net }); return true;
@@ -270,7 +278,7 @@ export class Rooms {
       book.push({ pid: e.pid, name: e.name, look: e.look, res });
     }
     this.guard.review(r, news); this.recall(r, Date.now()); if (!book.length) return; const who = r.log.filter(e => book.some(b => b.pid === e.pid));
-    this.profiles.book(left ? `${r.id}-${who[0].j}` : r.id, book).then(done => done.forEach((p, i) => { const e = who.find(q => q.pid === book[i].pid); if (p.view && e.c.pid === e.pid) this.take(e.c, p); })).catch(e => this.log('Buchung', e));
+    this.profiles.book(left ? `${r.id}-${who[0].j}` : r.id, book).then(done => done.forEach((p, i) => { const e = who.find(q => q.pid === book[i].pid); if (!p.view) return; if (e.c.pid === e.pid) this.take(e.c, p); const { gain, last, ...view } = p.view; for (const o of this.shop.mates(e.pid)) if (o !== e.c) this.take(o, { ...p, view }); }))      // andere Fenster desselben Profils: sonst rechnen sie mit altem Rang und alten Tagesgrenzen weiter.catch(e => this.log('Buchung', e));
   }
 
   /** Wer dabei war, bleibt nach dem Match kurz bekannt, damit eine Meldung vom Ergebnis aus den Richtigen trifft. */
@@ -292,7 +300,7 @@ export class Rooms {
   }
 
   start(r) {
-    r.startAt = 0; r.played = 1; r.from = null; r.members.forEach(p => { p.again = p.stay = p.swap = p.away = 0; });
+    r.startAt = 0; if (r.ranked && !this.queue.clear(r)) return; r.played = 1; r.from = null; r.members.forEach(p => { p.again = p.stay = p.swap = p.away = 0; });
     const roster = r.members.map((p, j) => { p.j = j; return { peer: p.id, name: p.name, team: p.team, nr: p.nr, look: this.style(p), bot: 0 }; });
     let n = 0;
     for (const t of [0, 1]) for (let i = 0; roster.filter(x => x.team === t).length < this.size(r) / 2; i++, n++) roster.push({ peer: 'bot' + n, name: 'Bot ' + (n + 1), team: t, bot: 1, ...(r.cup?.stand[t][i] ? { stand: r.cup.stand[t][i] } : {}) });

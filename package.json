@@ -14,7 +14,8 @@
     "seasonsim": "node tools/seasonsim.js",
     "careersim": "node tools/careersim.js",
     "socialsim": "node tools/socialsim.js",
-    "matchsim": "node tools/matchsim.js"
+    "matchsim": "node tools/matchsim.js",
+    "gesamtsim": "node tools/gesamtsim.js"
   },
   "engines": { "node": ">=22" },
   "dependencies": {
