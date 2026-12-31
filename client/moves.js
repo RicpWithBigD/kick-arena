@@ -19,13 +19,14 @@ export function pace(v, names, info) {
 const full = (clip, fade = 0.22) => ({ clip, fade, hold: 1, lock: 1 }), CHEER = ['cheer0', 'cheer2', 'roar', 'cheer3'].map(c => full(c));
 export const PLAYER = {
   [ACT.SHOOT]: { clip: 'shoot', at: 0.1, fade: 0.05, out: 0.24 }, [ACT.PASS]: { clip: 'pass', at: 0.07, speed: 1.1, fade: 0.05, out: 0.26 },
-  [ACT.TACKLE]: { clip: 'tackle', speed: 1.25, fade: 0.07, out: 0.26, lock: 1 }, [ACT.FALL]: { clip: 'fall', speed: 1.2, fade: 0.08, out: 0.22, lock: 1 }, [ACT.TRICK]: { clip: 'trick', speed: 1.15, fade: 0.06, out: 0.13 },
+  [ACT.TACKLE]: { clip: 'tackle', speed: 1.25, fade: 0.07, out: 0.26, lock: 1 }, [ACT.FALL]: { clip: 'fall', speed: 1.2, fade: 0.08, out: 0.22, lock: 1 }, [ACT.TRICK]: { clip: 'trick', speed: 0.96, fade: 0.08, out: 0.16 }, [ACT.STEPOVER]: { clip: 'stepover', fade: 0.08, out: 0.16 }, [ACT.FLICK]: { clip: 'flick', fade: 0.08, out: 0.16 },
   [ACT.HEADER]: { clip: 'header', at: 0.08, speed: 1.15, fade: 0.05, out: 0.2, lock: 1 }, [ACT.CHEER]: CHEER, [ACT.SAD]: [full('ohno', 0.35), full('sad', 0.6), full('squat', 0.5)], [WALL]: { clip: 'wall', fade: 0.3, hold: 1 }, [CARRY]: { clip: 'carry', fade: 0.4, hold: 1 }, [AKIMBO]: { clip: 'akimbo', fade: 0.4, hold: 1 },
-  [ACT.JOY_ARMS]: { ...full('cheer1', 0.18), part: 1 }, [ACT.JOY_POINT]: { ...full('finger', 0.22), part: 1, out: 0.32 }, [ACT.SLIDE]: full('slide', 0.12), [ACT.HUG]: full('hug'), [ACT.GLOOM]: { ...full('gloom', 0.5), part: 1 },      // jubelnd laufen, Knierutscher, Umarmung, geknickt gehen
+  [ACT.JOY_ARMS]: { ...full('cheer1', 0.18), part: 1 }, [ACT.JOY_POINT]: { ...full('finger', 0.22), part: 1, out: 0.32 }, [ACT.SLIDE]: full('slide', 0.12), [ACT.HUG]: full('hug'), [ACT.GLOOM]: { ...full('gloom', 0.5), part: 1 }, [ACT.CHILL]: full('chill', 0.4), [ACT.LASSO]: { ...full('lasso', 0.22), part: 1, out: 0.3 }, [ACT.DRUM]: full('drum', 0.3), [ACT.GROOVE]: full('groove', 0.35), [ACT.LEAP]: full('leap', 0.16), [ACT.CLAP]: full('clap', 0.3),      // jubelnd laufen, Knierutscher, Umarmung, geknickt gehen
   [ACT.REF_CARD]: { clip: 'card', part: 1, fade: 0.16, hold: 1 }, [ACT.REF_WHISTLE]: { clip: 'whistle', part: 1, fade: 0.14, hold: 1 }, [ACT.REF_WARN]: { clip: 'warn', part: 1, fade: 0.2, hold: 1 }, [ACT.REF_POINT]: { clip: 'point', part: 1, fade: 0.2, hold: 1 }, [ACT.REF_POCKET]: { clip: 'pocket', part: 1, fade: 0.2, hold: 1 },
 };
 export const KEEPER = {
-  [GK.DIVE]: { clip: 'kdive', side: 1, fade: 0.05, hold: 1, lock: 1, air: 1 }, [GK.DOWN]: { clip: 'kdown', side: 1, fade: 0.12, hold: 1, lock: 1, air: 1 }, [GK.GETUP]: { clip: 'kup', side: 1, speed: 1.35, fade: 0.06, out: 0.2, hold: 1 },
+  [GK.DIVE]: { clip: 'kdive', low: 'klow', high: 'khigh', side: 1, fade: 0.07, hold: 1, lock: 1, air: 1 }, [GK.DOWN]: { clip: 'kdown', side: 1, fade: 0.12, hold: 1, lock: 1, air: 1 }, [GK.GETUP]: { clip: 'kup', held: 'krise', side: 1, fade: 0.08, out: 0.22, hold: 1 },
+  [GK.CLUTCH]: { clip: 'kclutch', side: 1, fade: 0.1, hold: 1, lock: 1, air: 1 }, [GK.BLOCK]: { clip: 'kblock', side: 1, fade: 0.05, out: 0.2 },
   [GK.JUMP]: { clip: 'kjump', speed: 1.15, fade: 0.05, hold: 1, air: 1 }, [GK.HOLD]: { clip: 'khold', fade: 0.14, hold: 1 }, [GK.CELEBRATE]: CHEER, [GK.SAD]: [full('ohno', 0.35), full('sad', 0.5)],
 };
 
@@ -56,7 +57,7 @@ export class Mover {
   /** Schnitt: Der nächste Zustand gilt sofort, nichts blendet über. */
   cut() { this.layers = []; this.state = undefined; this.sharp = true; this.ry = this.z = null; this.lean = this.bank = this.brake = 0; }
 
-  /** s: { x, z, y, ry, vx, vz, act, dz, goalie, own, alert, wind } · look: Punkt, zu dem der Kopf schaut. Liefert die Kopfhöhe nicht, nur die Pose. */
+  /** s: { x, z, y, ry, vx, vz, act, dz, py, goalie, own, alert, wind } · py: Höhe des Hechtsprungs · look: Punkt, zu dem der Kopf schaut. Liefert die Kopfhöhe nicht, nur die Pose. */
   update(s, dt, look) {
     dt = Math.max(dt, 1e-4); this.now += dt; const soft = k => 1 - Math.exp(-dt * k), sin = Math.sin(s.ry), cos = Math.cos(s.ry); let { vx, vz } = s;
     if (s.goalie) { const d = this.z === null ? 0 : (s.z - this.z) / dt; this.z = s.z; this.sv += (clamp(d, -7, 7) - this.sv) * soft(14); vx = 0; vz = Math.abs(this.sv) < 0.12 ? 0 : this.sv; }
@@ -72,12 +73,12 @@ export class Mover {
     // Grundbewegung: Stehen und Gangarten im gemeinsamen Schrittzyklus
     const base = new Map(), add = (n, w) => { if (w > 0.002) base.set(n, (base.get(n) || 0) + w); }, G = { fwd: ['stroll', 'walk', 'jog', 'run', 'sprint'], back: ['back', 'backrun'], left: [s.goalie ? 'kstepL' : 'sideL'], right: [s.goalie ? 'kstepR' : 'sideR'] }; let rate = 0, moving = 0;
     for (const k in G) if (this.way[k] > 0.004) { const p = pace(this.v, G[k], this.info); rate += p.rate * this.way[k]; for (const [n, w] of p.w) { add(n, w * this.way[k]); moving += w * this.way[k]; } }
-    this.phase += dt * rate / (this.size ?? 1); const still = Math.max(0, 1 - moving), al = clamp(s.alert ?? 0, 0, 1); if (s.goalie) add('kready', still); else { add('ready', still * al); add('idle', still * (1 - al)); }
+    this.phase += dt * rate / (this.size ?? 1); const still = Math.max(0, 1 - moving), al = clamp(s.alert ?? 0, 0, 1); if (s.goalie) { add('kset', still * al); add('kready', still * (1 - al)); } else { add('ready', still * al); add('idle', still * (1 - al)); }
 
     // Aktionen aus dem Spielzustand
     if (s.act !== this.state) {
-      this.state = s.act; let o = s.goalie ? KEEPER[s.act] : PLAYER[s.act], side = ''; if (o === CHEER && this.cheer) o = this.cheer; if (Array.isArray(o)) o = o[this.variant % o.length];
-      if (o?.side) side = -s.dz * sin >= 0 ? 'L' : 'R'; for (const l of this.layers) if (l.o.hold) l.to = 0; if (o) { this.start(o, s.act, side); if (this.sharp) this.layers[this.layers.length - 1].w = 1; }
+      const from = this.state; this.state = s.act; let o = s.goalie ? KEEPER[s.act] : PLAYER[s.act], side = ''; if (o === CHEER && this.cheer) o = this.cheer; if (Array.isArray(o)) o = o[this.variant % o.length];
+      if (o?.low) o = { ...o, clip: s.py < 0.3 ? o.low : s.py > 0.85 ? o.high : o.clip }; if (o?.held && from === GK.CLUTCH) o = { ...o, clip: o.held }; if (o?.side) side = -s.dz * sin >= 0 ? 'L' : 'R'; for (const l of this.layers) if (l.o.hold) l.to = 0; if (o) { this.start(o, s.act, side); if (this.sharp) this.layers[this.layers.length - 1].w = 1; }
     } this.sharp = false;
     if (s.own && !this.own && speed < 2.6 && !busy) this.start({ clip: 'touch', fade: 0.07, out: 0.16, max: 0.85 }, 0); this.own = !!s.own;
     for (const l of this.layers) { if (l.left !== undefined && ((l.left -= dt) <= 0 || speed > SLOW || s.wind)) l.to = 0; const d = this.clips[l.name].duration, sp = l.o.speed ?? 1, loop = this.info[l.name].loop; l.t += dt * sp; if (loop) l.t %= d; else if (!l.o.hold && l.t > d - (l.o.out ?? 0.2) * sp) l.to = 0; l.w = clamp(l.w + (l.to ? dt / l.o.fade : -dt / (l.o.out ?? 0.2)), 0, 1); }

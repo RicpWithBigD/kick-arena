@@ -3,7 +3,7 @@
 // Phasen: cd (Countdown) · play · goal · foul · fk (Standard) · duel (Freistoß-Duell) · end
 import { L, GW, TICK, ACT, BR, createRng } from './core.js';
 import { createBall, placeBall, flyBall, collideArena, goalAt, ballSpeed } from './ball.js';
-import { createPlayer, resetPlayer, stepPlayer, cleanInput, emptyInput, packSelf, packMove } from './player.js';
+import { TRICKS, createPlayer, resetPlayer, stepPlayer, cleanInput, emptyInput, packSelf, packMove } from './player.js';
 import { canKick, shoot, pass, controlBall, bodyContact, resolveTackle, trickOnBall } from './kick.js';
 import { createKeeper, resetKeeper, stepKeeper, keeperContact } from './keeper.js';
 import { createRef, callFoul, stepFoul, stepRef, botSetPiece } from './referee.js';
@@ -106,7 +106,7 @@ function catchUp(m, p) {
 }
 
 function startAct(m, p, started) {
-  p.act = started === 'tackle' ? ACT.TACKLE : ACT.TRICK; p.actT = started === 'tackle' ? 0.55 : 0.38;
+  p.act = started === 'tackle' ? ACT.TACKLE : TRICKS[p.tt].act; p.actT = started === 'tackle' ? 0.55 : TRICKS[p.tt].time;
   if (started === 'tackle') p.tkD = Math.hypot(m.b.x - p.x, m.b.z - p.z);      // war der Ball beim Absprung überhaupt erreichbar? (referee.js)
   if (started === 'trick') { trickOnBall(m, p); m.emit('trick', m.p.indexOf(p)); }
 }
@@ -229,7 +229,7 @@ function step(m, dt) {
   if (m.duel) return duelGoal(m); if (m.drill) return drillGoal(m, goal);
   const team = goal - 1, last = m.touch >= 0 ? m.touch : m.shot ? m.shot.by : -1, by = m.street ? scorer(m, team, last) : last; if (m.street && !counts(m, team, by)) return goalKick(m, team, by);
   m.sc[team]++; m.gl = team; m.ph = 'goal'; m.round++; const own = m.p[by] && m.p[by].team !== team ? 1 : 0, kind = own ? 0 : rate(m, by, team), far = m.shot?.by === by ? Math.min(60, Math.round(m.shot.d)) : 0;
-  m.ct = kind ? LONG : SHORT; m.b.own = -1; m.p.forEach(p => { p.skip = p.i.sk; }); startParty(m, team, by, kind);
+  m.ct = kind ? LONG : SHORT; m.b.own = -1; m.p.forEach(p => { p.skip = p.i.sk; }); startParty(m, team, by);
   m.emit('goal', by, own, kind + far * 10, !own && by >= 0 && (!m.street || m.flow.who === by) ? m.flow.prev : -1);
 }
 

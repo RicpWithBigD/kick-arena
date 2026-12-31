@@ -20,7 +20,7 @@ export function createDrills(app) {
     if (d.kind === 'save') return [[move, 'im Tor bewegen'], [touch.active ? 'Hechten' : k.shoot, 'springen, Richtung halten'], [touch.active || pad ? 'Stick vor / zurück' : `${k.up} / ${k.down}`, 'hoch oder flach hechten']];
     if (d.kind === 'free' || d.kind === 'pen' || (d === OPEN && open.spot)) return [[aim, 'Ziel im Tor wählen'], [shoot, 'halten für Kraft, loslassen zum Schuss'], [curve, 'Schuss mit Effet']];
     if (d.kind === 'gate' || d.kind === 'mate') return [[aim, 'Richtung wählen'], [touch.active ? 'Pass' : k.pass, 'passen']];
-    const l = [[move, 'laufen'], ...(d.kind === 'run' ? [[touch.active ? 'Stick weit' : input.label('sprint'), 'sprinten']] : [])]; if (d.kind !== 'run' || d.shoot) l.push([shoot, 'halten für Kraft, loslassen zum Schuss']); if (d.kind === 'open') l.push([touch.active ? 'Pass' : k.pass, 'passen'], [touch.active ? 'Neuer Ball' : k.ask, 'neuer Ball']); return l;
+    const l = [[move, 'laufen'], ...(d.kind === 'run' ? [[touch.active ? 'Sprint' : input.label('sprint'), 'sprinten']] : [])]; if (d.kind !== 'run' || d.shoot) l.push([shoot, 'halten für Kraft, loslassen zum Schuss']); if (d.kind === 'open') l.push([touch.active ? 'Pass' : k.pass, 'passen'], [touch.active ? 'Neuer Ball' : k.ask, 'neuer Ball']); return l;
   }
   function draw() {
     if (app.screen() !== 'train') return; const t = tr(), free = cat === FREE_TAB; put('#trainSum', sumView(t)); put('#trainTabs', tabsView(t, cat)); $('#train').classList.toggle('free', free); const on = $('#trainTabs .on'), bar = $('#trainTabs'); if (on && bar.scrollWidth > bar.clientWidth) bar.scrollLeft = on.offsetLeft - bar.offsetLeft - (bar.clientWidth - on.offsetWidth) / 2;

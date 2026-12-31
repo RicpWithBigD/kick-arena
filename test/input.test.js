@@ -51,6 +51,13 @@ test('Touch: Stick, Sprint, kurze Tipper und Effet', t => {
   h.press('shoot'); read(); h.lift('shoot'); read(); assert.deepEqual([i.state.sh, i.state.fs, i.state.m], [2, 0, 0]);
 });
 
+test('Touch: Sprintknopf wirkt nur gehalten, neben Lenken und Schuss, und bleibt nie hängen', t => {
+  const { i, read } = setup(t), h = i.touch = new Touch(); h.enable(true); h.clear(); h.move(0, 0.9); read(); assert.equal(i.state.s, 0);
+  h.press('sprint'); read(); assert.deepEqual([i.state.s, i.state.x > 0.7], [1, true], 'lenken und sprinten'); h.press('shoot'); read(); h.lift('shoot'); read(); assert.deepEqual([i.state.s, i.state.sh], [1, 1]); h.lift('sprint'); read(); assert.deepEqual([i.state.s, i.state.x > 0.7], [0, true], 'nur der Sprint endet');
+  h.move(0, 1.5); read(); assert.equal(i.state.s, 1, 'Stick weit ziehen geht weiterhin'); h.press('sprint'); read(); h.lift('sprint'); read(); assert.equal(i.state.s, 0, 'Loslassen gilt auch bei weitem Stick'); h.move(0, 1.5); read(); assert.equal(i.state.s, 0); h.move(0, 0.8); h.move(0, 1.5); read(); assert.equal(i.state.s, 1);
+  h.move(0, 0.8); h.press('sprint'); read(); assert.equal(i.state.s, 1); h.clear(); read(); assert.equal(i.state.s, 0, 'Unterbrechung');
+});
+
 test('Touch: Pause lässt nichts hängen, Controller übernimmt', t => {
   const { i, pad, state, read } = setup(t), h = i.touch = new Touch(); let menu = 0; h.onMenu = () => { menu++; }; h.enable(true); h.move(1, 0); h.press('shoot'); h.press('menu');
   assert.deepEqual([menu, h.x, h.frame().shoot], [1, 0, undefined]); h.move(1, 0); i.menu([], null); read(); assert.equal(i.state.z, 0);

@@ -6,7 +6,7 @@ import { clamp } from '../shared/core.js';
 export const ACTIONS = {
   up: ['Nach vorn', ['KeyW', 'ArrowUp']], down: ['Zurück', ['KeyS', 'ArrowDown']], left: ['Links', ['KeyA', 'ArrowLeft']], right: ['Rechts', ['KeyD', 'ArrowRight']],
   sprint: ['Sprint', ['ShiftLeft', 'ShiftRight'], 5], shoot: ['Schuss (halten)', ['M0', 'Space'], 2], pass: ['Pass', ['M2', 'KeyE'], 0], tackle: ['Tackling', ['KeyQ', ''], 1],
-  trick: ['Trick', ['KeyF', 'M1'], 3], curve: ['Effet (mit Schuss)', ['KeyR', ''], 4], ask: ['Pass fordern', ['KeyC', ''], 7],
+  trick: ['Trick', ['KeyF', 'M1'], 3], curve: ['Effet (mit Schuss)', ['KeyR', ''], 4], ask: ['Pass anfordern', ['KeyC', ''], 7],
 };
 const NAMES = Object.keys(ACTIONS), PADS = NAMES.filter(a => ACTIONS[a].length > 2);
 // Strg, Alt und die Windows-Taste lösen im Browser Kurzbefehle aus (Strg+W schließt den Tab), Esc öffnet das Menü.
@@ -158,7 +158,7 @@ export class Input {
 
   help() {
     const t = this.padType, l = a => this.label(a), move = ['up', 'left', 'down', 'right'].map(a => this.key(a));
-    const rest = [[l('shoot') + ' halten', 'Schuss'], [l('pass'), 'Pass'], [l('tackle'), 'Tackling'], [l('trick'), 'Trick'], [l('curve') + ' + Schuss', 'Effet'], [l('ask'), 'Pass fordern']];
+    const rest = [[l('shoot') + ' halten', 'Schuss'], [l('pass'), 'Pass'], [l('tackle'), 'Tackling'], [l('trick'), 'Trick'], [l('curve') + ' + Schuss', 'Effet'], [l('ask'), 'Pass anfordern']];
     if (t) return [['Stick', 'Bewegen'], [l('sprint'), 'Sprint'], ...rest, [t === 'ps' ? 'Options' : 'Start', 'Menü']];
     return [[move.join(move.every(m => m.length === 1) ? '' : ' '), 'Bewegen'], [l('sprint'), 'Sprint'], ['Maus', 'Zielen'], ...rest, ['Esc', 'Menü']];
   }

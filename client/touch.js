@@ -28,14 +28,14 @@ const R = 54, DEAD = 0.16, SPRINT = 1.3;                       // Stickradius in
 
 export class Touch {
   constructor(root = null) {
-    this.root = root; this.active = false; this.mode = ''; this.curve = false; this.hidden = false; this.center(); this.clear();
+    this.root = root; this.active = false; this.mode = ''; this.curve = false; this.hidden = false; this.tame = this.far = false; this.center(); this.clear();
     if (!root) return;
     this.base = root.querySelector('#stick'); this.knob = this.base.firstElementChild; this.buttons = [...root.querySelectorAll('[data-t]')]; this.askText = root.querySelector('[data-t=ask] span').textContent;
     this.enable(phone);
     // Wer tippt, bekommt die Touch-Knöpfe; wer eine echte Maus bewegt, nicht.
     addEventListener('pointerdown', e => { if (e.pointerType !== 'touch') return; this.enable(true); if (e.target.id === 'c') e.preventDefault(); }, true);
     addEventListener('pointermove', e => { if (e.pointerType === 'mouse' && !phone && (e.movementX || e.movementY)) this.enable(false); }, true);
-    addEventListener('blur', () => this.clear()); document.addEventListener('visibilitychange', () => this.clear());
+    for (const t of ['blur', 'pagehide', 'orientationchange']) addEventListener(t, () => this.clear()); document.addEventListener('visibilitychange', () => this.clear());      // Anruf, Appwechsel, Drehen: nichts bleibt gedrückt
     root.addEventListener('touchmove', e => e.preventDefault(), { passive: false });      // ältere Browser: Seite nie mitscrollen
     root.addEventListener('pointerdown', e => {
       e.preventDefault(); const b = e.target.closest('[data-t]'); this.spot = this.hidden && !b ? { id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp } : null;
@@ -50,7 +50,7 @@ export class Touch {
       this.move((e.clientX - this.cx) / R, (this.cy - e.clientY) / R); this.draw();
     });
     const end = e => { const s = this.spot; if (s?.id === e.pointerId) { this.spot = null; if (e.type === 'pointerup' && this.hidden && e.timeStamp - s.t < 350 && Math.hypot(e.clientX - s.x, e.clientY - s.y) < 14) this.hits.skip = true; }
-      if (e.pointerId === this.finger) { this.finger = null; this.move(0, 0); } const a = this.held[e.pointerId]; if (a) { delete this.held[e.pointerId]; this.lift(a); } this.draw(); };
+      if (e.pointerId === this.finger) { this.finger = null; this.move(0, 0); } const a = this.held[e.pointerId]; if (a) { delete this.held[e.pointerId]; if (!Object.values(this.held).includes(a)) this.lift(a); } this.draw(); };
     for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) root.addEventListener(t, end);
   }
 
@@ -69,13 +69,14 @@ export class Touch {
 
   // ---------- Zustand, ohne Browser testbar ----------
   clear() { this.x = this.y = 0; this.sprint = false; this.down = {}; this.hits = {}; this.held = {}; this.finger = null; this.pull = this.from = null; if (this.base) this.draw(); }
-  move(x, y) { const d = Math.hypot(x, y); this.sprint = d > SPRINT; if (d < DEAD) { this.x = this.y = 0; return; } const k = Math.min(1, (d - DEAD) / (1 - DEAD)) / d; this.x = x * k; this.y = y * k; if (this.mode === 'shooter') { this.goal.z = this.x * (GW + 0.4); this.goal.y = GH / 2 + this.y * (GH / 2 + 0.2); if (this.goal.y < 0.3) this.goal.y = 0.3; } }
+  move(x, y) { const d = Math.hypot(x, y); this.far = d > SPRINT; if (!this.far) this.tame = false; this.sprint = this.far && !this.tame; if (d < DEAD) { this.x = this.y = 0; return; } const k = Math.min(1, (d - DEAD) / (1 - DEAD)) / d; this.x = x * k; this.y = y * k; if (this.mode === 'shooter') { this.goal.z = this.x * (GW + 0.4); this.goal.y = GH / 2 + this.y * (GH / 2 + 0.2); if (this.goal.y < 0.3) this.goal.y = 0.3; } }
   /** Zug vom Schussknopf in Pixeln (y nach oben). Der Stick bleibt davon unberührt. Im Duell gilt weiter der Zielpunkt. */
   drag(x, y) { if (this.mode === 'shooter' || this.mode === 'keeper') return; const d = Math.hypot(x, y); if (d >= (this.pull ? BACK : PULL)) this.pull = { x: x / d, y: y / d }; else this.pull = null; }
   press(a) { if (a === 'shoot') this.pull = null; if (a === 'menu') { this.clear(); this.onMenu?.(); } else if (a === 'curve') this.curve = !this.curve; else this.down[a] = this.hits[a] = true; }
-  lift(a) { this.down[a] = false; }
+  /** Wer den Sprintknopf loslässt, sprintet nicht mehr, auch wenn der Stick gerade weit gezogen ist. Das zählt erst wieder, wenn der Daumen einmal zurück war. */
+  lift(a) { this.down[a] = false; if (a === 'sprint') { this.tame = this.far; this.sprint = false; } }
   /** Einmal pro Bild: kurze Tipper zählen auch, wenn der Finger schon wieder weg ist. */
-  frame() { const on = { ...this.down }; for (const a in this.hits) on[a] = true; this.hits = {}; on.curve = this.curve; on.sprint = this.sprint; return on; }
+  frame() { const on = { ...this.down }; for (const a in this.hits) on[a] = true; this.hits = {}; on.curve = this.curve; on.sprint = !!on.sprint || this.sprint; return on; }
   /** Nach einem Schuss sind Effet und Zielrichtung verbraucht. Bis dahin bleibt die Richtung auch nach dem Loslassen erhalten. */
   fired() { this.curve = false; this.pull = null; if (this.root) this.draw(); }
 

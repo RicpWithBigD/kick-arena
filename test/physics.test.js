@@ -5,7 +5,7 @@ import { createBall, flyBall, bounceOff, collideArena, ballSpeed, solveShot, sol
 import { strike, bodyContact } from '../shared/kick.js';
 import { createMatch, stepMatch, setInput } from '../shared/match.js';
 import { createPlayer, stepPlayer, emptyInput } from '../shared/player.js';
-import { L, W, GW, GH, BR, POST, GRAVITY, TICK, ACT } from '../shared/core.js';
+import { L, W, GW, GH, BR, POST, GRAVITY, TICK, ACT, GK } from '../shared/core.js';
 import { roll, shots } from '../tools/physics.js';
 import { shotRate } from '../tools/balance.js';
 
@@ -64,6 +64,15 @@ test('Spieler: Antritt, Bremsweg und Wende in realistischen Grenzen', () => {
   const p = createPlayer({ team: 0, name: 'x' }), go = x => ({ ...emptyInput(), x, s: 1 }); let t = 0; while (p.vx < 8.5 && t < 2) { stepPlayer(p, go(1), TICK); t += TICK; } assert.ok(t > 0.4 && t < 0.65, `Antritt ${t}`);
   const x = p.x; while (p.vx > 0) stepPlayer(p, go(-1), TICK); assert.ok(p.x - x > 1 && p.x - x < 2, `Bremsweg ${p.x - x}`); for (let k = 0; k < 90; k++) stepPlayer(p, go(-1), TICK); assert.ok(p.vx > -8.71, 'Höchsttempo');
 });
+test('Tricks: kein Tempo über dem Sprint, kein Ruck, kein Schub danach, Richtung bleibt lenkbar', () => {
+  for (const v0 of [0, 1.5, 6.3, 8.7]) for (const [dir, tt] of [[0, 1], [1.6, 2], [null, 3]]) for (const sprint of [0, 1]) {
+    const p = createPlayer({ team: 0, name: 'x' }); Object.assign(p, { ry: 0, vz: v0 * 0.94, has: 1, st: 1 }); const i = { ...emptyInput(), x: dir ? Math.sin(dir) : 0, z: dir === null ? 0 : Math.cos(dir), s: sprint, k: 1 }; let top = 0, n = 0;
+    do { const a = [p.vx, p.vz]; stepPlayer(p, i, TICK); p.has = 1; const v = Math.hypot(p.vx, p.vz), d = Math.hypot(p.vx - a[0], p.vz - a[1]) / TICK; top = Math.max(top, v); assert.ok(d < 45, `${tt} bei ${v0}: ${d} m/s²`); if (!n) assert.equal(p.tt, tt); n++; } while (p.trk > 0);
+    assert.ok(n * TICK < 0.55); assert.ok(top <= Math.max(8.7 * 0.94, v0 * 0.94) + 0.01, `${tt} bei ${v0}: Spitze ${top}`); if (v0 > 6 && dir === 0) assert.ok(top <= v0 * 0.94 * 1.11, `${top}`);
+    const end = Math.hypot(p.vx, p.vz); if (sprint === 0) for (let k = 0; k < 30; k++) { stepPlayer(p, i, TICK); assert.ok(Math.hypot(p.vx, p.vz) <= Math.max(end, 6.3) + 0.01, 'kein Schub danach'); }
+  }
+  const go = turn => { const p = createPlayer({ team: 0, name: 'x' }); Object.assign(p, { ry: 0, vz: 6, has: 1 }); for (let k = 0; k < 28; k++) stepPlayer(p, { ...emptyInput(), x: k ? Math.sin(turn) : 0, z: k ? Math.cos(turn) : 1, k: 1 }, TICK); return Math.atan2(p.vx, p.vz); }; assert.ok(go(1) > 0.6 && go(-1) < -0.6, `${go(1)}`);
+});
 test('Körperkontakt: Impuls bleibt erhalten, Reihenfolge egal', () => {
   const run = flip => { const m = game(); const [a, b] = flip ? [m.p[1], m.p[0]] : m.p; Object.assign(a, { x: -0.6, z: 0, vx: 8 }); Object.assign(b, { x: 0.6, z: 0.1, vx: -2 }); m.b.x = 20; for (let k = 0; k < 20; k++) { a.i.x = 1; a.i.s = 1; b.i.x = 0; stepMatch(m); } return [a.x, a.z, b.x, b.z].map(v => Math.round(v * 1e6)); };
   assert.deepEqual(run(false), run(true)); const [ax, , bx] = run(false); assert.ok(bx > ax && bx / 1e6 > 0.6, 'der Stehende wird weggeschoben');
@@ -73,6 +82,23 @@ test('Abschirmen: Mit dem Körper zwischen Gegner und Ball bleibt der Ball beim 
 });
 test('Torwart: Quote fällt mit der Entfernung, bleibt aber überall schlagbar und haltbar', () => {
   const q = [7, 11, 15, 22].map(d => shotRate(d, 0.8, 150)); assert.ok(q[0] > 0.55 && q[0] < 0.95, `${q}`); assert.ok(q[0] > q[1] + 0.15 && q[1] > q[2] + 0.05 && q[3] < 0.25, `${q}`); assert.ok(q[2] > 0.02, `${q}`);
+});
+/** Schuss aus d Metern auf (z, y); liefert Match und die Schritte, in denen sich der Torwart bewegt hat. */
+const fire = (seed, d, z, y, pw, z0 = 0) => { const m = game(seed), p = m.p[0]; Object.assign(p, { x: L - d - 0.7, z: z0, ry: Math.PI / 2 }); Object.assign(m.p[1], { x: -20, z: 15 }); m.b.x = L - d; m.b.z = z0; for (let k = 0; k < 60; k++) stepMatch(m); Object.assign(p.i, { m: 1, tx: L, tz: z, ty: y, pw, sh: 1 }); const g = m.g[1], from = g.z, log = []; let out = ''; for (let k = 0; k < 150 && !out && m.ph === 'play'; k++) { stepMatch(m); log.push({ z: g.z, y: g.y, act: g.act, kicked: m.kicks > 0 && m.b.own < 0, x: m.b.x }); for (const [e] of m.events.splice(0)) if (['save', 'catch', 'goal', 'post'].includes(e)) out ||= e; } return { m, g, from, log, out: m.ph === 'goal' ? 'goal' : out }; };
+test('Torwart: weiß vor dem Schuss nichts, reagiert erst nach der Reaktionszeit, springt nie durch die Luft', () => {
+  for (const d of [8, 12, 18]) for (let seed = 1; seed < 40; seed++) { const [a, b] = [-2.9, 2.9].map(z => fire(seed, d, z, 1, 0.8)), start = a.log.findIndex(q => q.kicked);
+    for (let k = 0; k < start + 5; k++) assert.ok(Math.abs(a.log[k].z - b.log[k].z) < 1e-9, `bis 0,08 s nach dem Schuss gleich, egal wohin (${d} m, Schritt ${k - start})`);
+    for (const r of [a, b]) for (let k = 1; k < r.log.length; k++) assert.ok(Math.abs(r.log[k].z - r.log[k - 1].z) < 0.125 && Math.abs(r.log[k].y - r.log[k - 1].y) < 0.16, `Sprung ${r.log[k].z - r.log[k - 1].z} ${r.log[k].y - r.log[k - 1].y}`); }
+});
+test('Torwart: schwache Schüsse hält er fast immer, platzierte harte aus der Nähe selten, und manchmal irrt er sich', () => {
+  const held = (d, z, y, pw, n = 60) => { let k = 0; for (let s = 0; s < n; s++) k += ['save', 'catch'].includes(fire(s + 1, d, s % 2 ? z : -z, y, pw).out); return k / n; };
+  const soft = held(14, 1.2, 0.4, 0.3), mid = held(14, 1.2, 1, 0.8), corner = held(9, 3, 1.4, 0.8), far = held(20, 2.4, 1, 0.8); if (process.env.ZEIG) console.log({ soft, mid, corner, far }); assert.ok(soft > 0.9, `schwach ${soft}`); assert.ok(corner < 0.6, `Ecke ${corner}`); assert.ok(far > corner, `fern ${far} nah ${corner}`); assert.ok(mid < 1, `nie unschlagbar ${mid}`);
+  let fooled = 0; for (let s = 1; s <= 120; s++) { const r = fire(s, 13, s % 2 ? 2.4 : -2.4, 0.8, 0.9); fooled += r.log.some(q => (q.z - r.from) * (s % 2 ? 1 : -1) < -0.12); } assert.ok(fooled > 2 && fooled < 40, `falscher Fuß ${fooled} von 120`);
+});
+test('Torwart: mehrere Schüsse nacheinander, nach jeder Parade steht er wieder auf', () => {
+  const m = game(5), g = m.g[1]; Object.assign(m.p[0], { x: -10, z: 12 }); Object.assign(m.p[1], { x: -20, z: 15 }); const acts = new Set(); let ready = 0;
+  for (let n = 0; n < 12; n++) { g.hold = 0; Object.assign(m.b, { x: L - 13, y: 0.3, z: 0, vx: 23, vy: 2, vz: n % 2 ? 4 : -4, own: -1 }); m.kicks++; m.touch = 0; for (let k = 0; k < 160; k++) { stepMatch(m); acts.add(g.act); if (m.ph !== 'play') { m.ph = 'play'; m.b.x = -5; m.b.vx = m.b.vz = 0; m.g[1].act = 0; } } ready += g.act <= GK.STEP || g.act === GK.HOLD; assert.ok(Math.abs(g.z) < 5 && g.y < 0.01, `${g.z} ${g.y}`); }
+  assert.ok(ready >= 11, `${ready}`); assert.ok(acts.has(GK.DIVE) && acts.has(GK.GETUP), `${[...acts]}`);
 });
 test('Bot-Matches: Torquote, Pässe und Rechenzeit im gesunden Bereich', () => {
   const r = shots(2, 14), goals = r.list.filter(s => s.out === 'goal').length / r.list.length; assert.ok(goals > 0.22 && goals < 0.52, `Torquote ${goals}`); assert.ok(r.passOk / r.pass > 0.6, `Pässe ${r.passOk / r.pass}`); assert.ok(r.ms / r.n < 0.4, `${r.ms / r.n} ms je Schritt`);

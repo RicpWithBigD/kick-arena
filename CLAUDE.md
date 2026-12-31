@@ -43,9 +43,11 @@ Aktueller Stand, offene Punkte und Fahrplan: `docs/STATUS.md` (nach jeder Phase 
 - Flugbahnen nur mit `flyBall()`/`solveShot()`/`solveRoll()` (`shared/ball.js`) vorhersagen, nie mit eigenen Formeln. Drall steht in `wx/wy/wz`; wer den Ball neu setzt, nutzt `stopBall()`, `placeBall()` oder `rollSpin()`.
 - Bots müssen spiegelgleich entscheiden: beim Vergleichen von Möglichkeiten nichts überschreiben, was in die Bewertung eingeht, und Links/Rechts mit der Angriffsrichtung spiegeln (Spiegelprobe in `test/physics.test.js`).
 - Körperkontakt (`separate()`) erst für alle Paare berechnen, dann anwenden; sonst zählt wieder die Reihenfolge.
+- Tricks: Dauer, Pause und Bewegung stehen nur in `TRICKS`, Tempo nur in `dribble()` (`shared/player.js`). Kein Trick darf schneller sein als ein Sprint mit Ball oder danach nachschieben (Test vorhanden).
 - Aktionen (`sh`, `p`, `t`, `k`) sind hochzählende Zähler, keine An/Aus-Werte.
 - Im Duell schießen beide auf das rechte Tor: `attackDir(m, p)` statt Teamfarbe verwenden.
 - Fehlende Eingaben überbrückt der Server und rechnet sie in `catchUp()` (`shared/match.js`) nach. Neue Bewegungswerte gehören deshalb in `SELF` (`shared/player.js`).
+- Torwart: Was er über einen Schuss weiß, entsteht nur in `perceive()` (`shared/keeper.js`), einmal je Schuss und erst, wenn der Ball fliegt. Nie Ziel oder Eingaben des Schützen lesen. Er bewegt sich nur über `walk()`, `dive()`, `jump()` und `skid()`, nie durch direktes Setzen. Nach Änderungen Eckschussquoten in `npm run balance` vergleichen (Richtwert 7 m 85 %, 11 m 31 %, 14 m 13 %).
 - Karten entscheidet allein `judge()` (`shared/referee.js`) aus der Szene, ohne Zufall. Neue Gründe hinten an `REASONS` anhängen (Netzwerkformat).
 - Zielhilfe am Handy und Schuss teilen sich `shotSpread()` (`shared/kick.js`) und das Ziel `tx/ty/tz`: Pfeil und Flugrichtung dürfen nie getrennt berechnet werden.
 - Netzwerkeingaben immer durch `cleanInput()` schicken.
@@ -55,6 +57,7 @@ Aktueller Stand, offene Punkte und Fahrplan: `docs/STATUS.md` (nach jeder Phase 
 - Szenen: Wo Figuren nach einem Tor stehen, rechnet allein der Server (`shared/party.js`), der Anstoß stellt danach alles neu auf. Kameras, Schnitte, Zeitlupe und Gesten macht nur die Regie (`client/director.js`); sie liest den Zustand und ändert nie das Spiel. Liefert sie `cam: null`, gilt die Spielkamera, deshalb nie eine Szenenkamera außerhalb der Regie setzen.
 - Überspringen läuft über den Zähler `sk`; die Pause verkürzt sich erst, wenn alle Menschen zugestimmt haben (`allSkip()`, `shared/match.js`). Dauer der Torszene: `LONG`/`SHORT`, Einlauf: `OPENING`.
 - Wiederholungen spielen aufgezeichnete Anzeigezustände ab (`client/replay.js`, 6 s), nie eine zweite Simulation. Anzeigezustände deshalb nach der Ausgabe nicht mehr verändern.
+- Torjubel stehen in `JOYS` (`shared/party.js`), der Server zieht sie aus einem gemischten Stapel (`draw()`). Der Auftritt im Stehen beginnt erst, wenn die Figur steht (`fast()`). Neue Jubel: Clip in `art/pipeline/moves.py`, Zustand hinten an `ACT` (Netzwerkformat), Eintrag in `PLAYER`. Clips mit Schritten über `planted()` bauen, sonst rutschen die Füße.
 - Neue Torarten hinten an `GOALS` anhängen (Netzwerkformat, höchstens 10).
 - Neue Ereignisse: `m.emit(...)` in `shared/`, Anzeige in `onEvent()` und Klang in `audio.js`.
 - Stil: halbrealistisch, nah an TV-Fußball (Entscheidung des Besitzers). Keine echten Vereins- oder Markenzeichen.
@@ -78,6 +81,7 @@ Aktueller Stand, offene Punkte und Fahrplan: `docs/STATUS.md` (nach jeder Phase 
 - Reihenfolge in `shared/venues.js` und `client/venues.js` muss gleich sein.
 - `AudioContext` und berechnete Klänge brauchen dieselbe Abtastrate (`RATE`), sonst bleibt der Ton stumm.
 - Modusnamen an `#touch` sind CSS-Klassen: nichts wie `team` verwenden, das gestaltet schon die Lobby.
+- Sprint am Handy: eigener Knopf oder Stick weit ziehen. Wer den Knopf loslässt, sprintet nicht mehr, auch bei weit gezogenem Stick (`tame`, `client/touch.js`). Lage der Knöpfe nur über `--x/--y/--s` in `client/style.css`, danach auf Überlappung prüfen (quer, hochkant, ab 320 Punkten Breite).
 - Handy-Sonderwege hängen an `phone`/`isPhone()` (`client/touch.js`), `World.auto`/`TIERS` (`client/world.js`) und den CSS-Klassen `body.phone`/`body.touch`. Desktop-Anordnung und -Grafik dabei nicht verändern.
 - Neue Anzeigen im Spiel auch für `body.touch` anordnen (quer, hochkant, Safe Area) und auf Überlagerung mit Stick und Knöpfen prüfen.
 - Wann die Handy-Bedienung ausweicht, entscheidet allein `staged()` (`client/touch.js`) aus dem Spielzustand, nie ein Timer. Neue Spielphasen dort und in `test/stage.test.js` eintragen.

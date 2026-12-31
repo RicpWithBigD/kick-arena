@@ -189,7 +189,7 @@ function drillHud(v) {
 /** Schusskraft direkt unter der eigenen Figur, dort wo man ohnehin hinschaut. */
 function charge(v, p) {
   const e = $('#power'), on = input.charge > 0; e.classList.toggle('on', on); if (!on) return;
-  $('#power i').style.width = input.charge * 100 + '%'; const q = p && p.off !== 2 && world.screen(p.x, 0, p.z), w = 60, x = q && q.z < 1 ? clamp(q.x, w + 12, innerWidth - w - 12) : innerWidth / 2, y = q && q.z < 1 ? clamp(q.y + 22, 80, innerHeight - 40) : innerHeight * 0.7;
+  $('#power i').style.width = input.charge * 100 + '%'; const q = p && p.off !== 2 && world.screen(p.x, 0, p.z), w = 60, x = q && q.z < 1 ? clamp(q.x, w + 12, innerWidth - w - (touch.active && innerWidth < innerHeight ? 110 : 12)) : innerWidth / 2, y = q && q.z < 1 ? clamp(q.y + 22, 80, innerHeight - 40) : innerHeight * 0.7;
   e.style.transform = `translate(${(x - w).toFixed(1)}px, ${y.toFixed(1)}px)`;
 }
 /** Pfeil am Bildrand, solange der Ball nicht zu sehen ist. Weicht am Handy Stick und Knöpfen aus. */

@@ -1,4 +1,4 @@
-# Projektstand (29.12.2026, Version 3.0.0)
+# Projektstand (31.12.2026, Version 3.0.0)
 
 Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 97 %** (Schätzung, kein Messwert).
 
@@ -31,6 +31,12 @@ Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 97 %** (Schätz
 - Neun Trikots (neu: „Splitter“ mit eigenem Kristallmuster) mit Heim- und Auswärtsfassung, Rückennummer 1 bis 99, Vorschau in 3D. Ähnliche Teams weichen automatisch aus, Torwarte, Schiedsrichter und Fans passen sich an
 - Klang: aufgenommenes Publikum mit Sprechchören und Klatschen, Trillerpfeife, Stadionhall, Richtung und Entfernung, getrennte Regler. Pegel gemessen, aber noch nicht von Menschen angehört
 - Vier Stadien (Flutlicht-Arena, Abendrot, Stadtpark, Regennacht) mit eigenem Licht, Himmel und Klang; in der privaten Lobby wählt der Host, in der Schnellsuche der Zufall
+- Gameplay 1.1 (31.12.2026, Zweig `feature/gameplay-1.1`, noch nicht veröffentlicht):
+  - Eigener Sprintknopf am Handy, „Fordern“ heißt „Anfordern“
+  - Tricks ohne Tempo-Schub: Übersteiger, Haken und Lupfer mit eigenen Bewegungen, höchstens so schnell wie ein Sprint mit Ball (vorher 10,4 m/s)
+  - Torwart: Reaktionszeit je nach Nähe, Sicht und Laufrichtung, Einschätzungsfehler, gelegentlich falscher Fuß, kleine Schritte mit Trägheit, drei Sprunghöhen, Ball im Liegen sichern, Aufstehen, Abwehr im Stand
+  - Sechs Torjubel im Wechsel (gelassen, verrückter Lauf, Tanz, klassisch, Knierutscher, Umarmung), in vier Browsern gleichzeitig verglichen
+  - Offen: Spielgefühl auf echten Handys
 - Touch-Steuerung: Stick links (weit ziehen = Sprint), Knöpfe rechts passend zum Modus, im Duell sichtbarer Zielpunkt; quer und hochkant
 - Handy-Fassung (nach Test auf echtem Smartphone): Grafikstufe „Automatisch“ mit vier Stufen nach Bildrate, 0,65 statt 2,9 Mio. Dreiecke pro Bild, GPU-Zeit im Labor 1,55 statt 3,8 ms. Ausdauer im Ring unter der eigenen Figur, Anzeigen in zehn Bildschirmgrößen auf Überlagerung geprüft
 - Ton auf dem Handy: Freigabe bei jeder Berührung, iPhone-Stummschalter berücksichtigt, lautere Mischung für kleine Lautsprecher, „Ton testen“ und „Messwerte anzeigen“ in den Einstellungen

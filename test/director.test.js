@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createMatch, stepMatch, setInput, snapshot, OPENING } from '../shared/match.js';
-import { GOALS, LONG, SHORT } from '../shared/party.js';
+import { GOALS, LONG, SHORT, JOYS } from '../shared/party.js';
 import { L, W, ACT, GK } from '../shared/core.js';
 import { emptyInput } from '../shared/player.js';
 import { callFoul } from '../shared/referee.js';
@@ -29,13 +29,21 @@ function check({ cam, v, dt }) {
 }
 
 test('Jubel: Schütze läuft, Mitspieler umarmt, Gegner und Torwart sind enttäuscht, der Anstoß stellt alle neu auf', () => {
-  for (const [n, t] of [[1, 0], [1, 1], [2, 0], [2, 1]]) for (let round = 0; round < 4; round++) {
-    const m = toPlay(createMatch({ roster: team(n), seed: 11 + round, level: 0 })), by = t ? n : 0; m.round = round; score(m, t, by); const seen = new Set(), other = new Set(), from = { ...m.p[by] }; let far = 0;
-    assert.equal(m.party.hero, by); while (m.ph === 'goal') { const was = m.p.map(p => [p.x, p.z]); stepMatch(m); m.p.forEach((p, j) => { if (m.ph === 'goal') { assert.ok(Math.abs(p.x) <= L && Math.abs(p.z) <= W, 'auf dem Platz'); assert.ok(Math.hypot(p.x - was[j][0], p.z - was[j][1]) < 0.25, 'kein Sprung'); (p.team === t ? seen : other).add(p.act); } }); if (m.ph === 'goal') far = Math.max(far, Math.hypot(m.p[by].x - from.x, m.p[by].z - from.z)); }
-    assert.ok(far > 2, 'Schütze läuft zum Jubeln'); assert.ok(seen.has(ACT.JOY_ARMS) || seen.has(ACT.JOY_POINT)); assert.ok(seen.has(ACT.SLIDE) || seen.has(ACT.CHEER) || seen.has(ACT.HUG)); if (n === 2 && !seen.has(ACT.SLIDE)) assert.ok(seen.has(ACT.HUG), 'Umarmung');
+  for (const [n, t] of [[1, 0], [1, 1], [2, 0], [2, 1]]) for (const joy in JOYS) {
+    const m = toPlay(createMatch({ roster: team(n), seed: 11, level: 0 })), by = t ? n : 0, J = JOYS[joy]; m.joys = [joy]; score(m, t, by); const seen = new Set(), other = new Set(), from = { ...m.p[by] }; let far = 0;
+    assert.equal(m.party.hero, by); assert.equal(m.party.name, joy); const mate = new Set(); while (m.ph === 'goal') { const was = m.p.map(p => [p.x, p.z]); stepMatch(m); m.p.forEach((p, j) => { if (m.ph === 'goal') { assert.ok(Math.abs(p.x) <= L && Math.abs(p.z) <= W, 'auf dem Platz'); assert.ok(Math.hypot(p.x - was[j][0], p.z - was[j][1]) < 0.25, 'kein Sprung'); (p.team === t ? j === by ? seen : mate : other).add(p.act); if (j === by && p.act && p.act === J.end && m.party.t < 4) assert.ok(Math.hypot(p.vx, p.vz) < 1, joy + ': steht, bevor der Auftritt beginnt'); } }); if (m.ph === 'goal') far = Math.max(far, Math.hypot(m.p[by].x - from.x, m.p[by].z - from.z)); }
+    assert.ok(far > (joy === 'chill' ? 0.4 : 2), `${joy}: Schütze läuft ${far}`); if (J.go) assert.ok(seen.has(J.go), joy); assert.ok(seen.has(J.slide ? ACT.SLIDE : J.hug && n === 2 ? ACT.HUG : J.end), joy + [...seen]); if (n === 2) assert.ok(mate.has(J.hug ? ACT.HUG : J.mates), `${joy}: Mitspieler ${[...mate]}`);
     assert.ok(other.has(ACT.SAD) && !other.has(ACT.CHEER) && !other.has(ACT.HUG)); assert.equal(m.ph, 'cd');
     const fresh = createMatch({ roster: team(n), seed: 1 }); m.p.forEach((p, j) => { assert.deepEqual([p.x, p.z, p.vx, p.vz], [fresh.p[j].x, fresh.p[j].z, 0, 0]); assert.equal(p.act, 0); }); assert.deepEqual([m.b.x, m.b.z], [0, 0]);
   }
+});
+
+test('Jubel wechseln sich ab: alle kommen dran, nie zweimal derselbe hintereinander', () => {
+  for (let seed = 1; seed < 9; seed++) { const m = createMatch({ roster: team(1), seed, level: 0 }), l = []; for (let k = 0; k < 24; k++) { toPlay(m); score(m, 0, 0); l.push(m.party.name); if (l.length > 1) assert.notEqual(l[k], l[k - 1], l.join(' ')); m.ct = 0.02; m.sc = [0, 0]; } for (let k = 0; k < 24; k += 6) assert.equal(new Set(l.slice(k, k + 6)).size, Object.keys(JOYS).length); }
+});
+
+test('Jubel ist bei allen gleich: Jeder Zustand steht im Schnappschuss des Servers', () => {
+  for (const joy in JOYS) { const m = toPlay(createMatch({ roster: team(2), seed: 4, level: 0 })); m.joys = [joy]; score(m, 0, 0); const seen = new Set(); while (m.ph === 'goal') { stepMatch(m); const s = JSON.parse(JSON.stringify(snapshot(m))); m.p.forEach((p, j) => { if (m.ph === 'goal') assert.equal(s.p[j][5], p.act); }); seen.add(s.p[0][5]); } assert.ok(seen.size > 1, joy); }
 });
 
 test('Eigentor: Der Gegner feiert, nicht der Unglücksrabe', () => { const m = toPlay(createMatch({ roster: team(2), seed: 2, level: 0 })); score(m, 0, 3); assert.equal(m.p[m.party.hero].team, 0); assert.equal(m.p[3].act, ACT.SAD); assert.equal(m.g[1].act, GK.SAD); });
