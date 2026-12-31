@@ -107,3 +107,11 @@ test('Abpfiff im Solo-Spiel: Die Anzeige springt bei keiner Bildrate zurück, di
     assert.deepEqual(keys, ['', 'winner', 'wide'], `${mode} ${hz}`);
   }
 });
+
+test('Jubel: Der Schiedsrichter läuft zur Mitte und steht nicht zwischen Kamera und Schütze', () => {
+  for (const joy in JOYS) for (const z of [-9, 2, 9]) {
+    const s = stage(1), m = s.m; while (m.ph !== 'play') s.run(0.5); m.joys = [joy]; Object.assign(m.p[0], { x: 14, z }); Object.assign(m.rf, { x: 17, z: z > 0 ? 10 : -10 }); score(m, 0, 0); let hidden = 0, seen = 0;
+    s.run(3.6, ({ cam, v }) => { if (cam?.key !== 'hero') return; seen++; const dx = cam.lx - cam.x, dz = cam.lz - cam.z, l = Math.hypot(dx, dz), a = ((v.r.x - cam.x) * dx + (v.r.z - cam.z) * dz) / l; if (a > 0 && a < l - 0.9 && Math.abs((v.r.x - cam.x) * dz - (v.r.z - cam.z) * dx) / l < 0.35) hidden++; });
+    assert.ok(seen > 60, joy + ': Jubelkamera war da'); assert.ok(hidden < 6, `${joy}, z ${z}: ${hidden} Bilder verdeckt`); while (m.ph === 'goal') stepMatch(m); assert.ok(Math.hypot(m.rf.x, m.rf.z) < 12, 'steht wieder in der Mitte');
+  }
+});

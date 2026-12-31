@@ -95,6 +95,7 @@ export function stepRef(m, dt) {
   const r = m.rf, f = m.ph === 'foul' ? m.foul : null, p = f && f.card ? m.p[f.by] : null, b = m.b;
   let tx = clamp(b.x * 0.6, -L + 5, L - 5), tz = b.z > 0 ? -10 : 10, speed = 5.2, ax = b.x, az = b.z;
   if (r.side === undefined || Math.abs(b.z) > 4) r.side = tz; tz = r.side;
+  if (m.ph === 'goal' && m.party) { tx = 0; tz = m.party.z > 0 ? -5 : 5; }      // nach einem Tor zurück zur Mitte: an der Jubelecke stünde er der Kamera im Bild
   if (f) {
     tx = r.x; tz = r.z;
     if (f.step === 1 && p) { const dx = p.x - r.x, dz = p.z - r.z, d = Math.hypot(dx, dz) || 1; tx = p.x - dx / d * 2; tz = p.z - dz / d * 2; speed = 10; f.near = Math.hypot(tx - r.x, tz - r.z) < 0.35 ? 1 : 0; }
