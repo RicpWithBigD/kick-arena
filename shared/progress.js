@@ -2,6 +2,7 @@
 // Gebucht wird nur auf dem Server (server/profiles.js). Der Browser benutzt dieselben Funktionen allein zum Anzeigen.
 // XP und Bewertung sind getrennt: XP gibt es für jedes beendete Online-Match, Bewertungspunkte nur für gewertete (server/rooms.js, "rated").
 import { MODES, addResult, cleanStats, emptyStats, levelOf, total, xpParts } from './stats.js';
+import { cleanReport } from './report.js';
 import { PAID_PER_DAY, cupParts } from './cup.js';
 import { BOTTOM, cleanCareer, emptyCareer, playDay } from './career.js';
 import { emptySeason, cleanSeason } from './season.js';
@@ -104,7 +105,7 @@ const rating = () => ({ p: START, n: 0, w: 0, l: 0, hi: 0, t: 0 });
 export const emptyProgress = () => ({ ...emptyStats(), r: Object.fromEntries(RANKED.map(m => [m, rating()])), ach: {}, title: '', seen: [], foes: { d: 0, c: {} }, cup: { n: 0, w: 0, f: 0, r: 0, d: 0, c: 0 }, tr: {}, car: emptyCareer(), ...emptySeason(), ...emptyCoins() });
 const int = (v, lo, hi) => (Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : null);
 export function cleanProgress(raw) {
-  const p = { ...emptyProgress(), ...cleanStats(raw) }; if (!raw || typeof raw !== 'object') return p;
+  const p = { ...emptyProgress(), ...cleanStats(raw, cleanReport) }; if (!raw || typeof raw !== 'object') return p;
   for (const m of RANKED) { const e = raw.r?.[m], o = p.r[m]; if (!e) continue; o.p = int(e.p, FLOOR, 5000) ?? START; for (const k of ['n', 'w', 'l']) o[k] = int(e[k], 0, 1e9) ?? 0; o.hi = int(e.hi, 0, 5000) ?? 0; o.t = int(e.t, 0, 1e14) ?? 0; }
   if (raw.ach && typeof raw.ach === 'object') for (const [id, t] of Object.entries(raw.ach)) if (IDS.has(id) && Number.isFinite(t)) p.ach[id] = t;
   for (const k in p.cup) p.cup[k] = int(raw.cup?.[k], 0, 1e9) ?? 0;

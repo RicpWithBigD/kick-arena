@@ -1,11 +1,12 @@
 // Räume, Lobbys, Matchstart, Rematch und Wiedereinstieg. Gegner für die Rangliste sucht server/queue.js.
 import { randomBytes, randomInt } from 'node:crypto';
-import { createMatch, stepMatch, snapshot, selfState, queueInput, setBot } from '../shared/match.js';
+import { createMatch, stepMatch, snapshot, selfState, summary, queueInput, setBot } from '../shared/match.js';
 import { TICK } from '../shared/core.js';
 import { cleanVenue, pickVenue } from '../shared/venues.js';
 import { pickKits, cleanKit, cleanNumber } from '../shared/kits.js';
 import { cleanLook, dressRoster, PLAYERS } from '../shared/roster.js';
 import { levelOf } from '../shared/stats.js';
+import { makeReport, verdict } from '../shared/report.js';
 import { RANKED, PLACE, FRESH_PER_DAY, metToday, rankCode, rankWeight, ratingChange, xpWeight } from '../shared/progress.js';
 import { Profiles } from './profiles.js';
 import { Queue } from './queue.js';
@@ -49,7 +50,7 @@ export class Rooms {
       if (old.gone) old.away += Date.now() - old.gone; old.send = send; old.gone = 0; old.missed = null; old.net = net;
       send('hi', { id: old.id, token: old.token, resumed: 1 });
       const r = old.room; if (old.ticket) this.queue.tell(old.ticket, Date.now()); this.cups.greet(old); if (!r) { this.tell(old); return old; }
-      if (r.match && r.match.ph === 'end') { if (r.final) send.raw(r.final, true); if (!r.cup && !r.car) this.finish(r); }      // Abpfiff verpasst: Endstand nachreichen. Ein Turnierraum wird nie wieder zur Lobby
+      if (r.match && r.match.ph === 'end') { this.reel(r, r.match.film.done, [old]); if (r.final) send.raw(r.final, true); if (!r.cup && !r.car) this.finish(r); }      // Abpfiff verpasst: Endstand nachreichen. Ein Turnierraum wird nie wieder zur Lobby
       else if (r.match && old.j >= 0) { setBot(r.match, old.j, false); this.sendStart(r, old); this.note(r, `${old.name} ist zurück`, old); }
       this.tell(old); this.push(r);
       return old;
@@ -106,6 +107,7 @@ export class Rooms {
     else if (k === 'kick') this.kick(c, d);
     else if (k === 'link') { const l = this.social.allow(c, 'link') && this.profiles.link(c.key); if (l) c.send('link', l); else c.send('err', 'Gerade nicht möglich. Bitte später erneut versuchen.'); }
     else if (k === 'top') this.top(c, d);
+    else if (k === 'report') this.profiles.report(c.pid, String(d.id ?? '').slice(0, 24)).then(rep => c.send?.('report', rep || { id: String(d.id ?? '').slice(0, 24), none: 1 }), () => c.send?.('err', 'Der Spielbericht lässt sich gerade nicht laden'));
     else if (k === 'title') this.profiles.wear(c.pid, String(d.id ?? '').slice(0, 12)).then(p => { for (const o of new Set([c, ...this.shop.mates(c.pid)])) this.take(o, p); if (c.room) this.push(c.room); }, () => c.send?.('err', 'Speichern hat nicht geklappt'));
     else if (k === 'claim' && !this.guess(c)) c.send('err', 'Zu viele Versuche. Bitte später erneut probieren.');
     else if (k === 'claim' && typeof d.key === 'string') { this.profiles.exists(d.key).then(ok => (ok ? this.adopt(c, d.key) : c.send?.('err', 'Zu diesem Schlüssel gibt es kein Profil')), () => {}); }
@@ -278,11 +280,16 @@ export class Rooms {
       if (!why) {
         const q = this.worth(r, e, w, !e.left && mates.some(o => o.left)); fresh = q.fresh; if (fresh && w && metToday(e.foes, 'neu', now) >= FRESH_PER_DAY) why = 'fresh'; else rk = { foe: q.foe, d: q.d };
       }
-      const res = { t: now, id: r.id, mode: kindOf(r.mode), bots: foes.length ? 0 : 1, sc, w, left: e.left, ff: ff ? 1 : 0, sec, ot: m.ot ? 1 : 0, xk: r.xk, fresh, rk, why, foes: [...foes.map(o => short(o.pid)), ...(foes.some(o => e.net && o.net === e.net) ? [HOME] : [])], fk: m.goals.filter(g => g[1] === e.j && !g[4] && g[5] === 2 && g[3] >= (e.from || 0)).length, ...(r.cup ? { cup: 1 } : {}), ...(r.car ? { car: { mode: r.car.mode, n: r.car.n, day: r.car.day } } : {}), st: Object.fromEntries(Object.entries(m.tally[e.j]).map(([k, v]) => [k, v - (e.base?.[k] || 0)])), vs: r.roster.filter(q => q.team !== e.team).map(q => q.name) };
+      const res = { t: now, id: r.id, mode: kindOf(r.mode), bots: foes.length ? 0 : 1, sc, w, left: e.left, ff: ff ? 1 : 0, sec, ot: m.ot ? 1 : 0, xk: r.xk, fresh, rk, why, foes: [...foes.map(o => short(o.pid)), ...(foes.some(o => e.net && o.net === e.net) ? [HOME] : [])], ...this.minutes(r, e, w, ff), fk: m.goals.filter(g => g[1] === e.j && !g[4] && g[5] === 2 && g[3] >= (e.from || 0)).length, ...(r.cup ? { cup: 1 } : {}), ...(r.car ? { car: { mode: r.car.mode, n: r.car.n, day: r.car.day } } : {}), st: Object.fromEntries(Object.entries(m.tally[e.j]).map(([k, v]) => [k, v - (e.base?.[k] || 0)])), vs: r.roster.filter(q => q.team !== e.team).map(q => q.name) };
       book.push({ pid: e.pid, name: e.name, look: e.look, res });
     }
     this.guard.review(r, news); this.recall(r, Date.now()); if (!book.length) return; const who = r.log.filter(e => book.some(b => b.pid === e.pid));
     this.profiles.book(left ? `${r.id}-${who[0].j}` : r.id, book).then(done => done.forEach((p, i) => { const e = who.find(q => q.pid === book[i].pid); if (!p.view) return; if (e.c.pid === e.pid) this.take(e.c, p); const { gain, last, ...view } = p.view; for (const o of this.shop.mates(e.pid)) if (o !== e.c) this.take(o, { ...p, view }); })).catch(e => this.log('Buchung', e));      // andere Fenster desselben Profils: sonst rechnen sie mit altem Rang und alten Tagesgrenzen weiter
+  }
+
+  /** Spielbericht und Note für das Profil. Wer vorzeitig geht, bekommt keinen: Seine Zahlen wären nur ein Ausschnitt. */
+  minutes(r, e, w, ff) {
+    if (e.left) return {}; const m = r.match, rep = makeReport({ id: r.id, t: this.clock(), mode: kindOf(r.mode), kind: r.ranked ? 'rank' : r.cup ? 'cup' : r.car ? 'car' : !r.log.some(o => o.team !== e.team) ? 'bots' : r.quick ? 'quick' : 'lobby', roster: r.roster, kits: r.kits, sc: m.sc, win: w ? e.team : 1 - e.team, ot: m.ot, ff, end: summary(m), res: m.duel?.res, me: e.j }), [rt, mvp] = verdict(rep, e.j); return { rep, rt, mvp };
   }
 
   /** Wer dabei war, bleibt nach dem Match kurz bekannt, damit eine Meldung vom Ergebnis aus den Richtigen trifft. */
@@ -326,12 +333,15 @@ export class Rooms {
     r.kits = pickKits(...[0, 1].map(t => { if (r.car && t) return r.car.kit; const p = r.members.find(q => q.team === t); return p ? this.profiles.fitKit(p.pid, p.kit) : null; }));     // der erste Spieler eines Teams bestimmt das Trikot
     r.match = createMatch({ roster, time: this.matchTime * (street(r) ? SHARE : r.pace), mode: matchMode(r), level: r.level });
     r.id = r.cup ? this.cups.matchId(r) : randomBytes(8).toString('hex'); this.enlist(r); this.social.met(r);
-    r.acc = 0; r.since = 0; this.log(`Match ${r.code} startet (${r.mode}, ${r.members.length} Spieler), laufend: ${this.active}`);
+    r.acc = 0; r.since = 0; r.shown = -1; this.log(`Match ${r.code} startet (${r.mode}, ${r.members.length} Spieler), laufend: ${this.active}`);
     for (const p of r.members) this.sendStart(r, p);
     this.push(r);
   }
 
-  sendStart(r, p) { p.send?.('start', { roster: r.roster, kits: r.kits, venue: r.ground, me: p.j, mode: matchMode(r), rated: r.why ? 0 : 1, ...(r.car ? { car: r.car } : {}) }); }
+  /** Torszenen verschicken, jede genau einmal. Sie gehen an alle im Raum, immer vollständig, denn sie lassen sich nicht nachberechnen. */
+  reel(r, list, to) { for (const c of list) { const s = `{"k":"clip","d":${JSON.stringify(c)}}`; for (const p of to) p.send?.raw(s, true); } }
+
+  sendStart(r, p) { p.send?.('start', { roster: r.roster, kits: r.kits, venue: r.ground, me: p.j, mode: matchMode(r), rated: r.why ? 0 : 1, ...(r.car ? { car: r.car } : {}) }); if (r.match?.film.done.length && p.send) this.reel(r, r.match.film.done.filter(c => c.n <= r.shown), [p]); }
 
   /** Vom Server-Takt aufgerufen. Ein Fehler in einem Raum darf nie andere Räume treffen. */
   tick(dt, now = Date.now()) {
@@ -370,6 +380,7 @@ export class Rooms {
     let n = 0;
     while (r.acc >= TICK && n++ < 15) { stepMatch(m); r.acc -= TICK; }
     if (n >= 15) r.acc = 0;
+    const fresh = m.film.done.filter(c => c.n > r.shown); if (fresh.length) { r.shown = fresh[fresh.length - 1].n; this.reel(r, fresh, r.members); }
     r.since += dt;
     if (r.since < SNAP && m.ph !== 'end') return;
     r.since = r.since > 2 * SNAP ? 0 : r.since - SNAP;

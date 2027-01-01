@@ -118,6 +118,8 @@ export class Profiles {
   /** Profil auf dem Stand von heute. Endete inzwischen eine Saison, liegen deren Belohnungen jetzt in der Sammlung; das wird gleich gespeichert. Klappt das nicht, rechnet der nächste Aufruf dasselbe noch einmal aus. */
   async today(id) { const p = await this.read(id); if (roll(p, this.clock())) { this.note(id, p); await this.write(id, p).catch(e => this.log('Saisonwechsel nicht gespeichert', id.slice(0, 6), e.message)); } return p; }
   pair(id, p) { return { rev: ++this.rev, view: this.view(id, p), info: { xp: p.xp, title: p.title, r: structuredClone(p.r), foes: structuredClone(p.foes) } }; }
+  /** Gespeicherter Spielbericht eines eigenen Matches, sonst null. */
+  report(id, match) { return this.queue(id, async () => (await this.read(id)).reps.find(r => r.id === match) || null); }
   load(id) { return this.card(id).then(c => c.view); }
   /** Gibt es dieses Profil schon? */
   exists(key) { const id = Profiles.id(key); return id ? this.queue(id, async () => (this.cache.get(id) || await this.fetch(id))).then(p => p.since > 0 || p.reg > 0) : Promise.resolve(false); }

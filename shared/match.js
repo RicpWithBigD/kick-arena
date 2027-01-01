@@ -13,6 +13,8 @@ import { STREET, START, startStreet, trace, scorer, counts, goalKick, stumble, w
 import { thinkBot } from './bot.js';
 import { startParty, stepParty, finale, rate, LONG, SHORT } from './party.js';
 import { createTally, packTally } from './stats.js';
+import { createLog, createFlow, afresh, count, follow, watch, shooter, assist } from './tally.js';
+import { createFilm, film, scene } from './film.js';
 import { createWatch, inspect, refill, resumeWatch } from './fair.js';
 
 export const OPENING = 5.2;                                   // erster Anstoß: Einlauf-Kamera, dann Countdown ab 3
@@ -22,36 +24,20 @@ export function createMatch(o) { const m = { field: o.mode === 'street' ? STREET
 function build(m, { roster, time = 300, mode = 'match', level = 1, drill = null, open, seed = (Math.random() * 2 ** 32) >>> 0 }) {
   Object.assign(m, { mode, level, rng: createRng(seed), time: 0, tl: time, ph: 'cd', ct: OPENING, ot: 0, sc: [0, 0], gl: 0, round: 0,
     p: roster.map(createPlayer), g: [createKeeper(0), createKeeper(1)], b: createBall(), rf: createRef(),
-    order: roster.map((_, i) => i), kicks: 0, touch: -1, shot: null, ownT: 9, foul: null, fk: null, duel: null, drill: null, street: null, events: [], past: [], full: time, tally: roster.map(createTally), goals: [], flow: { who: -1, prev: -1, pass: -1 }, stats: { shots: [0, 0], saves: [0, 0], fouls: [0, 0], poss: [0, 0] } });
+    order: roster.map((_, i) => i), kicks: 0, touch: -1, shot: null, ownT: 9, foul: null, fk: null, duel: null, drill: null, street: null, events: [], past: [], full: time, tally: roster.map(createTally), goals: [], flow: createFlow(), log: createLog(), stats: { shots: [0, 0], saves: [0, 0], fouls: [0, 0], poss: [0, 0, 0] }, film: drill ? null : createFilm() });      // poss: Team 0, Team 1, freier Ball
   m.emit = (type, who = -1, a = 0, b = 0, c) => {
     m.events.push(c === undefined ? [type, who, a, b] : [type, who, a, b, c]); if (type === 'post') m.wood = m.time; count(m, type, who, a, b, c);
     if (m.events.length > 60) m.events.shift();
     const p = m.p[who];
     if (m.street && p && ['shot', 'pass', 'block', 'tackle'].includes(type)) trace(m, who);
-    if (type === 'shot' && p) m.stats.shots[p.team]++;
-    if (type === 'foul' && p) m.stats.fouls[p.team]++;
-    if ((type === 'save' || type === 'catch') && m.shot) { m.stats.saves[1 - m.p[m.shot.by].team]++; m.shot = null; }
+    if (type === 'save' || type === 'catch') m.shot = null;
+    if (m.film) scene(m, type, who, a, b, c);
   };
   if (mode === 'street') startStreet(m);
   kickoff(m);
   if (mode === 'duel') startDuel(m); else if (drill) startDrill(m, drill, open);
   return m;
 }
-
-/** Leistung der einzelnen Spieler mitzählen. Reine Buchführung, wirkt nie auf das Spiel zurück. */
-function count(m, type, who, a, b, c) {
-  const t = m.tally[who];
-  if (type === 'shot' && t) t.sh++; else if (type === 'pass' && t) { follow(m); m.flow.pass = who; } else if (type === 'tackle' && a && t) t.tk++;
-  else if (type === 'card' && t) { if (a === 1) t.y++; else if (a === 2) t.r++; } else if (type === 'foul') { if (t) t.fl++; afresh(m); }
-  else if ((type === 'save' || type === 'catch') && m.duel && m.tally[m.g[1].human]) m.tally[m.g[1].human].sv++;
-  else if (type === 'goal') { if (t) t[a ? 'og' : 'g']++; if (m.tally[c]) m.tally[c].a++; if (!m.duel) m.goals.push([m.gl, who, c ?? -1, Math.round(m.full - m.tl), a, b % 10]); }
-}
-/** Wer hatte den Ball vor wem? Daraus ergeben sich Vorlagen und angekommene Pässe. Berührt ihn ein Gegner oder hält ihn der Torwart, beginnt die Kette neu. */
-function follow(m) {
-  const f = m.flow; if (m.touch === f.who) return; const mate = m.p[m.touch] && m.p[f.who] && m.p[m.touch].team === m.p[f.who].team;
-  if (mate && f.pass === f.who) m.tally[f.who].ps++; f.prev = mate ? f.who : -1; f.who = m.touch; f.pass = -1;
-}
-const afresh = m => { m.touch = -1; m.flow = { who: -1, prev: -1, pass: -1 }; };
 
 function kickoff(m) {
   const size = m.p.length / 2, seen = [0, 0];
@@ -190,7 +176,7 @@ function stepBall(m, dt) {
   return 0;
 }
 
-export function stepMatch(m, dt = TICK) { onField(m, () => step(m, dt)); }
+export function stepMatch(m, dt = TICK) { onField(m, () => { step(m, dt); if (m.film) film(m); }); }
 function step(m, dt) {
   if (m.ph === 'end') return;
   remember(m); m.time += dt;
@@ -215,7 +201,6 @@ function step(m, dt) {
   if (m.ph === 'foul') return;
   if (m.ph === 'play') {
     controlBall(m, dt); if (m.street && m.b.own >= 0) trace(m, m.b.own);
-    if (m.b.own >= 0) m.stats.poss[m.p[m.b.own].team] += dt;
     if (!m.drill) m.tl -= dt;
     if (m.tl <= 0 && !m.ot) {
       m.tl = 0;
@@ -224,16 +209,18 @@ function step(m, dt) {
     }
   }
   if (m.ph !== 'fk' || m.kicks > m.fk.kicks) m.g.forEach(g => stepKeeper(m, g, dt));
-  const goal = stepBall(m, dt); follow(m);
+  const goal = stepBall(m, dt); follow(m); if (!m.drill && !goal) watch(m, dt);
   if (m.ph === 'fk') { m.ct -= dt; if (m.ct <= 0 || m.kicks > m.fk.kicks) m.ph = 'play'; }
   if (!goal) return;
   if (m.duel) return duelGoal(m); if (m.drill) return drillGoal(m, goal);
-  const team = goal - 1, last = m.touch >= 0 ? m.touch : m.shot ? m.shot.by : -1, by = m.street ? scorer(m, team, last) : last; if (m.street && !counts(m, team, by)) return goalKick(m, team, by);
+  const team = goal - 1, last = m.touch >= 0 ? m.touch : m.shot ? m.shot.by : -1, by = m.street ? scorer(m, team, last) : shooter(m, team, last); if (m.street && !counts(m, team, by)) return goalKick(m, team, by);
   m.sc[team]++; m.gl = team; m.ph = 'goal'; m.round++; const own = m.p[by] && m.p[by].team !== team ? 1 : 0, kind = own ? 0 : rate(m, by, team), far = m.shot?.by === by ? Math.min(60, Math.round(m.shot.d)) : 0;
   m.ct = kind ? LONG : SHORT; m.b.own = -1; m.p.forEach(p => { p.skip = p.i.sk; }); startParty(m, team, by);
-  m.emit('goal', by, own, kind + far * 10, !own && by >= 0 && (!m.street || m.flow.who === by) ? m.flow.prev : -1);
+  m.emit('goal', by, own, kind + far * 10, !own && by >= 0 ? assist(m, by) : -1);
 }
 
+/** Zahlen zum Endstand: Grundlage von Ergebnisbildschirm, Spielbericht und Noten. */
+export const summary = m => ({ shots: m.stats.shots, saves: m.stats.saves, fouls: m.stats.fouls, poss: m.stats.poss.map(Math.round), pl: m.tally.map(packTally), goals: m.goals });
 const round2 = v => Math.round(v * 100) / 100;
 /** Kompakter Zustand für Anzeige und Netzwerk. Leert die Ereignisliste. */
 export function snapshot(m, exact = false) {
@@ -244,7 +231,7 @@ export function snapshot(m, exact = false) {
     g: m.g.map(g => [r2(g.x), r2(g.y), r2(g.z), g.act, g.dz, g.off, r2(g.py)]),
     r: [r2(m.rf.x), r2(m.rf.z), r2(m.rf.ry), m.rf.act], fc: m.ph === 'foul' ? m.foul.card : 0, fw: m.ph === 'foul' ? m.foul.by : -1, fo: m.ph === 'foul' ? m.foul.on : -1, he: m.ph === 'goal' ? m.party.hero : -1,
     fk: m.ph === 'fk' ? [m.fk.k, m.fk.pen] : 0, d: m.duel ? packDuel(m.duel) : 0, ...(m.drill && { dr: packDrill(m) }),
-    s: m.ph === 'end' ? { shots: m.stats.shots, saves: m.stats.saves, fouls: m.stats.fouls, poss: m.stats.poss.map(Math.round), pl: m.tally.map(packTally), goals: m.goals } : 0 };
+    s: m.ph === 'end' ? summary(m) : 0 };
 }
 /** Stand der eigenen Figur passend zur letzten bestätigten Eingabe, nicht zur überbrückten Zeit. */
 export const selfState = (m, j) => { const p = m.p[j]; return packSelf(p.mark ? { ...p, ...p.mark } : p); };
