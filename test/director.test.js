@@ -24,7 +24,7 @@ function stage(n, seed = 3) {
 function check({ cam, v, dt }) {
   assert.ok(dt > 0 && dt <= DT + 1e-9 && v); if (!cam) return;
   for (const k of ['x', 'y', 'z', 'lx', 'ly', 'lz', 'fov']) assert.ok(Number.isFinite(cam[k]), `${cam.key}: ${k} = ${cam[k]}`);
-  assert.ok(cam.y > 0.4, cam.key + ' unter dem Rasen'); assert.ok(cam.fov > 20 && cam.fov < 85); if (cam.key === 'opening') return;
+  assert.ok(cam.y > 0.4, cam.key + ' unter dem Rasen'); assert.ok(cam.fov > 20 && cam.fov < 85); if (cam.key === 'opening') return; if (cam.far) return assert.ok(Math.abs(cam.x) < L && cam.z < W + 10 && cam.y > 6, 'Übertragungskamera');
   assert.ok(Math.abs(cam.x) < L + 5 && Math.abs(cam.z) < W + 0.6, `${cam.key} außerhalb: ${cam.x.toFixed(1)}/${cam.z.toFixed(1)}`);
 }
 
@@ -54,7 +54,7 @@ test('Überspringen gilt erst, wenn alle Menschen zustimmen. Bots zählen nicht'
   const m = createMatch({ roster: team(1), seed: 1 }); let n = 0; while (m.ph === 'cd') { stepMatch(m); n++; } assert.ok(Math.abs(n * DT - OPENING) < 0.05); const q = createMatch({ roster: team(1), seed: 1 }); setInput(q, 0, { ...emptyInput(), sk: 1 }); n = 0; while (q.ph === 'cd') { stepMatch(q); n++; } assert.ok(Math.abs(n * DT - 3) < 0.05, 'Einlauf übersprungen, Countdown bleibt');
 });
 
-test('Nur besondere Tore bekommen eine Wiederholung, die Art steht im Ereignis', () => {
+test('Besondere Tore bekommen eine längere Wiederholung, die Art steht im Ereignis', () => {
   const kind = set => { const m = toPlay(createMatch({ roster: team(1), seed: 5, level: 0 })); m.g.forEach(g => { g.off = 1; }); Object.assign(m.b, { x: L - 0.6, y: 0.5, z: 0, vx: 20, vy: 0, vz: 0, own: -1 }); m.touch = 0; m.shot = { by: 0, t: m.time, v: 18, d: 8, head: 0, set: 0 }; set(m); let e; while (!(e = m.events.find(q => q[0] === 'goal'))) stepMatch(m); return [GOALS[e[3] % 10], Math.floor(e[3] / 10), m.ct > SHORT]; };
   assert.deepEqual(kind(() => {}), ['', 8, false]); assert.deepEqual(kind(m => { m.shot.d = 21; }), ['Fernschuss', 21, true]); assert.deepEqual(kind(m => { m.shot.head = 1; }), ['Kopfball', 8, true]);
   assert.deepEqual(kind(m => { m.shot.set = 1; }).slice(0, 1), ['Freistoß']); assert.deepEqual(kind(m => { m.shot.set = 2; }).slice(0, 1), ['Elfmeter']); assert.deepEqual(kind(m => { m.ot = 1; }).slice(0, 1), ['Golden Goal']); assert.ok(LONG > SHORT);
@@ -62,9 +62,9 @@ test('Nur besondere Tore bekommen eine Wiederholung, die Art steht im Ereignis',
 
 test('Regie beim Tor: Spielbild, Jubel, Zeitlupe, Gegner, dann sicher zurück zur Spielkamera', () => {
   for (const n of [1, 2]) for (const aspect of [1.78, 0.46]) for (let seed = 1; seed < 5; seed++) {
-    const s = stage(n, seed), keys = []; let slow = 0, late = 0, cuts = 0, ball = -99; s.run(OPENING + 1.2); s.m.emit('shot', 0, 20); s.run(0.2); score(s.m, 0, 0, { by: 0, t: s.m.time, v: 20, d: 20, head: 0, set: 0 }); assert.ok(s.m.ct > SHORT);
-    s.run(LONG + 3, (o, v) => { const k = o.cam?.key || v.ph; if (keys.at(-1) !== k) keys.push(k); if (o.slow) { slow += DT; if (o.v.b.x < ball - 0.1) cuts++; ball = o.v.b.x; } if (v.ph !== 'goal' && o.cam) late++; }, aspect);
-    assert.equal(keys[0], 'goal'); assert.equal(keys[1], 'hero'); assert.ok(keys.includes('replay1') || keys.includes('replay2')); assert.deepEqual(keys.slice(-2), ['cd', 'play'], keys.join(' ')); assert.ok(slow > 2.6 && slow < 4, `Zeitlupe ${slow}`); assert.equal(cuts, 0, 'Ball springt in der Zeitlupe nie zurück'); assert.equal(late, 0, 'beim Anstoß keine Szenenkamera');
+    const s = stage(n, seed), keys = []; let slow = 0, late = 0, cuts = 0, ball = -99, part = 0; s.run(OPENING + 1.2); s.m.emit('shot', 0, 20); s.run(0.2); score(s.m, 0, 0, { by: 0, t: s.m.time, v: 20, d: 20, head: 0, set: 0 }); assert.ok(s.m.ct > SHORT);
+    s.run(LONG + 3, (o, v) => { const k = o.cam?.key || v.ph; if (keys.at(-1) !== k) keys.push(k); if (o.slow) { slow += DT; if (o.slow !== part) { part = o.slow; ball = -99; } if (o.v.b.x < ball - 0.1) cuts++; ball = o.v.b.x; } if (v.ph !== 'goal' && o.cam) late++; }, aspect);
+    assert.equal(keys[0], 'goal'); assert.equal(keys[1], 'hero'); assert.ok(keys.includes('replay1') || keys.includes('replay2')); assert.deepEqual(keys.slice(-2), ['cd', 'play'], keys.join(' ')); assert.ok(slow > 2.4 && slow < 6.4, `Wiederholung ${slow}`); assert.equal(cuts, 0, 'Ball springt in der Zeitlupe nie zurück'); assert.equal(late, 0, 'beim Anstoß keine Szenenkamera');
   }
 });
 

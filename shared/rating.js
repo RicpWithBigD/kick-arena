@@ -19,7 +19,7 @@ export function grade(st) {
   const k = clamp(st.mt / FULL_TIME, 0, 1); if (k < 1) parts.push(['Kurze Einsatzzeit', parts.reduce((s, p) => s + p[1], 0) * (k - 1)]); return total(parts);
 }
 /** Note im Freistoß-Duell: Trefferquote als Schütze und gehaltene Schüsse als Torwart. foe: Werte des Gegners. */
-export const gradeDuel = (st, foe) => total([['Treffer', share(st.g, st.sh, 0.35, 2.2, 1)], ['Paraden', share(st.sv, st.sv + foe.g, 0.4, 2.2, 1.5)], ['Gehaltene Schüsse', grow(st.sv, 0.8, 2)]]);
+export const gradeDuel = (st, foe) => total([['Treffer', share(st.g, st.sh, 0.35, 2.2, 1)], ['Paraden', share(st.sv, st.sv + foe.g, 0.4, 2.2, 1.5)], ['Gehaltene Schüsse', grow(st.sv, 1.6, 2.5)]]);      // auch ohne eigenen Treffer soll ein starker Torwart herausragen
 /** Note eines Torwarts, den der Computer spielt: gehaltene Schüsse im Verhältnis zu den Gegentoren. */
 export const gradeKeeper = (saves, against) => total([['Paraden', grow(saves, 2, 3)], ['Gehaltene Schüsse', share(saves, saves + against, 0.4, 1.8, 2)], ['Zu null', saves && !against ? 0.5 : 0]]);
 

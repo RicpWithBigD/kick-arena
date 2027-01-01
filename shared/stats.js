@@ -14,8 +14,8 @@ export const MODES = ['1', '2', 'duel', 'street'], GROUPS = [...MODES, 'bots'];
 export const SUMS = ['n', 'w', 'l', 'g', 'a', 'sh', 'ps', 'tk', 'sv'];
 export const HISTORY = 20;
 const blank = () => Object.fromEntries(SUMS.map(k => [k, 0]));
-/** Bestwerte und Zähler aus Matches gegen Menschen: g/a meiste Tore/Vorlagen in einem Match, diff höchster Sieg, streak längste Siegesserie, run laufende Serie, zero Siege ohne Gegentor, ot Siege in der Verlängerung, fk Freistoßtore, giant Siege gegen deutlich Bessere, mvp bester Spieler des Matches. Nur hinten erweitern. */
-export const BEST = ['g', 'a', 'diff', 'streak', 'run', 'zero', 'ot', 'fk', 'giant', 'mvp'];
+/** Bestwerte und Zähler aus Matches gegen Menschen: g/a meiste Tore/Vorlagen in einem Match, diff höchster Sieg, streak längste Siegesserie, run laufende Serie, zero Siege ohne Gegentor, ot Siege in der Verlängerung, fk Freistoßtore, giant Siege gegen deutlich Bessere. Nur hinten erweitern. */
+export const BEST = ['g', 'a', 'diff', 'streak', 'run', 'zero', 'ot', 'fk', 'giant'];
 export const emptyStats = () => ({ xp: 0, m: Object.fromEntries(GROUPS.map(g => [g, blank()])), best: Object.fromEntries(BEST.map(k => [k, 0])), hist: [], reps: [] });      // hist: kurze Zeilen · reps: ganze Spielberichte dazu (report.js), nur die letzten, gehen erst auf Nachfrage an den Browser
 
 /** Erfahrung eines Matches, aufgeschlüsselt: [Text, XP]. Nur aus echten Ergebnissen, Leistung ist gedeckelt. Gegen Bots gibt es die Hälfte, bei ständig gleichen Gegnern weniger (xk), wer aufgibt, bekommt nichts.
@@ -33,7 +33,7 @@ export function levelOf(xp) { let lv = 1, at = Math.max(0, Math.floor(xp) || 0),
 export function addResult(s, r) {
   const g = s.m[r.bots ? 'bots' : r.mode], xp = xpFor(r); g.n++; if (r.w) g.w++; else g.l++; for (const k of SUMS.slice(3)) g[k] += r.st[k] || 0;
   s.xp += xp; s.hist.unshift({ t: r.t, mode: r.mode, bots: r.bots ? 1 : 0, sc: r.sc, w: r.w ? 1 : 0, left: r.left ? 1 : 0, g: r.st.g, a: r.st.a, xp, ...(r.rep ? { id: r.rep.id, rt: r.rt, ...(r.mvp ? { mvp: 1 } : {}) } : {}), ...(r.cup ? { cup: 1 } : {}), ...(r.car ? { car: 1 } : {}), vs: r.vs.slice(0, 2) }); s.hist.length = Math.min(s.hist.length, HISTORY); if (r.rep) s.reps = [r.rep, ...s.reps].slice(0, HISTORY); if (r.bots) return xp;
-  const b = s.best, short = r.mode === 'street'; if (!short) b.g = Math.max(b.g, r.st.g || 0); b.a = Math.max(b.a, r.st.a || 0); b.run = r.w ? b.run + 1 : 0; b.streak = Math.max(b.streak, b.run); b.fk += r.fk || 0; if (r.mvp) b.mvp++; if (r.w && !r.ff) { if (!short) b.diff = Math.max(b.diff, r.sc[0] - r.sc[1]); if (!r.sc[1]) b.zero++; if (r.ot) b.ot++; } return xp;
+  const b = s.best, short = r.mode === 'street'; if (!short) b.g = Math.max(b.g, r.st.g || 0); b.a = Math.max(b.a, r.st.a || 0); b.run = r.w ? b.run + 1 : 0; b.streak = Math.max(b.streak, b.run); b.fk += r.fk || 0; if (r.w && !r.ff) { if (!short) b.diff = Math.max(b.diff, r.sc[0] - r.sc[1]); if (!r.sc[1]) b.zero++; if (r.ot) b.ot++; } return xp;
 }
 /** Summe über mehrere Gruppen. */
 export const total = (s, groups = GROUPS) => groups.reduce((o, g) => { for (const k of SUMS) o[k] += s.m[g][k]; return o; }, blank());

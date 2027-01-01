@@ -2,9 +2,10 @@
 // Reine Anzeige ohne Three.js (test/director.test.js). Liest nur, was der Server schickt, und ändert nie den Spielstand.
 // Liefert die Regie nichts (null), gilt immer die normale Spielkamera: So kommt das Spiel nach jeder Szene sicher zurück.
 import { L, W, GD, GW, ACT, clamp, wrap } from '../shared/core.js';
-import { Replay } from './replay.js';
+import { Replay, Reel, unpack } from './replay.js';
+import { lens } from './lenses.js';
 
-const CUT = 0.55, REPLAY = 3.5, LOSER = 3.5;                  // Torszene: so lange bleibt das Spielbild, dann Jubel, dann Wiederholung oder Gegner
+const CUT = 0.55, REPLAY = 3.1;                  // Torszene: so lange bleibt das Spielbild, dann Jubel, ab REPLAY die Wiederholung, zum Schluss die Gegner
 export const FINAL = 4.8;                                     // Abpfiff bis zur Ergebnistafel
 const inside = (x, z) => { const X = L - 0.6, Z = W - 0.6; return [clamp(x, -X, X), clamp(z, -Z, Z)]; };      // Maße erst beim Aufruf lesen: Auf der Straße ist der Platz kleiner
 
@@ -52,9 +53,13 @@ export class Director {
     if (v.ph === 'foul' && v.fc) return this.foul(v, r);
     if (v.ph !== 'goal' || !s) return null;
     const was = s.t; s.t += dt; if (s.skip || s.t < CUT) return null;
-    if (!s.kind) return s.t < LOSER ? { key: 'hero', shot: 'body', who: ['p', s.hero], mate: v } : s.t < 9 ? { key: 'foe', shot: 'body', who: s.foe, far: 3.5 } : null;
     if (was < REPLAY - 0.2 && s.t >= REPLAY - 0.2) o.wipe = true;
     if (s.t < REPLAY) return { key: 'hero', shot: 'body', who: ['p', s.hero], mate: v };
+    if (!s.ran) { const clip = this.game.scene?.(v.s.sc), q = clip && unpack(clip, this.game.mode); if (q) { s.ran = 3; s.reel = new Reel(q, { nr: s.nr, twice: !!s.kind }); } }
+    if (s.reel) {
+      const f = s.reel.view(dt); if (!f) { s.reel = null; s.ran = 2; s.left = 0; return { key: 'foe', shot: 'body', who: s.foe, far: 3.5 }; }
+      if (f.left < 0.2 && !s.out) { s.out = 1; o.wipe = true; } Object.assign(o, { v: f.v, dt: f.dt, net: f.net, slow: f.part }); return { key: 'replay' + f.part, shot: 'film', cam: f.cam, t: f.t, eye: s.reel.o.eye };
+    }
     if (!s.ran) { s.ran = 1; s.left = this.replay.start(); } if (!s.left) return s.ran === 2 ? { key: 'foe', shot: 'body', who: s.foe, far: 3.5 } : { key: 'hero', shot: 'body', who: ['p', s.hero], mate: v };
     const f = this.replay.view(dt); if (!f) { s.left = 0; s.ran = 2; return { key: 'foe', shot: 'body', who: s.foe, far: 3.5 }; }
     const on = this.replay.on; if (on && on.t > on.len - 0.2 && !s.out) { s.out = 1; o.wipe = true; }
@@ -124,7 +129,9 @@ export class Director {
     return { x: this.hx, y: 1.35, z: this.hz, lx: p.x, ly: 1.05, lz: p.z, fov: this.fov(40), ease: 5 };
   }
 
-  /** Wiederholung, Teil 1: vom Schützen aus. */
+  /** Wiederholung aus der Szene des Servers. Dieselben Kameras bietet der Abspieler nach dem Spiel an (theatre.js). */
+  film(v, dt, s) { return lens(s.cam, s.eye, s.t, this.aspect); }
+  /** Wiederholung aus der eigenen Aufzeichnung, Teil 1: vom Schützen aus. */
   shotside(v) {
     const s = this.scene, q = this.replay.shot, side = s.side, a = Math.atan2(side * L - q.x, -q.z), h = s.nr % 3, k = q.z > 0 ? -1 : 1, b = v.b; let x, y, z, fov;
     if (h === 0) { x = q.x - Math.sin(a) * 5.4 + Math.cos(a) * 1.3 * side * k; z = q.z - Math.cos(a) * 5.4 - Math.sin(a) * 1.3 * side * k; y = 1.7; fov = 42; }      // hinter dem Schützen

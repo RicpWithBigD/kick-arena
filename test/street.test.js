@@ -12,7 +12,9 @@ import { ROOM_MODES, START, STREET, STREET_TIME, TARGET, inHalf, inZone, kindOf,
 import { MODES, GROUPS, addResult, cleanStats, createTally, emptyStats, xpFor } from '../shared/stats.js';
 import { applyResult, cleanProgress, emptyProgress } from '../shared/progress.js';
 import { EPOCH, advance } from '../shared/season.js';
-import { MODE, report, resultView, statsView } from '../client/views.js';
+import { MODE, statsView } from '../client/views.js';
+import { bodyView, dossier } from '../client/result.js';
+import { makeReport } from '../shared/report.js';
 import { createApp } from '../server/app.js';
 import { keyOf, learn } from './keys.js';
 
@@ -88,7 +90,7 @@ test('Belohnung: Tore zählen halb, Hattrick und hoher Sieg zählen nicht für S
 
 test('Menü: Modus überall benannt, Ergebnis ohne Fouls und Paraden', () => {
   const html = readFileSync('client/index.html', 'utf8'); for (const a of ['quick:s1', 'pick:s1', 'pick:s2', 'newMode:s1', 'newMode:s2', 'mode:s1', 'mode:s2']) assert.ok(html.includes(`data-a="${a}"`), a); for (const m of [...ROOM_MODES, ...MODES]) assert.ok(MODE[m], m);
-  const s = { sc: [5, 3], ot: 0, s: { poss: [6, 4], shots: [9, 7], saves: [0, 0], fouls: [0, 0], pl: [[], []], goals: [] } }, r = report({ roster: [{ name: 'A', team: 0 }, { name: 'B', team: 1 }], me: 0, mode: 'street', s, teams: [{ name: 'A', color: '#00f' }, { name: 'B', color: '#f00' }] }), h = resultView(r); assert.deepEqual(r.bars.map(b => b[0]), ['Ballbesitz', 'Schüsse']); assert.doesNotMatch(h, /Foul|Parade|undefined|NaN/);
+  const end = { poss: [6, 4, 2], shots: [9, 7], saves: [0, 0], fouls: [0, 0], pl: [[], []], goals: [] }, r = dossier(makeReport({ t: 1, mode: 'street', kind: 'quick', roster: [{ name: 'A', team: 0 }, { name: 'B', team: 1 }], kits: [0, 2], me: 0, sc: [5, 3], end })), h = ['sum', 'team', 'who', 'note', 'mvp'].map(tab => bodyView({ ...r, tab })).join(''); assert.match(h, /Ballbesitz/); assert.match(h, /Schüsse/); assert.doesNotMatch(h, /Foul|Parade|Torwart|undefined|NaN/);
   const x = emptyStats(); addResult(x, res()); assert.match(statsView(x, GROUPS, ''), /Straßenkick/); assert.deepEqual(ROOM_MODES.map(sizeOf), [2, 4, 2, 2, 4]); assert.deepEqual(ROOM_MODES.map(kindOf), ['1', '2', 'duel', 'street', 'street']);
 });
 test('Bleiben Menschen stehen, spielen die Bots trotzdem weiter und das Match endet', () => {

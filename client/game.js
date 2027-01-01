@@ -9,10 +9,14 @@ const MIN_DELAY = 0.075, MAX_DELAY = 0.32, AHEAD = 0.2, SNAP_DIST = 4;
 
 export class Game {
   constructor({ roster, me, mode, solo, level = 1, time = 300, send, drill = null, open, seed }) {
-    Object.assign(this, { roster, me, mode, solo, send, buf: [], acc: 0, n: 0, out: [], pending: [], fired: -1, cur: null, dead: false, lastRx: performance.now(), late: [], delay: 0.1, time: undefined, drill, tape: drill?.medals ? createTape() : null });      // tape: Aufzeichnung einer Trainingsübung, der Server spielt sie nach
+    Object.assign(this, { roster, me, mode, solo, send, buf: [], acc: 0, n: 0, out: [], pending: [], fired: -1, cur: null, dead: false, lastRx: performance.now(), late: [], delay: 0.1, time: undefined, drill, clips: [], tape: drill?.medals ? createTape() : null });      // tape: Aufzeichnung einer Trainingsübung, der Server spielt sie nach
     if (solo) { this.match = createMatch({ roster, mode, level, time, ...(drill && { drill, open, seed }) }); this.receive(snapshot(this.match, true)); }
     else if (me >= 0) { this.self = createPlayer(roster[me]); this.old = { x: 0, z: 0, ry: 0 }; this.err = { x: 0, z: 0 }; this.stick = 0; }
   }
+
+  /** Fertige Torszene: online vom Server, solo aus dem eigenen Match. Gehört zum Spielstand nach dem Tor. */
+  clip(c) { if (c && !this.clips.some(q => q.n === c.n)) { this.clips.push(c); this.clips.sort((a, b) => a.n - b.n); if (this.clips.length > 16) this.clips.shift(); } }
+  scene(sc) { return this.clips.find(c => c.k === 'goal' && c.sc[0] === sc[0] && c.sc[1] === sc[1]) || null; }
 
   receive(s, me) {
     const now = performance.now() / 1000; this.lastRx = performance.now();
@@ -40,7 +44,7 @@ export class Game {
     while (this.acc >= TICK) {
       this.acc -= TICK;
       const i = { ...input() };
-      if (this.solo) { if (this.me >= 0) { if (this.match.ph !== 'end') setInput(this.match, this.me, this.tape ? this.tape.put(i) : i); } if (this.match.ph !== 'end') { stepMatch(this.match); this.receive(snapshot(this.match, true)); } continue; }
+      if (this.solo) { if (this.me >= 0) { if (this.match.ph !== 'end') setInput(this.match, this.me, this.tape ? this.tape.put(i) : i); } if (this.match.ph !== 'end') { stepMatch(this.match); for (const c of this.match.film?.done || []) if (!(c.n <= this.seen)) { this.seen = c.n; this.clip(c); } this.receive(snapshot(this.match, true)); } continue; }
       if (!this.self || this.dead) continue;
       i.n = ++this.n; i.vt = Math.round((this.time || 0) * 1000) / 1000; this.pending.push(i); if (this.pending.length > 90) this.pending.shift();
       Object.assign(this.old, { x: this.self.x, z: this.self.z, ry: this.self.ry });

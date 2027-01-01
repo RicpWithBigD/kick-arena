@@ -1,7 +1,7 @@
 // Inhalte von Lobby, Profil und Ergebnis als HTML. Reine Funktionen ohne Browser (test/menu.test.js): Eingabe sind nur echte Match- und Profildaten.
 import { icon } from './icons.js';
 import { avatar, emblem } from './crests.js';
-import { TALLY, readTally, levelOf, total, SUMS } from '../shared/stats.js';
+import { levelOf, total } from '../shared/stats.js';
 import { rankByCode, titleName } from '../shared/progress.js';
 
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -10,7 +10,7 @@ export const portrait = (p, tier = '') => { const l = p.look || [0, 0, 0, 0, 0],
 /** Emblem neben dem Namen */
 export const crest = p => emblem(p.look?.[8]);
 export const MODE = { 1: '1 gegen 1', 2: '2 gegen 2', duel: 'Freistoß-Duell', bots: 'Gegen Bots', street: 'Straßenkick', s1: 'Straßenkick 1 gegen 1', s2: 'Straßenkick 2 gegen 2' };
-const pct = (a, b) => (a + b ? Math.round(a / (a + b) * 100) : 50), many = (n, one, more) => `${n} ${n === 1 ? one : more}`;
+const many = (n, one, more) => `${n} ${n === 1 ? one : more}`;
 
 // ---------- Lobby ----------
 /** Plätze der Reihe nach: erst Team 1, dann Team 2. Zu jedem Platz: Spieler, Bot oder frei. */
@@ -36,34 +36,17 @@ export function lobbyLine(d, me) {
 export const winRate = s => (s.n ? Math.round(s.w / s.n * 100) + ' %' : '–');
 export function levelBar(xp) { const l = levelOf(xp); return `<div class="xp"><span>Stufe ${l.lv}</span><i><u style="width:${Math.round(l.at / l.need * 100)}%"></u></i><small>${l.at} / ${l.need} XP</small></div>`; }
 export function ago(t, now = Date.now()) { const m = Math.floor((now - t) / 60000), h = Math.floor(m / 60), d = Math.floor(h / 24); return m < 1 ? 'gerade eben' : m < 60 ? `vor ${m} min` : h < 24 ? `vor ${h} Std.` : d < 7 ? `vor ${many(d, 'Tag', 'Tagen')}` : new Date(t).toLocaleDateString('de-DE', { day: 'numeric', month: 'short' }); }
-const row = h => `<li class="${h.w ? 'won' : 'lost'}"><b>${h.w ? 'Sieg' : h.left ? 'Verlassen' : 'Niederlage'}</b><strong>${h.sc[0]} : ${h.sc[1]}</strong><span>${MODE[h.mode]}${h.vs.length ? ' · gegen ' + h.vs.map(esc).join(' & ') : ''}<small>${[ago(h.t), h.bots ? 'mit Bots' : '', h.g ? many(h.g, 'Tor', 'Tore') : '', h.a ? many(h.a, 'Vorlage', 'Vorlagen') : ''].filter(Boolean).join(' · ')}</small></span><em>${h.d ? `<b class="${h.d < 0 ? 'down' : 'up'}">${h.d < 0 ? '−' : '+'}${Math.abs(h.d)}</b>` : ''}${h.xp ? `${h.xp} XP` : ''}</em></li>`;
-/** s: Statistik (shared/stats.js) · groups: welche Modi · empty: Text, solange nichts gespielt wurde */
-export function statsView(s, groups, empty) {
+const row = h => `<li class="${h.w ? 'won' : 'lost'}${h.id ? ' open' : ''}">${h.id ? `<button data-a="report:${esc(h.id)}" aria-label="Spielbericht öffnen"></button>` : ''}<b>${h.w ? 'Sieg' : h.left ? 'Verlassen' : 'Niederlage'}</b><strong>${h.sc[0]} : ${h.sc[1]}</strong><span>${MODE[h.mode]}${h.vs.length ? ' · gegen ' + h.vs.map(esc).join(' & ') : ''}<small>${[ago(h.t), h.bots ? 'mit Bots' : '', h.g ? many(h.g, 'Tor', 'Tore') : '', h.a ? many(h.a, 'Vorlage', 'Vorlagen') : ''].filter(Boolean).join(' · ')}</small></span><em>${h.rt ? `<i class="rt" title="Note">${(h.rt / 10).toFixed(1).replace('.', ',')}${h.mvp ? ' MVP' : ''}</i>` : ''}${h.d ? `<b class="${h.d < 0 ? 'down' : 'up'}">${h.d < 0 ? '−' : '+'}${Math.abs(h.d)}</b>` : ''}${h.xp ? `${h.xp} XP` : ''}</em></li>`;
+/** s: Statistik (shared/stats.js) · groups: welche Modi · empty: Text, solange nichts gespielt wurde · form: Entwicklung (formView in result.js) */
+export function statsView(s, groups, empty, form = '') {
   const t = total(s, groups); if (!t.n) return `<p class="empty">${empty}</p>`;
   const tile = (v, n) => `<div><b>${v}</b><span>${n}</span></div>`, two = s.m['2'].n + s.m.bots.n + s.m.street.n > 0;
   return `<div class="tiles6">${tile(t.w, 'Siege')}${tile(t.l, 'Niederlagen')}${tile(winRate(t), 'Siegquote')}${tile(t.g, 'Tore')}${tile(t.a, 'Vorlagen')}${tile(t.n ? (t.g / t.n).toFixed(1).replace('.', ',') : '–', 'Tore je Spiel')}</div>
     <h2>Nach Spielmodus</h2><div class="scrollx"><table class="modes"><thead><tr><th>Modus</th>${['Spiele', 'Siege', 'Niederl.', 'Tore', 'Vorl.', 'Schüsse', 'Ballgew.', 'Paraden'].map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${groups.filter(g => s.m[g].n).map(g => `<tr><th>${MODE[g]}</th>${['n', 'w', 'l', 'g', 'a', 'sh', 'tk', 'sv'].map(k => `<td>${k === 'sv' && g !== 'duel' && g !== 'bots' || k === 'a' && !two || (g === 'duel' && (k === 'a' || k === 'tk')) ? '–' : s.m[g][k]}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
-    <h2>Letzte Spiele</h2><ul class="hist">${s.hist.map(row).join('')}</ul>`;
+    ${form}<h2>Letzte Spiele${s.hist.some(h => h.id) ? '<small>Antippen öffnet den Spielbericht</small>' : ''}</h2><ul class="hist">${s.hist.map(row).join('')}</ul>`;
 }
 
-// ---------- Ergebnis ----------
-/** Alles, was die Ergebnistafel zeigt, aus dem Endstand des Servers. teams: Anzeigename und Farbe je Team. */
-export function report({ roster, me, mode, s, teams }) {
-  const w = s.sc[0] > s.sc[1] ? 0 : 1, mine = roster[me], won = mine ? mine.team === w : null, st = s.s, duel = mode === 'duel', street = mode === 'street';
-  return { w, won, duel, street, sc: s.sc, teams, title: won === null ? `${teams[w].name} gewinnt` : won ? 'Sieg' : 'Niederlage', note: duel ? (s.d?.res?.[0]?.length > 5 ? 'Entschieden im Sudden Death' : 'Freistoß-Duell') : s.ot ? 'Entschieden durch Golden Goal' : street ? 'Straßenkick' : 'Endstand',
-    players: roster.map((r, j) => ({ j, name: r.name, team: r.team, bot: !!r.bot, me: j === me, st: readTally(st?.pl?.[j]) })).sort((a, b) => (a.team !== w) - (b.team !== w) || b.st.g - a.st.g || b.st.a - a.st.a || a.j - b.j),
-    goals: (st?.goals || []).map(([t, by, as, sec, own]) => ({ t, by: roster[by]?.name ?? '', as: roster[as]?.name ?? '', min: Math.floor(Math.max(0, sec) / 60) + 1, own: !!own })),
-    rounds: duel && s.d ? roster.map((r, j) => ({ name: r.name, team: r.team, res: s.d.res[j] || [] })) : null, bars: st && !duel ? [['Ballbesitz', pct(st.poss[0], st.poss[1]), 100 - pct(st.poss[0], st.poss[1]), ' %'], ['Schüsse', ...st.shots, ''], ...(street ? [] : [['Paraden', ...st.saves, ''], ['Fouls', ...st.fouls, '']])] : [] };
-}
-export function resultView(r) {
-  const col = r.duel ? [['g', 'Treffer'], ['sv', 'Paraden']] : [['g', 'Tore'], ...(r.players.length > 2 ? [['a', 'Vorlagen']] : []), ['sh', 'Schüsse'], ...(r.players.length > 2 ? [['ps', 'Pässe']] : []), ['tk', 'Ballgewinne'], ...(r.street ? [] : [['fl', 'Fouls']])], c = t => `style="--c:${esc(r.teams[t].color)}"`;
-  const cards = p => '<i class="y"></i>'.repeat(p.st.y) + '<i class="r"></i>'.repeat(p.st.r);
-  return `<div class="final"><div ${c(0)}><span>${esc(r.teams[0].name)}</span></div><b>${r.sc[0]}<i>:</i>${r.sc[1]}</b><div ${c(1)}><span>${esc(r.teams[1].name)}</span></div></div><div id="resGain"></div>
-    ${r.goals.length ? `<ul class="goals">${r.goals.map(g => `<li class="t${g.t}" ${c(g.t)}><b>${g.min}.</b> ${g.own ? `Eigentor ${esc(g.by)}` : esc(g.by) || 'Tor'}${g.as ? `<small>Vorlage ${esc(g.as)}</small>` : ''}</li>`).join('')}</ul>` : ''}
-    ${r.rounds ? `<ul class="rounds">${r.rounds.map(q => `<li ${c(q.team)}><span>${esc(q.name)}</span>${q.res.map(x => `<i class="${x ? 'g' : 'x'}">${icon(x ? 'check' : 'close')}</i>`).join('')}</li>`).join('')}</ul>` : ''}
-    <table class="who"><thead><tr><th>Spieler</th>${col.map(k => `<th>${k[1]}</th>`).join('')}</tr></thead><tbody>${r.players.map(p => `<tr class="${p.me ? 'me' : ''}" ${c(p.team)}><th><span>${esc(p.name)}</span>${p.me ? '<small>du</small>' : p.bot ? '<small>Bot</small>' : ''}${cards(p)}</th>${col.map(k => `<td>${p.st[k[0]]}</td>`).join('')}</tr>`).join('')}</tbody></table>
-    ${r.bars.length ? `<dl class="bars" style="--a:${esc(r.teams[0].color)};--b:${esc(r.teams[1].color)}">${r.bars.map(([n, a, b, u]) => `<div><dd>${a}${u}</dd><dt>${n}</dt><dd>${b}${u}</dd><i style="--v:${pct(a, b)}%"></i></div>`).join('')}</dl>` : ''}${r.folk?.length ? `<button data-a="fair:match" class="rep">${icon('flag')}Spieler melden</button>` : ''}`;
-}
+// ---------- Ergebnis (Ansichten: result.js) ----------
 /** Wie es online weitergeht: Zeile unter den Knöpfen des Ergebnisses. */
 export function rematchLine(d, me) {
   if (!d) return ''; const rest = d.players.filter(p => p.id !== me), mine = d.players.find(p => p.id === me); if (d.soon) return 'Revanche startet …'; if (d.ranked && d.players.length < d.size) return d.size > 2 ? 'Nicht mehr alle da, eine Revanche geht nicht mehr' : 'Der Gegner ist gegangen';
@@ -71,7 +54,6 @@ export function rematchLine(d, me) {
   const want = rest.filter(p => p.again), lobby = d.ranked || d.playing ? [] : rest.filter(p => !p.again && !p.stay && p.on), n = l => l.map(p => p.name).join(' und ');
   return [want.length ? `${n(want)} ${want.length > 1 ? 'wollen' : 'will'} eine Revanche` : '', lobby.length ? `${n(lobby)} ${lobby.length > 1 ? 'sind' : 'ist'} in der Lobby` : '', mine?.again && want.length < rest.length ? 'Warte auf die anderen …' : ''].filter(Boolean).join(' · ');
 }
-export const checked = [TALLY, SUMS];
 
 /** Kurzanleitung in den Einstellungen. kind: 'keys', 'pad' oder 'touch' · key(Aktion): schon gesicherte Beschriftung */
 export function howto(kind, key) {

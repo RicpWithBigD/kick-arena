@@ -1,6 +1,9 @@
 // Aufzeichnung für Wiederholungen: Statt das Match noch einmal zu berechnen, merkt sich der Browser die letzten Sekunden
 // der ohnehin fertigen Anzeigezustände (höchstens 60 je Sekunde) und spielt sie in Zeitlupe ab. Das Spiel läuft unberührt weiter.
+// Ist die Szene des Servers da (shared/film.js), erzählt Reel sie aus mehreren Kameras; die eigene Aufzeichnung (Replay) springt nur ein, falls sie zu spät kommt.
 import { lerp, wrap, clamp } from '../shared/core.js';
+import { HZ, open } from '../shared/film.js';
+import { survey } from './lenses.js';
 
 export const KEEP = 6, STEP = 1 / 61;                         // Sekunden im Speicher und kleinster Abstand zweier Bilder
 const BEFORE = 0.65, AFTER = 0.34, MIN = 2.8, MAX = 3.7;
@@ -40,5 +43,25 @@ export class Replay {
     let k = 1; while (k < this.rec.length - 1 && this.rec[k][0] < t) k++;
     const [ta, a] = this.rec[k - 1], [tb, b] = this.rec[k], net = !o.net && t >= this.at; if (net) o.net = true;
     const r = { v: between(a, b, clamp((t - ta) / (tb - ta || 1), 0, 1)), dt: Math.max(1e-4, t - o.last), second: o.cut !== null && t > o.cut, net }; o.last = t; return r;
+  }
+}
+
+/** Bild einer Szene zu einem beliebigen Zeitpunkt (s). */
+export function frameAt(o, t) { const k = clamp(t * HZ, 0, o.frames.length - 1), i = Math.min(o.frames.length - 2, Math.floor(k)), v = between(o.frames[i], o.frames[i + 1], k - i); return k - i < 0.5 ? { ...v, p: v.p.map((p, j) => ({ ...p, act: o.frames[i].p[j].act })) } : v; }
+/** Szene des Servers auspacken und für die Kameras vermessen. null, wenn die Daten nicht stimmen. */
+export function unpack(clip, mode) { const o = open(clip, mode); if (o) o.eye = survey(o); return o; }
+
+const RUN = 1.25, TAIL = 0.45, WARP = [['net', 'nah'], ['kino', 'net'], ['nah', 'net'], ['net', 'kino']];      // Anlauf vor dem Schuss, Nachlauf nach dem Tor, Kameras für den Schuss (reihum)
+/** Automatische Wiederholung: Entstehung in der Übertragung, der Schuss in Zeitlupe aus der Nähe, bei besonderen Toren danach noch einmal aus einer anderen Ecke. */
+export class Reel {
+  constructor(o, { nr = 0, twice = false } = {}) {
+    const s = o.eye.kick.t, to = Math.min(o.end, o.at + TAIL), cams = WARP[nr % WARP.length], from = Math.max(0, s - RUN), cut = Math.max(from, s - 0.22); Object.assign(this, { o, t: from, k: 0, n: 0, last: from });
+    const long = to - cut; this.parts = [...(cut - from > 0.4 ? [{ cam: 'tv', from, to: cut, rate: 1.1 }] : []), { cam: cams[0], from: cut, to, rate: clamp(long / 2.6, 0.38, 1) }]; if (twice) { const b = Math.max(cut, o.at - 0.85); this.parts.push({ cam: cams[1], from: b, to, rate: clamp((to - b) / 2.3, 0.3, 1) }); }
+    this.len = this.parts.reduce((l, p) => l + (p.to - p.from) / p.rate, 0);
+  }
+  /** Nächstes Bild: { v, dt, cam, t, part, net, first } oder null am Ende. left: Sekunden bis zum Schluss */
+  view(dt) {
+    let p = this.parts[this.k], first = !this.n++; this.t += first ? 0 : dt * p.rate; this.len -= dt; if (this.t >= p.to) { p = this.parts[++this.k]; if (!p) return null; this.t = p.from; first = true; }
+    const was = first ? this.t : this.last, t = this.last = this.t; return { v: frameAt(this.o, t), dt: Math.max(1e-4, t - was), cam: p.cam, t, part: this.k + 1, net: this.o.k === 'goal' && was < this.o.at && t >= this.o.at, first, left: this.len };
   }
 }

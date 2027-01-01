@@ -246,9 +246,9 @@ export class World {
   render(dt, v, cam, real) {
     if (cam.mode === 'show') return this.menu(dt, cam, real); if (this.shown) { this.shown = false; this.dusk(!!this.model); this.camera.clearViewOffset(); this.snapCam = true; }
     this.closeup = cam.mode === 'scene'; const key = this.closeup ? 'scene ' + cam.key : cam.mode; this.wind = cam.wind || 0;
-    this.stadium.near.visible = cam.mode !== 'tv';
+    this.stadium.near.visible = cam.mode !== 'tv' && !cam.far;
     if (key !== this.mode) { if ((this.closeup || this.hard || DUEL[key] && DUEL[this.mode]) && !cam.soft) { this.snapCam = true; this.trailPts.length = 0; } this.hard = this.closeup && !cam.soft; this.mode = key; }
-    if (!!cam.slow !== !!this.slowmo) { this.slowmo = !!cam.slow; for (const f of this.bodies()) f.mover.cut(); }      // Beginn und Ende der Wiederholung: Haltungen springen mit dem Schnitt
+    if ((cam.slow || 0) !== (this.slowmo || 0)) { this.slowmo = cam.slow; for (const f of this.bodies()) f.mover.cut(); }      // Beginn und Ende jedes Teils der Wiederholung: Haltungen springen mit dem Schnitt
     if (cam.net) this.stadium.netHit(v.b, 0.7);
     this.time += dt; this.pace(real ?? dt);
     if (this.model) { const ry = cam.stage ? (this.held || this.modelAct ? this.turn : this.turn += dt * 0.45) : this.modelAct ? 0.15 : this.time * 0.7; this.model.update({ x: 0, y: 0, z: 0, ry, vx: 0, vz: 0, act: this.modelAct || 0 }, dt, { x: Math.sin(ry) * 5, y: 1.75, z: Math.cos(ry) * 5 }); }
@@ -271,6 +271,8 @@ export class World {
   /** Nachtblaue Luft in den Menüs: Ränge und Rasen treten zurück, die Figur hebt sich ab. */
   dusk(on) { const f = this.scene.fog, v = lookOf(this.venue).fog; if (on) { f.color.setHex(0x0a1c4c); f.near = 7; f.far = 78; } else { f.color.set(v[0]); f.near = v[1]; f.far = v[2]; } }
 
+  /** Sprung in einer Torszene: Die Sekunden davor laufen ungesehen durch, damit jede Bewegung an der richtigen Stelle steht. */
+  rewind(list, slow) { this.slowmo = slow; for (const f of this.bodies()) f.mover.cut(); for (const v of list) this.pose(1 / 30, v); }
   pose(dt, v) {
     const b = v.b;
     v.p.forEach((p, j) => { const f = this.players[j]; f.root.visible = p.off !== 2; if (f.root.visible) f.update({ ...p, act: p.act || (p.off === 1 ? ACT.GLOOM : 0), y: 0, own: v.s?.ow === j, ...(v.set && (v.ph === 'duel' || v.drill) && j === v.set.sh ? this.runUp(v.set, p, dt) : null), alert: v.set ? 0 : clamp(1.3 - Math.hypot(p.x - b.x, p.z - b.z) / 22, 0, 1), wind: j === this.me ? this.wind : 0 }, dt, b); f.tag.visible = !this.closeup && this.me >= 0 && !(v.set && j === this.me) && !(v.drill && j); });

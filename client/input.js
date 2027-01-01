@@ -10,6 +10,8 @@ export const ACTIONS = {
   trick: ['Trick', ['KeyF', 'M1'], 3], curve: ['Effet (mit Schuss)', ['KeyR', ''], 4], ask: ['Pass anfordern', ['KeyC', ''], 7],
   high: ['Hoher Pass (halten)', ['KeyV', ''], 6], close: ['Enge Ballführung (halten)', ['KeyX', 'IntlBackslash'], 10],
 };
+/** Schultertasten in den Menüs: [Merker, Taste, Richtung, 1 = hintere Taste] */
+const SIDES = [['l1', 4, -1, 0], ['r1', 5, 1, 0], ['l2', 6, -1, 1], ['r2', 7, 1, 1]];
 const NAMES = Object.keys(ACTIONS), PADS = NAMES.filter(a => ACTIONS[a].length > 2);
 const ADDED = ['high', 'close'];                             // später dazugekommen: fehlen in älteren gespeicherten Belegungen
 /** Passstärke: nach PASS_TIME Sekunden voll, ein kurzes Antippen ist der schwächste Pass. PASS_FULL in shared/fair.js muss dazu passen. */
@@ -137,7 +139,7 @@ export class Input {
     else if (this.was.shoot && this.charge) { s.sh++; s.pw = Math.max(0.2, this.charge); s.fs = curve ? (x < -0.25 ? -1 : x > 0.25 ? 1 : (target ? Math.sign(this.mouse.x) || 1 : 1)) : 0; this.charge = 0; if (pull) this.lock = { p: target, t: 0.3 }; if (finger) this.touch.fired(); }
     this.loading(now, active, dt, s); if (hit('tackle')) s.t++; if (hit('trick')) s.k++;
     this.was = now;
-    if (g) { const start = !!g.buttons[9]?.pressed, menu = start && !this.pads.start; this.pads.start = start; if (menu) this.onMenu?.(); }      // „Start“/„Options“ öffnet die Pause; geschlossen wird sie in menu()
+    if (g) { this.pads.a = !!g.buttons[0]?.pressed; this.pads.b = !!g.buttons[1]?.pressed; for (const [n, i] of SIDES) this.pads[n] = !!g.buttons[i]?.pressed; const start = !!g.buttons[9]?.pressed, menu = start && !this.pads.start; this.pads.start = start; if (menu) this.onMenu?.(); }      // „Start“/„Options“ öffnet die Pause; geschlossen wird sie in menu()
     return { target, tap, usesPad: padUsed };
   }
 
@@ -149,8 +151,8 @@ export class Input {
     s.pp = this.power; s[l.k === 'pass' ? 'p' : 'hp']++; this.load = null;
   }
 
-  /** Menübedienung per Controller. */
-  menu(buttons, back) {
+  /** Menübedienung per Controller. side(Richtung, hintere Taste): Schultertasten, zum Beispiel für Reiter */
+  menu(buttons, back, side) {
     this.hits = {}; this.load = null; this.touch?.clear();
     const g = this.pad(), c = this.capture; if (!g) return;
     if (c) {                                                                // neue Controller-Taste wird gesucht
@@ -166,6 +168,7 @@ export class Input {
     const once = (n, v) => { const r = v && !this.pads[n]; this.pads[n] = v; return r; }, b = i => !!g.buttons[i]?.pressed;
     if (once('start', b(9))) { this.onMenu?.(); return; }
     if (once('b', b(1))) back?.();
+    for (const [n, i, d, far] of SIDES) if (once(n, b(i))) side?.(d, far);
     if (!buttons.length) return;
     const move = (once('down', b(13) || g.axes[1] > 0.6) ? 1 : 0) - (once('up', b(12) || g.axes[1] < -0.6) ? 1 : 0) + (once('right', b(15)) ? 1 : 0) - (once('left', b(14)) ? 1 : 0);
     if (move) { this.focus = (Math.max(0, buttons.indexOf(document.activeElement)) + move + buttons.length) % buttons.length; buttons[this.focus].focus(); }

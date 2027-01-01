@@ -6,9 +6,9 @@ import { stepPlayer, emptyInput } from './player.js';
 
 /** Besondere Tore, Reihenfolge ist Teil des Netzwerkformats (vierter Wert im Ereignis „goal“, dazu 10 × Entfernung in m). */
 export const GOALS = ['', 'Golden Goal', 'Freistoß', 'Elfmeter', 'Kopfball', 'Fernschuss', 'Hammer', 'Innenpfosten', 'Kurz vor Schluss'];
-export const LONG = 7.5, SHORT = 5.2;                         // Dauer in s: mit Wiederholung und ohne
+export const LONG = 9.8, SHORT = 7.2;                         // Dauer der Torszene in s: Jedes Tor wird wiederholt, besondere aus zwei Blickwinkeln
 
-/** Was war an diesem Tor besonders? 0 = nichts, dann gibt es keine Wiederholung. */
+/** Was war an diesem Tor besonders? 0 = nichts, dann ist die Wiederholung kürzer. */
 export function rate(m, by, team) {
   const s = m.shot, fresh = s && s.by === by && m.time - s.t < 3.5, lead = Math.abs(m.sc[0] - m.sc[1]);
   if (m.ot) return 1;
