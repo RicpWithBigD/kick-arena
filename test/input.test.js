@@ -46,7 +46,7 @@ test('Touch: Stick, Sprint, kurze Tipper und Effet', t => {
   const { i, read } = setup(t), h = i.touch = new Touch(); read(); h.press('shoot'); h.lift('shoot'); read(); read(); assert.equal(i.state.sh, 0, 'ohne Touch-Modus wirkungslos');
   h.enable(true); h.clear(); h.move(0.1, 0); read(); assert.equal(i.state.x, 0, 'Ruhezone'); assert.equal(i.state.z, 0);
   h.move(0, 1); read(); assert.ok(Math.abs(i.state.x - 1) < 1e-9, 'nach oben = Blickrichtung'); assert.equal(i.state.s, 0); h.move(1.5, 0); read(); assert.ok(Math.abs(i.state.z - 1) < 1e-9); assert.equal(i.state.s, 1);
-  h.press('pass'); h.lift('pass'); h.press('tackle'); h.lift('tackle'); read(); read(); assert.deepEqual([i.state.p, i.state.t], [1, 1]);
+  h.press('pass'); h.lift('pass'); read(); read(); h.press('tackle'); h.lift('tackle'); read(); read(); assert.deepEqual([i.state.p, i.state.t], [1, 1]);
   h.press('curve'); h.press('shoot'); for (let n = 0; n < 30; n++) read(); assert.ok(i.charge > 0.4); h.lift('shoot'); read(); assert.deepEqual([i.state.sh, i.state.fs, h.curve], [1, 1, false]);
   h.press('shoot'); read(); h.lift('shoot'); read(); assert.deepEqual([i.state.sh, i.state.fs, i.state.m], [2, 0, 0]);
 });

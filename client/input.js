@@ -1,14 +1,19 @@
 // Tastatur, Maus und Controller mit freier Belegung. Erzeugt Eingaben im Format von shared/player.js.
 import { emptyInput } from '../shared/player.js';
 import { clamp } from '../shared/core.js';
+import { GENTLE } from './touch.js';
 
 /** Aktion: [Name, Standardtasten (zwei Plätze), Controller-Taste]. M0/M1/M2 = linke/mittlere/rechte Maustaste. */
 export const ACTIONS = {
   up: ['Nach vorn', ['KeyW', 'ArrowUp']], down: ['Zurück', ['KeyS', 'ArrowDown']], left: ['Links', ['KeyA', 'ArrowLeft']], right: ['Rechts', ['KeyD', 'ArrowRight']],
-  sprint: ['Sprint', ['ShiftLeft', 'ShiftRight'], 5], shoot: ['Schuss (halten)', ['M0', 'Space'], 2], pass: ['Pass', ['M2', 'KeyE'], 0], tackle: ['Tackling', ['KeyQ', ''], 1],
+  sprint: ['Sprint', ['ShiftLeft', 'ShiftRight'], 5], shoot: ['Schuss (halten)', ['M0', 'Space'], 2], pass: ['Pass (halten)', ['M2', 'KeyE'], 0], tackle: ['Tackling', ['KeyQ', ''], 1],
   trick: ['Trick', ['KeyF', 'M1'], 3], curve: ['Effet (mit Schuss)', ['KeyR', ''], 4], ask: ['Pass anfordern', ['KeyC', ''], 7],
+  high: ['Hoher Pass (halten)', ['KeyV', ''], 6], close: ['Enge Ballführung (halten)', ['KeyX', 'IntlBackslash'], 10],
 };
 const NAMES = Object.keys(ACTIONS), PADS = NAMES.filter(a => ACTIONS[a].length > 2);
+const ADDED = ['high', 'close'];                             // später dazugekommen: fehlen in älteren gespeicherten Belegungen
+/** Passstärke: nach PASS_TIME Sekunden voll, ein kurzes Antippen ist der schwächste Pass. PASS_FULL in shared/fair.js muss dazu passen. */
+export const PASS_TIME = 0.7, TAP = 0.08;
 // Strg, Alt und die Windows-Taste lösen im Browser Kurzbefehle aus (Strg+W schließt den Tab), Esc öffnet das Menü.
 const BLOCKED = /^(Control|Alt|Meta|OS|ContextMenu|F\d|Escape|Print|Caps|NumLock|Scroll|Unidentified|$)/, PAD_BLOCKED = [8, 9, 16];
 const KEY_NAMES = { Space: 'Leertaste', ShiftLeft: 'Shift links', ShiftRight: 'Shift rechts', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Enter: 'Enter', Tab: 'Tab', Backspace: 'Rücktaste', Delete: 'Entf', Insert: 'Einfg', Home: 'Pos1', End: 'Ende', PageUp: 'Bild ↑', PageDown: 'Bild ↓', M0: 'Linksklick', M1: 'Mausrad', M2: 'Rechtsklick' };
@@ -21,15 +26,16 @@ export function cleanBinds(raw) {
   const std = defaultBinds(), out = { keys: {}, pad: {} }, seen = new Set(), pads = new Set();
   const ok = c => typeof c === 'string' && c.length < 24 && !BLOCKED.test(c) && !seen.has(c) && !!seen.add(c);
   if (!raw || typeof raw !== 'object' || !raw.keys || typeof raw.keys !== 'object') return std;
-  for (const a of NAMES) { const l = Array.isArray(raw.keys[a]) ? raw.keys[a] : std.keys[a]; out.keys[a] = [0, 1].map(i => (ok(l[i]) ? l[i] : '')); }
-  for (const a of PADS) { const b = raw.pad?.[a]; out.pad[a] = Number.isInteger(b) && b >= 0 && b < 16 && !PAD_BLOCKED.includes(b) && !pads.has(b) ? b : -1; if (out.pad[a] >= 0) pads.add(b); }
+  const known = (a, o) => (a in (o || {}) ? 0 : 1), old = o => (x, y) => known(x, o) - known(y, o);      // neue Aktionen kommen zuletzt dran: Sie nehmen einer eigenen Belegung nie die Taste weg
+  for (const a of [...NAMES].sort(old(raw.keys))) { const l = Array.isArray(raw.keys[a]) ? raw.keys[a] : std.keys[a]; out.keys[a] = [0, 1].map(i => (ok(l[i]) ? l[i] : '')); }
+  for (const a of [...PADS].sort(old(raw.pad))) { const b = raw.pad && !(a in raw.pad) && ADDED.includes(a) ? std.pad[a] : raw.pad?.[a]; out.pad[a] = Number.isInteger(b) && b >= 0 && b < 16 && !PAD_BLOCKED.includes(b) && !pads.has(b) ? b : -1; if (out.pad[a] >= 0) pads.add(b); }
   return out;
 }
 
 export class Input {
   constructor(canvas, binds) {
     this.binds = cleanBinds(binds); this.layout = null; this.touch = null; this.capture = null; this.held = {}; this.swallow = 0;
-    this.keys = {}; this.hits = {}; this.was = {}; this.state = emptyInput(); this.charge = 0; this.mouse = { x: 0, y: 0, used: 0 }; this.pan = { x: 0, y: 0 }; this.onMenu = null; this.pads = {}; this.focus = 0; this.lock = null;
+    this.keys = {}; this.hits = {}; this.was = {}; this.state = emptyInput(); this.charge = 0; this.load = null; this.mouse = { x: 0, y: 0, used: 0 }; this.pan = { x: 0, y: 0 }; this.onMenu = null; this.pads = {}; this.focus = 0; this.lock = null;
     addEventListener('keydown', e => {
       if (this.capture) { e.preventDefault(); if (!e.repeat) this.caught(e.code); return; }
       if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
@@ -37,7 +43,7 @@ export class Input {
       if (this.playing && !e.ctrlKey && !e.metaKey && !e.altKey && NAMES.some(a => this.binds.keys[a].includes(e.code))) e.preventDefault();
       if (e.code === 'Escape') this.onMenu?.();
     });
-    addEventListener('keyup', e => { this.keys[e.code] = 0; }); addEventListener('blur', () => { this.keys = {}; this.hits = {}; this.charge = 0; });
+    addEventListener('keyup', e => { this.keys[e.code] = 0; }); addEventListener('blur', () => { this.keys = {}; this.hits = {}; this.charge = 0; this.load = null; });
     addEventListener('mousedown', e => { if (!this.capture) return; e.preventDefault(); e.stopPropagation(); this.swallow = performance.now(); this.caught('M' + e.button); }, true);
     addEventListener('click', e => { if (this.swallow && performance.now() - this.swallow < 800) { e.preventDefault(); e.stopPropagation(); } this.swallow = 0; }, true);
     canvas.addEventListener('mousedown', e => { this.keys['M' + e.button] = this.hits['M' + e.button] = 1; e.preventDefault(); }); addEventListener('mouseup', e => { this.keys['M' + e.button] = 0; });
@@ -95,7 +101,9 @@ export class Input {
   get padType() { const g = this.pad(); return !g ? '' : /054c|dualsense|dualshock|playstation|wireless controller/i.test(g.id) ? 'ps' : 'xb'; }
 
   /** Neues Match: Zähler zurücksetzen, damit alte Tastendrücke nicht nachwirken. */
-  reset() { this.touch?.clear(); this.state = emptyInput(); this.charge = 0; this.lock = null; this.hits = {}; this.was = { shoot: 1, pass: 1, tackle: 1, trick: 1 }; }
+  reset() { this.touch?.clear(); this.state = emptyInput(); this.charge = 0; this.load = null; this.lock = null; this.hits = {}; this.was = { shoot: 1, pass: 1, high: 1, tackle: 1, trick: 1 }; }
+  /** Aufgeladene Passstärke 0 bis 1, null = es wird kein Pass vorbereitet. load: { k: 'pass' | 'high', t: Sekunden } */
+  get power() { return this.load ? clamp((this.load.t - TAP) / (PASS_TIME - TAP), 0, 1) : null; }
 
   /** fwd: Blickrichtung der Kamera als [x, z]; aim(): Zielpunkt der Maus; along(Zug, Kraft): Zielpunkt beim Ziehen vom Schussknopf */
   read(dt, fwd, active, aim, along) {
@@ -104,38 +112,46 @@ export class Input {
     const finger = this.touch?.active ? this.touch.frame() : null;
     const on = a => !!finger?.[a] || this.binds.keys[a].some(c => c && k[c]) || (!!g && this.binds.pad[a] >= 0 && !!g.buttons[this.binds.pad[a]]?.pressed);
     let x = on('right') - on('left'), y = on('up') - on('down');
-    const sprint = on('sprint'), curve = on('curve'), ask = on('ask'), now = { shoot: on('shoot'), pass: on('pass'), tackle: on('tackle'), trick: on('trick') };
-    this.pan.x = this.pan.y = 0; let padUsed = false;
+    const sprint = on('sprint'), curve = on('curve'), ask = on('ask'), now = { shoot: on('shoot'), pass: on('pass'), high: on('high'), tackle: on('tackle'), trick: on('trick') };
+    this.pan.x = this.pan.y = 0; let padUsed = false, soft = on('close');
     if (g) {
       const stick = (i, j) => { const a = clamp(g.axes[i], -1, 1), b = clamp(g.axes[j], -1, 1), m = Math.hypot(a, b); if (m < 0.17) return [0, 0]; const f = Math.min(1, (m - 0.17) / 0.78) / m; return [a * f, b * f]; };
       const [ax, ay] = stick(0, 1), [rx, ry] = g.axes.length > 3 ? stick(2, 3) : [0, 0];
-      if (ax || ay) { x = ax; y = -ay; padUsed = true; } this.pan.x = rx; this.pan.y = -ry;
+      if (ax || ay) { x = ax; y = -ay; padUsed = true; soft ||= Math.hypot(ax, ay) < GENTLE; } this.pan.x = rx; this.pan.y = -ry;
       padUsed ||= g.buttons.some(q => q.pressed);
     }
-    if (finger) { if (this.touch.x || this.touch.y) { x = this.touch.x; y = this.touch.y; } this.mouse.used = 0; }
+    if (finger) { if (this.touch.x || this.touch.y) { x = this.touch.x; y = this.touch.y; soft ||= Math.hypot(x, y) < GENTLE; } this.mouse.used = 0; }
     if (padUsed) { this.mouse.used = 0; this.touch?.enable(false); }
     const byMouse = this.mouse.used > 0;
     const len = Math.hypot(x, y); if (len > 1) { x /= len; y /= len; }
     if (!active) { x = y = 0; }
     const right = [-fwd[1], fwd[0]];
-    s.x = fwd[0] * y + right[0] * x; s.z = fwd[1] * y + right[1] * x; s.s = sprint && active ? 1 : 0; s.rq = ask && active ? 1 : 0;
+    s.x = fwd[0] * y + right[0] * x; s.z = fwd[1] * y + right[1] * x; s.s = sprint && active ? 1 : 0; s.rq = ask && active ? 1 : 0; s.c = soft && active && !(sprint && !on('close')) ? 1 : 0;
     const pull = finger && active && along ? this.touch.pull : null, target = byMouse ? aim() : pull ? along(pull, Math.max(0.2, this.charge)) : finger && active ? this.touch.aim : null;
     // Nach einem gezogenen Schuss bleibt das Ziel kurz stehen: Sonst ginge es verloren, wenn genau diese Eingabe nicht gesendet wird.
-    if (!active || pull || byMouse || now.pass || (now.shoot && !this.was.shoot) || (this.lock && (this.lock.t -= dt) <= 0)) this.lock = null;
+    if (!active || pull || byMouse || now.pass || now.high || (now.shoot && !this.was.shoot) || (this.lock && (this.lock.t -= dt) <= 0)) this.lock = null;
     const point = target || this.lock?.p; s.m = point ? 1 : 0; if (point) { s.tx = point.x; s.ty = point.y; s.tz = point.z; }
     const hit = n => now[n] && !this.was[n] && active, tap = (now.shoot && !this.was.shoot) || !!finger?.skip;            // tap: auch außerhalb des Spiels, z. B. zum Überspringen der Wiederholung
     if (!active) this.charge = 0;
     else if (now.shoot && !(this.was.shoot && !this.charge)) this.charge = Math.min(1, this.charge + dt / 0.9);
     else if (this.was.shoot && this.charge) { s.sh++; s.pw = Math.max(0.2, this.charge); s.fs = curve ? (x < -0.25 ? -1 : x > 0.25 ? 1 : (target ? Math.sign(this.mouse.x) || 1 : 1)) : 0; this.charge = 0; if (pull) this.lock = { p: target, t: 0.3 }; if (finger) this.touch.fired(); }
-    if (hit('pass')) s.p++; if (hit('tackle')) s.t++; if (hit('trick')) s.k++;
+    this.loading(now, active, dt, s); if (hit('tackle')) s.t++; if (hit('trick')) s.k++;
     this.was = now;
     if (g) { const start = !!g.buttons[9]?.pressed, menu = start && !this.pads.start; this.pads.start = start; if (menu) this.onMenu?.(); }      // „Start“/„Options“ öffnet die Pause; geschlossen wird sie in menu()
     return { target, tap, usesPad: padUsed };
   }
 
+  /** Flacher und hoher Pass: Drücken lädt, Loslassen spielt ab. Schuss, Tackling oder der andere Pass brechen ab, ebenso jede Unterbrechung des Spiels. */
+  loading(now, active, dt, s) {
+    for (const k of ['pass', 'high']) if (now[k] && !this.was[k] && active) this.load = { k, t: 0 };
+    const l = this.load; if (!l) return; if (!active || (now.shoot && !this.was.shoot) || (now.tackle && !this.was.tackle)) { this.load = null; return; }
+    if (now[l.k]) { l.t = Math.min(PASS_TIME, l.t + dt); return; }
+    s.pp = this.power; s[l.k === 'pass' ? 'p' : 'hp']++; this.load = null;
+  }
+
   /** Menübedienung per Controller. */
   menu(buttons, back) {
-    this.hits = {}; this.touch?.clear();
+    this.hits = {}; this.load = null; this.touch?.clear();
     const g = this.pad(), c = this.capture; if (!g) return;
     if (c) {                                                                // neue Controller-Taste wird gesucht
       const i = g.buttons.findIndex((b, j) => b.pressed && !this.held[j]); g.buttons.forEach((b, j) => { if (!b.pressed) this.held[j] = false; });
@@ -158,7 +174,7 @@ export class Input {
 
   help() {
     const t = this.padType, l = a => this.label(a), move = ['up', 'left', 'down', 'right'].map(a => this.key(a));
-    const rest = [[l('shoot') + ' halten', 'Schuss'], [l('pass'), 'Pass'], [l('tackle'), 'Tackling'], [l('trick'), 'Trick'], [l('curve') + ' + Schuss', 'Effet'], [l('ask'), 'Pass anfordern']];
+    const rest = [[l('shoot') + ' halten', 'Schuss'], [l('pass') + ' halten', 'Pass'], [l('high') + ' halten', 'Hoher Pass'], [l('tackle'), 'Tackling'], [l('trick') + ' + Richtung', 'Trick'], [l('close') + ' halten', 'Eng führen'], [l('curve') + ' + Schuss', 'Effet'], [l('ask'), 'Pass anfordern']];
     if (t) return [['Stick', 'Bewegen'], [l('sprint'), 'Sprint'], ...rest, [t === 'ps' ? 'Options' : 'Start', 'Menü']];
     return [[move.join(move.every(m => m.length === 1) ? '' : ' '), 'Bewegen'], [l('sprint'), 'Sprint'], ['Maus', 'Zielen'], ...rest, ['Esc', 'Menü']];
   }

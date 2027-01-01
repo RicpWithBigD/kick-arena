@@ -22,7 +22,7 @@ function setup(m) {
   const s = m.p[d.sh], k = m.p[1 - d.sh], g = m.g[1], a = Math.atan2(L - bx, -bz);
   Object.assign(s, { off: 0, x: bx - Math.sin(a) * 1.3, z: bz - Math.cos(a) * 1.3, ry: a, vx: 0, vz: 0, stun: 0, kcd: 0, act: 0, actT: 0, want: null, ai: {} });
   Object.assign(k, { off: 2, x: L + 5, z: 0, vx: 0, vz: 0, act: 0, actT: 0 });      // steht als Torwart im Tor
-  resetKeeper(g); g.x = L - 0.6; g.human = k.bot ? -1 : 1 - d.sh; g.last = k.i.sh + k.i.p + k.i.t + k.i.k;
+  resetKeeper(g); g.x = L - 0.6; g.human = k.bot ? -1 : 1 - d.sh; g.last = k.i.sh + k.i.p + k.i.t + k.i.k + k.i.hp;
   // Mauer: drei Dummys, etwas zur kurzen Ecke versetzt
   const side = bz === 0 ? (Math.floor(d.turn / 2) % 2 ? 1 : -1) : Math.sign(bz), wx = bx + Math.sin(a) * 6.5, wz = bz + Math.cos(a) * 6.5 + side * 0.7;
   d.wall = [-1, 0, 1].map(n => [Math.round((wx - Math.cos(a) * n * 0.62) * 100) / 100, Math.round((wz + Math.sin(a) * n * 0.62) * 100) / 100]);
@@ -49,7 +49,7 @@ export const duelGoal = m => finish(m, true);
 export function stepDuel(m, dt) {
   const d = m.duel, s = m.p[d.sh], b = m.b;
   d.t -= dt;
-  if (d.st === 'prep') { s.last.sh = s.i.sh; s.last.p = s.i.p; if (d.t <= 0) { d.st = 'aim'; d.t = AIM_TIME; d.kicks = m.kicks; m.emit('whistle', -1); } return; }
+  if (d.st === 'prep') { s.last.sh = s.i.sh; s.last.p = s.i.p; s.last.hp = s.i.hp; if (d.t <= 0) { d.st = 'aim'; d.t = AIM_TIME; d.kicks = m.kicks; m.emit('whistle', -1); } return; }
   if (d.st === 'aim') {
     if (s.bot && d.t < AIM_TIME - 1.6 && !d.shotBy) { d.shotBy = 1; aimAtGoal(m, s, LEVELS[m.level], 0.74 + m.rng() * 0.12); s.i.fs = m.rng() < 0.6 ? -Math.sign(s.i.tz) : 0; }
     if (m.kicks > d.kicks) { d.st = 'flight'; d.t = 3.2; } else if (d.t <= 0) finish(m, false);

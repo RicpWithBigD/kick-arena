@@ -74,6 +74,7 @@ export class World {
     this.buildTrail(); this.buildConfetti(); this.stage = new Stage(this);
     this.aim = new THREE.Group(); const am = new THREE.MeshBasicMaterial({ color: 0xffd23e, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthTest: false, toneMapped: false });
     this.aim.add(new THREE.Mesh(new THREE.RingGeometry(0.3, 0.37, 40), am), new THREE.Mesh(new THREE.CircleGeometry(0.06, 16), am)); this.aim.children.forEach(m => { m.renderOrder = 4; }); this.scene.add(this.aim);
+    this.drop = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.52, 40), am.clone()); this.drop.material.color.set(0xffffff); this.drop.rotation.x = -Math.PI / 2; this.drop.renderOrder = 3; this.drop.visible = false; this.scene.add(this.drop);      // hier kommt ein hoher Ball herunter
     // Ring unter der eigenen Figur: Der helle Bogen ist die Ausdauer (vorn beginnend), die Spitze zeigt die Laufrichtung.
     this.marker = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 2.4).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, uniforms: { uSt: { value: 1 }, uNear: { value: new THREE.Vector2(-1, 0) }, uWay: { value: new THREE.Vector2(1, 0) }, uCol: { value: new THREE.Color(0xc8ff3d) }, uTime: { value: 0 } },
       vertexShader: 'varying vec2 vP; void main(){ vP = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
@@ -140,7 +141,7 @@ export class World {
   /** Umgebungslicht und Spiegelungen kommen aus dem Stadion selbst (Flutlicht, Himmel, Rasen, Ränge), einmal je Stadion aufgenommen. */
   reflect() {
     if (this.cold === 1) return; if (!this.cold) this.order();      // erst in prepare() · neue Kulisse: gleich mit anfordern, nicht erst nach der Aufnahme
-    const s = this.scene, keep = [...this.bodies().map(f => f.root), ...(this.stage.ball ? [this.stage.ball, this.stage.trophy] : []), this.ball, this.shade, this.marker, this.aim, this.way, this.guilty, this.trail, this.confMesh, this.props.root], was = keep.map(o => o.visible), old = this.envMap, i = s.environmentIntensity, gen = new THREE.PMREMGenerator(this.renderer);
+    const s = this.scene, keep = [...this.bodies().map(f => f.root), ...(this.stage.ball ? [this.stage.ball, this.stage.trophy] : []), this.ball, this.shade, this.marker, this.aim, this.drop, this.way, this.guilty, this.trail, this.confMesh, this.props.root], was = keep.map(o => o.visible), old = this.envMap, i = s.environmentIntensity, gen = new THREE.PMREMGenerator(this.renderer);
     keep.forEach(o => { o.visible = false; }); this.stadium.mirror(true); s.environment = null; this.order(this.blank ??= new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType })); if (!this.cold) this.envMap = gen.fromScene(s, 0, 0.5, 400, { position: new THREE.Vector3(0, 2.2, 0) }); s.environment = this.envMap?.texture ?? null; s.environmentIntensity = i; keep.forEach((o, j) => { o.visible = was[j]; }); this.stadium.mirror(false); gen.dispose(); if (!this.cold) old?.dispose();
   }
 
@@ -283,6 +284,8 @@ export class World {
     const me = v.p[this.me]; this.marker.visible = !!me && !me.off && !v.set && !this.closeup; if (me) { const u = this.marker.material.uniforms, c = this.camera.position, d = Math.hypot(c.x - me.x, c.z - me.z) || 1; this.marker.position.x = me.x; this.marker.position.z = me.z; u.uSt.value = me.st ?? 1; u.uNear.value.set((c.x - me.x) / d, (c.z - me.z) / d); u.uWay.value.set(Math.sin(me.ry), Math.cos(me.ry)); u.uTime.value = this.time; }
   }
 
+  /** Landepunkt eines hohen Balls (l aus landing(), null = keiner): wird enger, je näher der Ball kommt. */
+  showDrop(l) { this.drop.visible = !!l; if (!l) return; this.drop.position.set(l.x, 0.035, l.z); this.drop.scale.setScalar(0.8 + clamp(l.t, 0, 2) * 0.75); this.drop.material.opacity = clamp(1 - l.t * 0.3, 0.35, 0.9); }
   /** a.from gesetzt: am Handy frei gezielt. Der Pfeil liegt genau auf der Schussrichtung, wird mit der Kraft länger und zeigt vorn die mögliche Streuung. */
   showAim(a) {
     const w = this.way, o = a?.from; w.visible = !!o;

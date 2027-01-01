@@ -1,5 +1,5 @@
 // Ansichten des Trainings: Menü, Übung im Einzelnen, Anzeige beim Üben, Ergebnis. Ablauf: drills.js, Regeln: shared/training.js.
-import { CATS, DRILLS, KEEPERS, MEDALS, OPEN, RATINGS, REWARD, SPOTS, drillOf, medalOf, overview } from '../shared/training.js';
+import { CATS, DRILLS, KEEPERS, MEDALS, OPEN, RATINGS, REWARD, SPOTS, TASKS, drillOf, medalOf, overview } from '../shared/training.js';
 import { HIT } from '../shared/drill.js';
 import { ACHIEVEMENTS } from '../shared/progress.js';
 import { esc } from './views.js';
@@ -34,7 +34,8 @@ export function infoView(tr, id, how, note) {
 }
 const howView = how => `<ul class="how">${how.map(([k, t]) => `<li><kbd>${esc(k)}</kbd>${esc(t)}</li>`).join('')}</ul>`;
 const pick = (name, list, on) => `<div class="seg">${list.map((t, i) => `<button data-a="trainSet:${name}.${i}" class="${i === on ? 'on' : ''}" aria-pressed="${i === on}">${t}</button>`).join('')}</div>`;
-export const optsView = o => `<h3>Situation</h3>${pick('spot', SPOTS.map(s => s[0]), o.spot)}<h3>Torwart</h3>${pick('keeper', KEEPERS, o.keeper)}${o.spot === SPOTS.length - 1 ? '' : `<h3>Mauer</h3>${pick('men', ['Keine', '1', '2', '3', '4', '5'], o.men)}`}${o.spot ? '' : `<h3>Mitspieler</h3>${pick('mate', ['Allein', 'Mit Anspielpartner'], o.mate)}`}`;
+const themes = o => `<h3>Thema</h3>${pick('task', TASKS.map(t => t[0]), o.task || 0)}${o.task ? `<p class="soft">${TASKS[o.task][1]}.</p>` : ''}`;
+export const optsView = o => o.task ? themes(o) + `<h3>Torwart</h3>${pick('keeper', KEEPERS, o.keeper)}` : `${themes(o)}<h3>Situation</h3>${pick('spot', SPOTS.map(s => s[0]), o.spot)}<h3>Torwart</h3>${pick('keeper', KEEPERS, o.keeper)}${o.spot === SPOTS.length - 1 ? '' : `<h3>Mauer</h3>${pick('men', ['Keine', '1', '2', '3', '4', '5'], o.men)}`}${o.spot ? '' : `<h3>Mitspieler</h3>${pick('mate', ['Allein', 'Mit Anspielpartner'], o.mate)}`}`;
 export const freeView = (o, how) => `${pic(OPEN.id)}<div class="fopts">${optsView(o)}</div><div class="finfo"><h2>${OPEN.name}</h2><p>${OPEN.text}</p><p class="soft">${OPEN.how} Hier gibt es keine Punkte und keine Belohnung.</p>${howView(how)}<button class="primary go" data-a="trainGo:${OPEN.id}">Platz betreten</button></div>`;
 
 // ---------- Beim Üben ----------
@@ -56,10 +57,10 @@ export const timeFor = (def, k) => def.par * 1000 / def.medals[k - 1];
 /** Was gerade zu tun ist. key: Beschriftungen der Tasten { shoot, pass, ask }, touch: Bedienung per Finger */
 export function taskLine(d, def, key, touch) {
   if (d.st === 'result' || d.st === 'end') return ''; const t = d.aim ? ` · ${Math.ceil(d.aim)} s` : '';
-  if (def.kind === 'open') return '';
+  if (def.kind === 'open') return TASKS[d.open?.task || 0][1];
   if (def.kind === 'save') return d.st === 'prep' ? (touch ? 'Stick bewegt, „Hechten“ springt (hoch oder flach mit dem Stick)' : `Bewegen und mit ${key.shoot} hechten, ${key.up} hoch, ${key.down} flach`) : '';
   if (def.kind === 'run') return d.gate >= d.gates.length ? 'Jetzt ins Tor schießen!' : ''; if (d.st !== 'go') return '';
-  if (def.kind === 'gate') return `Pass durch das leuchtende Tor${t}`; if (def.kind === 'mate') return `Pass zum markierten Mitspieler${t}`;
+  if (def.kind === 'gate') return `Pass durch das leuchtende Tor, weiter weg heißt länger halten${t}`; if (def.kind === 'mate') return `Pass zum markierten Mitspieler${t}`;
   return (d.on >= 0 ? 'Triff das leuchtende Feld' : 'Schieß ins Tor') + t;
 }
 

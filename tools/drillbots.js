@@ -1,6 +1,7 @@
 // Künstliche Spieler für die Trainingsübungen: für Tests und zum Festlegen der Medaillen. Sie geben Eingaben wie ein Mensch, mit Reaktionszeit und Zielfehler.
 import { L, clamp } from '../shared/core.js';
 import { createMatch, setInput, stepMatch, snapshot } from '../shared/match.js';
+import { powerFor } from '../shared/kick.js';
 import { ZONES, drillOf, drillRoster, createTape } from '../shared/training.js';
 import { createRng } from '../shared/core.js';
 
@@ -34,7 +35,7 @@ function think(m, s, tick) {
   if (def.kind === 'gate' || def.kind === 'mate') {
     const q = def.kind === 'mate' ? m.p[d.q] : null, [a, c, e, f] = q ? [q.x, q.z, q.x, q.z] : d.gates[0]; let tx = (a + e) / 2, tz = (c + f) / 2; if (!s.done && b.own === 0) {
       if (def.runs) { const T = 1, zz = q.z + q.vz * T * 0.85, clear = def.wall.every(([wx, wz]) => { const k = (wx - b.x) / (q.x - b.x); return Math.abs(b.z + (zz - b.z) * k - wz) > 0.75; }); if (!clear && since < 6) return; }
-      s.done = 1; i.p++; Object.assign(i, { tx, tz: tz + s.err[0] * 0.5, ty: 0, pw: 0 }); } return;
+      s.done = 1; i.p++; Object.assign(i, { tx, tz: tz + s.err[0] * 0.5, ty: 0, pw: 0, pp: clamp(powerFor(Math.hypot(tx - b.x, tz - b.z), false) + s.err[1] * 0.16, 0, 1) }); } return;
   }
   if (s.done) return; if (near > 1.4 && m.ph === 'play') return go(b.x, b.z); s.done = 1;
   if (!g.off && def.kind === 'shot') s.side = Math.sign((b.z + (g.z - b.z) * (L - b.x) / Math.max(1, g.x - b.x)) * -1) || s.side;      // Lücke neben dem Torwart

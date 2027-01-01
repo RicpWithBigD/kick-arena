@@ -30,7 +30,7 @@ test('Kurzer Wisch zwischen zwei Bildern zählt, Tippen zielt wie bisher, Zurüc
   const { i, h, read } = setup(t); h.press('shoot'); h.drag(-40, 40); h.lift('shoot'); read(); read(); assert.deepEqual([i.state.sh, i.state.m], [1, 1]); assert.ok(i.state.tz < 0);
   for (let k = 0; k < 25; k++) read(); h.press('shoot'); h.drag(5, 3); read(); h.lift('shoot'); read(); assert.deepEqual([i.state.sh, i.state.m], [2, 0], 'Zittern ist kein Zielen');
   h.press('shoot'); h.drag(50, 0); read(); assert.equal(i.state.m, 1); h.drag(3, 0); read(); assert.equal(i.state.m, 0); h.lift('shoot'); read(); assert.equal(i.state.sh, 3);
-  h.press('shoot'); h.drag(0, 50); h.lift('shoot'); read(); read(); h.press('pass'); read(); assert.deepEqual([i.state.p, i.state.m], [1, 0], 'der Pass danach folgt wieder dem Stick');
+  h.press('shoot'); h.drag(0, 50); h.lift('shoot'); read(); read(); h.press('pass'); read(); h.lift('pass'); read(); assert.deepEqual([i.state.p, i.state.m], [1, 0], 'der Pass danach folgt wieder dem Stick');
 });
 test('Szene, Pause und Duell: kein hängender Zug', t => {
   const { i, h, read } = setup(t); h.press('shoot'); h.drag(0, 50); read(); h.hide(true); assert.equal(h.pull, null); read(1 / 60, false); assert.deepEqual([i.state.sh, i.state.m], [0, 0]); h.hide(false);

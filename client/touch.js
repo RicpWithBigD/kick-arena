@@ -3,6 +3,8 @@
 // ziehen gibt die Richtung frei vor. Beim eigenen Schuss im Duell verschiebt der Stick einen Zielpunkt im Tor.
 import { L, W, GW, GH, clamp } from '../shared/core.js';
 
+export const GENTLE = 0.62;                                    // bis zu diesem Ausschlag führt der Stick den Ball eng
+
 /** Handy oder Tablet: Bedienung hauptsächlich mit dem Finger. Steuert Grafikstufe und Tonmischung. */
 export const isPhone = (mm, nav) => { const m = q => !!mm?.(q).matches; return m('(hover: none) and (pointer: coarse)') || (nav?.maxTouchPoints > 0 && (m('(pointer: coarse)') || /Android|iPhone|iPad|Mobile/i.test(nav.userAgent || ''))); };      // manche Android-Geräte melden fälschlich eine Maus
 export const phone = isPhone(globalThis.matchMedia?.bind(globalThis), globalThis.navigator);
@@ -68,7 +70,7 @@ export class Touch {
   get aim() { return this.mode === 'shooter' ? this.goal : null; }
 
   // ---------- Zustand, ohne Browser testbar ----------
-  clear() { this.x = this.y = 0; this.sprint = false; this.down = {}; this.hits = {}; this.held = {}; this.finger = null; this.pull = this.from = null; if (this.base) this.draw(); }
+  clear() { this.x = this.y = 0; this.sprint = false; this.down = {}; this.hits = {}; this.held = {}; this.finger = null; this.pull = this.from = null; this.load = ''; if (this.base) this.draw(); }
   move(x, y) { const d = Math.hypot(x, y); this.far = d > SPRINT; if (!this.far) this.tame = false; this.sprint = this.far && !this.tame; if (d < DEAD) { this.x = this.y = 0; return; } const k = Math.min(1, (d - DEAD) / (1 - DEAD)) / d; this.x = x * k; this.y = y * k; if (this.mode === 'shooter') { this.goal.z = this.x * (GW + 0.4); this.goal.y = GH / 2 + this.y * (GH / 2 + 0.2); if (this.goal.y < 0.3) this.goal.y = 0.3; } }
   /** Zug vom Schussknopf in Pixeln (y nach oben). Der Stick bleibt davon unberührt. Im Duell gilt weiter der Zielpunkt. */
   drag(x, y) { if (this.mode === 'shooter' || this.mode === 'keeper') return; const d = Math.hypot(x, y); if (d >= (this.pull ? BACK : PULL)) this.pull = { x: x / d, y: y / d }; else this.pull = null; }
@@ -80,9 +82,14 @@ export class Touch {
   /** Nach einem Schuss sind Effet und Zielrichtung verbraucht. Bis dahin bleibt die Richtung auch nach dem Loslassen erhalten. */
   fired() { this.curve = false; this.pull = null; if (this.root) this.draw(); }
 
+  /** Ladeanzeige direkt am Passknopf */
+  loaded(k = '', v = 0) { this.load = k; if (!this.root) return; for (const b of this.buttons) if (b.dataset.t === 'pass' || b.dataset.t === 'high') { const on = b.dataset.t === k; b.classList.toggle('load', on); if (on) b.style.setProperty('--load', `${Math.round(v * 360)}deg`); } }
+  /** Rechteck um alle sichtbaren Knöpfe rechts, damit andere Anzeigen ausweichen können */
+  area() { const l = (this.buttons || []).filter(b => b.dataset.t !== 'menu' && b.offsetParent).map(b => b.getBoundingClientRect()); return l.length ? { left: Math.min(...l.map(r => r.left)), top: Math.min(...l.map(r => r.top)) } : null; }
+
   draw() {
     const s = this.base.style, f = this.finger !== null, d = Math.hypot(this.x, this.y), k = this.sprint ? SPRINT : 1;
-    s.left = f ? this.cx + 'px' : ''; s.top = f ? this.cy + 'px' : ''; this.base.classList.toggle('on', f); this.base.classList.toggle('sprint', this.sprint); this.knob.style.transform = d ? `translate(${this.x * R * k}px, ${-this.y * R * k}px)` : '';
+    s.left = f ? this.cx + 'px' : ''; s.top = f ? this.cy + 'px' : ''; this.base.classList.toggle('on', f); this.base.classList.toggle('sprint', this.sprint); this.base.classList.toggle('close', d > 0 && d < GENTLE); this.knob.style.transform = d ? `translate(${this.x * R * k}px, ${-this.y * R * k}px)` : '';
     this.root.classList.toggle('pull', !!this.pull); if (this.pull) this.root.style.setProperty('--pull', Math.atan2(this.pull.x, this.pull.y) + 'rad');
     for (const b of this.buttons) b.classList.toggle('on', b.dataset.t === 'curve' ? this.curve : !!this.down[b.dataset.t]);
   }

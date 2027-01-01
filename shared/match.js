@@ -4,7 +4,7 @@
 import { L, GW, TICK, ACT, BR, createRng } from './core.js';
 import { createBall, placeBall, flyBall, collideArena, goalAt, ballSpeed } from './ball.js';
 import { TRICKS, createPlayer, resetPlayer, stepPlayer, cleanInput, emptyInput, packSelf, packMove } from './player.js';
-import { canKick, shoot, pass, controlBall, bodyContact, resolveTackle, trickOnBall } from './kick.js';
+import { canKick, shoot, pass, lob, controlBall, bodyContact, resolveTackle, trickOnBall } from './kick.js';
 import { createKeeper, resetKeeper, stepKeeper, keeperContact } from './keeper.js';
 import { createRef, callFoul, stepFoul, stepRef, botSetPiece } from './referee.js';
 import { startDuel, stepDuel, duelGoal, wallContact, packDuel } from './duel.js';
@@ -108,7 +108,7 @@ function catchUp(m, p) {
 function startAct(m, p, started) {
   p.act = started === 'tackle' ? ACT.TACKLE : TRICKS[p.tt].act; p.actT = started === 'tackle' ? 0.55 : TRICKS[p.tt].time;
   if (started === 'tackle') p.tkD = Math.hypot(m.b.x - p.x, m.b.z - p.z);      // war der Ball beim Absprung überhaupt erreichbar? (referee.js)
-  if (started === 'trick') { trickOnBall(m, p); m.emit('trick', m.p.indexOf(p)); }
+  if (started === 'trick') { p.tc = 0; trickOnBall(m, p); m.emit('trick', m.p.indexOf(p), p.tt); }
 }
 
 /** Kurzes Gedächtnis für den Verzögerungsausgleich bei Zweikämpfen (siehe seenBy in kick.js). */
@@ -122,18 +122,19 @@ export function setBot(m, j, on) {
   const p = m.p[j];
   if (!p) return;
   p.bot = on ? 1 : 0; p.queue = []; p.ai = {}; p.idle = 0; p.low = 99; p.lowT = 0; p.mark = null;
-  if (p.fp) resumeWatch(p.fp); p.i = { ...emptyInput(), sh: p.last.sh, p: p.last.p, t: p.last.t, k: p.last.k };
-  if (!on) { p.ack = 0; p.last = { sh: 0, p: 0, t: 0, k: 0 }; p.i = emptyInput(); }
+  if (p.fp) resumeWatch(p.fp); p.i = { ...emptyInput(), sh: p.last.sh, p: p.last.p, t: p.last.t, k: p.last.k, hp: p.last.hp };
+  if (!on) { p.ack = 0; p.last = { sh: 0, p: 0, t: 0, k: 0, hp: 0 }; p.i = emptyInput(); }
   if (m.duel) { const g = m.g[1], k = 1 - m.duel.sh; g.human = m.p[k].bot ? -1 : k; g.last = 0; }
 }
 
 function actions(m, p, i, kicker) {
   if (i.sh > p.last.sh) { p.last.sh = i.sh; p.want = { k: 'shot', i: { ...i }, t: 0.28 }; }
   if (i.p > p.last.p) { p.last.p = i.p; p.want = { k: 'pass', i: { ...i }, t: 0.28 }; }
+  if (i.hp > p.last.hp) { p.last.hp = i.hp; if (m.ph !== 'duel') p.want = { k: 'lob', i: { ...i }, t: 0.28 }; }
   if (!p.want) return;
   if (!kicker && m.ph !== 'play') { p.want = null; return; }
-  if (canKick(m, p)) { const w = p.want; p.want = null; if (w.k === 'shot') shoot(m, p, w.i); else pass(m, p, w.i); }
-  else if ((p.want.t -= TICK) <= 0) { if (!p.act) { p.act = p.want.k === 'shot' ? ACT.SHOOT : ACT.PASS; p.actT = 0.3; } p.want = null; }
+  if (canKick(m, p)) { const w = p.want; p.want = null; if (w.k === 'shot') shoot(m, p, w.i); else if (w.k === 'lob') lob(m, p, w.i); else pass(m, p, w.i); }
+  else if ((p.want.t -= TICK) <= 0) { if (!p.act) { p.act = p.want.k === 'shot' ? ACT.SHOOT : p.want.k === 'lob' ? ACT.CHIP : ACT.PASS; p.actT = 0.3; } p.want = null; }
 }
 
 function stepPlayers(m, dt) {
@@ -196,7 +197,7 @@ function step(m, dt) {
   for (const p of m.p) if (!p.bot) { if (p.fp) refill(p.fp); nextInput(m, p); }
   stepRef(m, dt);
   if (m.ph === 'cd') {
-    for (const p of m.p) { p.last = { sh: p.i.sh, p: p.i.p, t: p.i.t, k: p.i.k }; }
+    for (const p of m.p) { p.last = { sh: p.i.sh, p: p.i.p, t: p.i.t, k: p.i.k, hp: p.i.hp }; }
     if (m.ct > 3 && allSkip(m)) m.ct = 3; m.ct -= dt; if (m.ct <= 0) { m.ph = 'play'; m.emit('whistle', -1); }
     return;
   }
@@ -239,7 +240,7 @@ export function snapshot(m, exact = false) {
   const b = m.b, ev = m.events, r2 = exact ? v => v : round2; m.events = [];
   return { ts: Math.round(m.time * 1000) / 1000, ph: m.ph, ct: r2(m.ct), tl: r2(m.tl), sc: [...m.sc], ot: m.ot, gl: m.gl, ow: b.own, ev,
     b: [b.x, b.y, b.z, b.vx, b.vy, b.vz].map(r2),
-    p: m.p.map(p => [r2(p.x), r2(p.z), r2(p.ry), r2(p.vx), r2(p.vz), p.act, p.off, p.yc, p.rc, r2(p.st), p.bot]),
+    p: m.p.map(p => [r2(p.x), r2(p.z), r2(p.ry), r2(p.vx), r2(p.vz), p.act, p.off, p.yc, p.rc, r2(p.st), p.bot, p.trk > 0 ? p.ts : p.foot, p.taps % 1000]),
     g: m.g.map(g => [r2(g.x), r2(g.y), r2(g.z), g.act, g.dz, g.off, r2(g.py)]),
     r: [r2(m.rf.x), r2(m.rf.z), r2(m.rf.ry), m.rf.act], fc: m.ph === 'foul' ? m.foul.card : 0, fw: m.ph === 'foul' ? m.foul.by : -1, fo: m.ph === 'foul' ? m.foul.on : -1, he: m.ph === 'goal' ? m.party.hero : -1,
     fk: m.ph === 'fk' ? [m.fk.k, m.fk.pen] : 0, d: m.duel ? packDuel(m.duel) : 0, ...(m.drill && { dr: packDrill(m) }),

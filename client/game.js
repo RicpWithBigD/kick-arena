@@ -69,7 +69,7 @@ export class Game {
     for (const s of this.buf) if (s.ts > this.fired && (s.ts <= t || s === b)) { this.fired = s.ts; for (const e of s.ev) this.events.push(e); }
     const v = { s: b, ph: b.ph, fc: b.fc,
       b: { x: mix(a.b[0], b.b[0]) + b.b[3] * ahead, y: Math.max(0.24, mix(a.b[1], b.b[1]) + b.b[4] * ahead), z: mix(a.b[2], b.b[2]) + b.b[5] * ahead, vx: b.b[3], vy: b.b[4], vz: b.b[5] },
-      p: b.p.map((q, j) => { const o = a.p[j]; return { x: mix(o[0], q[0]) + q[3] * ahead, z: mix(o[1], q[1]) + q[4] * ahead, ry: o[2] + wrap(q[2] - o[2]) * f, vx: q[3], vz: q[4], act: q[5], off: q[6], yc: q[7], rc: q[8], st: q[9] }; }),
+      p: b.p.map((q, j) => { const o = a.p[j]; return { x: mix(o[0], q[0]) + q[3] * ahead, z: mix(o[1], q[1]) + q[4] * ahead, ry: o[2] + wrap(q[2] - o[2]) * f, vx: q[3], vz: q[4], act: q[5], off: q[6], yc: q[7], rc: q[8], st: q[9], sd: q[11] ?? 1, taps: q[12] ?? 0 }; }),
       g: b.g.map((q, j) => { const o = a.g[j]; return { x: mix(o[0], q[0]), y: mix(o[1], q[1]), z: mix(o[2], q[2]), act: q[3], dz: q[4], off: q[5], py: q[6] }; }),
       r: { x: mix(a.r[0], b.r[0]), z: mix(a.r[1], b.r[1]), ry: a.r[2] + wrap(b.r[2] - a.r[2]) * f, vx: span ? (b.r[0] - a.r[0]) / span : 0, vz: span ? (b.r[1] - a.r[1]) / span : 0, act: b.r[3] } };
     if (this.mode === 'street') v.street = 1;

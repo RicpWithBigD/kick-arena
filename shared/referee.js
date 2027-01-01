@@ -68,7 +68,7 @@ function setPiece(m) {
   placeBall(m.b, bx, bz);
   const a = Math.atan2(dir * L - bx, -bz);
   Object.assign(k, { x: bx - Math.sin(a) * 1.2, z: bz - Math.cos(a) * 1.2, ry: a, vx: 0, vz: 0, stun: 0, kcd: 0, act: 0, want: null });
-  k.last.sh = k.i.sh; k.last.p = k.i.p;
+  k.last.sh = k.i.sh; k.last.p = k.i.p; k.last.hp = k.i.hp;
   let n = 0;
   for (const q of m.p) {
     if (q === k || q.off) continue;

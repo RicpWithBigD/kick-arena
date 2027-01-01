@@ -41,7 +41,7 @@ Danach `ASSET_V` in `client/figure.js` erhöhen und `npm test` ausführen.
 | `head.py`, `hair.py` | Gesicht mit Augen, Brauen und Kopfhaut, **Frisuren** (`STYLES`) und Vollbärte aus Haarkarten |
 | `kit.py`, `boots.py`, `paint.py` | Trikot, Hose, Stutzen, Unterhemd, Handschuhe, Handgelenkband, **Schuhmodelle** (`MODELS`) und ihre Texturen |
 | `rig.py`, `bl.py` | gemeinsames Skelett, Blender-Hilfen, GLB-Export |
-| `motion.py`, `moves.py` | Aufnahmen übertragen, Füße feststellen, 83 Bewegungen |
+| `motion.py`, `moves.py` | Aufnahmen übertragen, Füße feststellen, 92 Bewegungen |
 | `build_player.py`, `build_heads.py`, `mesh.py` | setzen alles zusammen, drei Detailstufen, Export |
 | `build_gear.py` | Shop-Paket `gear.glb`: Teile für Gesicht, Hals, Arme und Beine, Schuhe aus `EXTRA` in `boots.py`, Frisuren aus `EXTRA` in `hair.py`. Wird im Spiel erst geladen, wenn jemand ein Teil trägt |
 | `training.py` | Trainingspaket `training.glb`: Zaun, Vereinsheim, Ballwagen, Hütchen, Slalomstangen, Freistoßpuppen, Minitor, Holzbank. Wird erst geladen, wenn jemand das Training öffnet |

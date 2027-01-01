@@ -5,8 +5,9 @@ import { L, GW, BR, GK, clamp, wrap } from './core.js';
 import { placeBall, ballSpeed } from './ball.js';
 import { resetPlayer } from './player.js';
 import { resetKeeper } from './keeper.js';
-import { shoot, pass, canKick } from './kick.js';
-import { ZONES, SPOTS, triesOf, cleanOpen } from './training.js';
+import { shoot, pass, lob, canKick } from './kick.js';
+import { thinkBot } from './bot.js';
+import { ZONES, SPOTS, TARGETS, triesOf, cleanOpen } from './training.js';
 
 /** Ergebnis eines Versuchs. Neue Arten hinten anhängen, Texte in client/training.js. */
 export const HIT = { MISS: 0, ZONE: 1, GOAL: 2, HELD: 3, POST: 4, WALL: 5, PASS: 6, LOST: 7, LET_IN: 8, SAVE: 9, STAND: 10, LATE: 11, GATE: 12, CONE: 13, WRONG: 14, REDO: 15, FAR: 16 };
@@ -22,7 +23,7 @@ export function wallAt(bx, bz, men) {
 const along = (path, from, wide = 1.35) => path.map(([x, z], n) => { const a = path[n - 1] || from, b = path[n + 1] || [x + x - a[0], z + z - a[1]], dx = b[0] - a[0], dz = b[1] - a[1], d = Math.hypot(dx, dz) || 1; return [x - dz / d * wide, z + dx / d * wide, x + dz / d * wide, z - dx / d * wide]; });
 
 export function startDrill(m, def, open) {
-  const flip = def.kind === 'run' && m.rng() < 0.5 ? -1 : 1, d = m.drill = { def, st: 'prep', t: 0, n: -1, of: triesOf(def), pts: 0, res: [], good: 0, clock: 0, pen: 0, last: null, seq: 0, wall: def.wall || [], gates: [], cones: [], down: [], gate: 0, at: [0, 0], on: -1, q: -1, kicks: 0, rest: 0, stand: 1, flip, tasks: def.kind === 'open' || !def.tasks ? [] : mix(def.tasks, m.rng), open: def.kind === 'open' ? cleanOpen(open) : null, over: 0 };
+  const flip = def.kind === 'run' && m.rng() < 0.5 ? -1 : 1, d = m.drill = { def, st: 'prep', t: 0, n: -1, of: triesOf(def), pts: 0, res: [], good: 0, clock: 0, pen: 0, last: null, seq: 0, wall: def.wall || [], gates: [], cones: [], down: [], gate: 0, at: [0, 0], on: -1, q: -1, kicks: 0, rest: 0, stand: 1, flip, tasks: def.kind === 'open' || !def.tasks ? [] : mix(def.tasks, m.rng), open: def.kind === 'open' ? cleanOpen(open) : null, over: 0 }; if (d.open?.task) Object.assign(d.open, { spot: 0, men: 0 });
   const g = m.g[1]; m.g[0].off = 1; g.off = def.keeper || def.kind === 'save' ? 0 : 1; g.human = def.kind === 'save' ? 0 : -1; g.ease = def.ease || 0;
   if (d.open) { g.off = d.open.keeper ? 0 : 1; g.ease = [0, 0.22, 0, -0.08][d.open.keeper]; }
   m.p.forEach((p, k) => { if (k) { p.back = 1e9; resetPlayer(p, ...(def.mates?.[k - 1] || [0, 6]), Math.PI / 2); } });
@@ -34,7 +35,7 @@ export function startDrill(m, def, open) {
   d.ph = m.ph; next(m); m.ph = 'cd'; m.ct = def.kind === 'run' || def.time ? 3 : def.kind === 'open' ? 0.4 : 1.4;
 }
 
-const face = (m, p, x, z, a, back) => { resetPlayer(p, x - Math.sin(a) * back, z - Math.cos(a) * back, a); p.off = 0; p.last.sh = p.i.sh; p.last.p = p.i.p; };
+const face = (m, p, x, z, a, back) => { resetPlayer(p, x - Math.sin(a) * back, z - Math.cos(a) * back, a); p.off = 0; p.last.sh = p.i.sh; p.last.p = p.i.p; p.last.hp = p.i.hp; };
 /** Ruhender Ball: wie Freistoß und Elfmeter im Match. Der Torwart bewegt sich erst nach dem Schuss. */
 function setPiece(m, x, z, men) {
   const d = m.drill, a = Math.atan2(L - x, -z); placeBall(m.b, x, z); face(m, m.p[0], x, z, a, 1.2);
@@ -63,12 +64,12 @@ function next(m) {
     m.p.forEach((q, k) => { if (k && (q === who || !d.n)) { const at = q === who ? task.b : def.tasks.find(t => t.q === k - 1).b; face(m, q, ...at, Math.atan2(L - at[0], -at[1]), 1.3); } }); d.t = def.fast ? 0.55 : 1.2; g.last = presses(p);
   } else {                                                   // freies Training
     const [, x, z] = SPOTS[d.open.spot];
-    if (d.open.spot) setPiece(m, x, z, x === L - 7 && !z ? 0 : d.open.men); else { if (!d.n) { face(m, p, 8, 0, Math.PI / 2, 0.8); d.wall = d.open.men ? wallAt(14, 0, d.open.men) : []; } placeBall(m.b, p.x + Math.sin(p.ry) * 0.8, p.z + Math.cos(p.ry) * 0.8); }
+    if (d.open.spot) setPiece(m, x, z, x === L - 7 && !z ? 0 : d.open.men); else { if (!d.n) { face(m, p, 8, 0, Math.PI / 2, 0.8); d.wall = d.open.men ? wallAt(14, 0, d.open.men) : []; } const o = d.open.task === 2 ? m.p[1] : p; if (!d.n) themed(m); placeBall(m.b, o.x + Math.sin(o.ry) * 0.8, o.z + Math.cos(o.ry) * 0.8); }
     d.t = 0; d.rq = p.i.rq;
   }
   d.at = [m.b.x, m.b.z];
 }
-const presses = p => p.i.sh + p.i.p + p.i.t + p.i.k;
+const presses = p => p.i.sh + p.i.p + p.i.t + p.i.k + p.i.hp;
 
 function end(m) { const d = m.drill; if (d.def.kind === 'run') d.n = 1; d.over = 1; d.st = 'end'; m.ph = 'end'; m.emit('end', -1); }
 
@@ -182,11 +183,34 @@ function mates(m, dt) {
     if (def.runs) { const lane = def.mates[k - 1][0]; q.way ??= k === 1 ? 1 : -1; if (Math.abs(q.z) > 10.5) q.way = -Math.sign(q.z); const at = d.st === 'flight' && k === d.q && b.vx > 1 ? b.z + b.vz / b.vx * (lane - b.x) : 99; if (b.own === k) walk(q, q.x, q.z); else if (Math.abs(at - q.z) < 2.5) walk(q, lane, at, 1);      // läuft dem Pass entgegen, wenn er in der Nähe ankommt
       else walk(q, lane, q.way * 12, 0.62); return; }
     if (def.kind !== 'open') { q.i.x = q.i.z = 0; turn(q, b.x, b.z, dt); return; }
+    if (d.open.task) { theme(m, q, k, dt); return; }
     // Mitspieler im freien Training: hält Abstand, nimmt den Ball an und spielt ihn zurück.
     if (b.own === k) { q.i.x = q.i.z = 0; turn(q, me.x, me.z, dt); q.held = (q.held || 0) + dt; if (q.held > 0.55 && canKick(m, q)) { q.held = 0; pass(m, q, q.i, me); } return; }
     q.held = 0; const free = b.own < 0 && ballSpeed(b) < 9 && m.touch !== k && Math.hypot(b.x - q.x, b.z - q.z) < 5 && Math.hypot(b.x - me.x, b.z - me.z) > 3;
     if (free) walk(q, b.x, b.z, 0.9); else { walk(q, clamp(me.x + 3, -L + 4, L - 8), me.z > 0 ? me.z - 9 : me.z + 9, 0.8); if (!q.i.x && !q.i.z) turn(q, b.x, b.z, dt); }
   });
+}
+
+/** Themen im freien Training. Aufstellung beim Betreten: */
+function themed(m) {
+  const { task } = m.drill.open, me = m.p[0]; if (!task) return; resetPlayer(me, task === 2 ? 8 : -12, 0, task === 2 ? -Math.PI / 2 : Math.PI / 2);
+  m.p.forEach((q, k) => { if (k) { const [x, z] = task === 1 ? TARGETS[k - 1] : task === 2 ? [-7, 0] : [0, 0]; resetPlayer(q, x, z, Math.atan2(me.x - x, me.z - z)); } });
+}
+/** Trainer und Mitspieler darin: dieselben Pässe, Laufwege und Zweikämpfe wie im Match, hier wird nur entschieden, wann. */
+function theme(m, q, k, dt) {
+  const d = m.drill, { task } = d.open, me = m.p[0], b = m.b, mine = b.own === k; q.held = mine ? (q.held || 0) + dt : 0;
+  if (task === 3) {                                          // Gegner: verteidigt wie ein mittlerer Bot, gibt den Ball nach einem Gewinn zurück
+    if (mine) { q.i.x = q.i.z = q.i.s = 0; turn(q, me.x, me.z, dt); if (q.held > 0.7 && canKick(m, q)) pass(m, q, q.i, me); return; }
+    if (b.own === 0 && Math.hypot(q.x - me.x, q.z - me.z) < 11) return thinkBot(m, q, dt); return walk(q, clamp(me.x + 7, -L + 3, L - 6), me.z * 0.7, 0.8);
+  }
+  const home = task === 1 ? TARGETS[k - 1] : [clamp(me.x - 15, -L + 3, L - 18), me.z * 0.5], away = Math.hypot(b.x - me.x, b.z - me.z) > 3 && ballSpeed(b) < 7 && b.own < 0;
+  if (mine) {
+    q.i.x = q.i.z = 0; turn(q, me.x, me.z, dt); if (q.held < (task === 2 ? 1.1 : 0.6) || !canKick(m, q)) return; if (task === 1) return pass(m, q, q.i, me);
+    const kind = d.serve = ((d.serve ?? -1) + 1) % 3, dx = me.x - q.x, dz = me.z - q.z, l = Math.hypot(dx, dz) || 1, off = [0.35, -0.3, -0.8][kind]; return lob(m, q, q.i, { x: me.x + dx / l * off, z: me.z + dz / l * off, vx: me.vx, vz: me.vz });      // der Reihe nach Brust, Oberschenkel, Fuß
+  }
+  const nearest = m.p.every((o, j) => !j || o === q || Math.hypot(o.x - b.x, o.z - b.z) >= Math.hypot(q.x - b.x, q.z - b.z));
+  if (b.own < 0 && ((away && nearest && (task === 2 || ballSpeed(b) < 2 || Math.hypot(b.x - q.x, b.z - q.z) < 7)) || (m.touch === 0 && b.vx * (q.x - b.x) + b.vz * (q.z - b.z) > 0 && Math.hypot(b.x - q.x, b.z - q.z) < 4))) return walk(q, b.x, b.z, 0.9);
+  if (Math.hypot(q.x - home[0], q.z - home[1]) > 1) walk(q, ...home, 0.8); else { q.i.x = q.i.z = 0; turn(q, b.x, b.z, dt); }
 }
 
 /** Übungspuppen sind fest: niemand läuft hindurch. */

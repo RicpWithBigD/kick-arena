@@ -72,3 +72,13 @@ export function rematchLine(d, me) {
   return [want.length ? `${n(want)} ${want.length > 1 ? 'wollen' : 'will'} eine Revanche` : '', lobby.length ? `${n(lobby)} ${lobby.length > 1 ? 'sind' : 'ist'} in der Lobby` : '', mine?.again && want.length < rest.length ? 'Warte auf die anderen …' : ''].filter(Boolean).join(' · ');
 }
 export const checked = [TALLY, SUMS];
+
+/** Kurzanleitung in den Einstellungen. kind: 'keys', 'pad' oder 'touch' · key(Aktion): schon gesicherte Beschriftung */
+export function howto(kind, key) {
+  const t = kind === 'touch', n = a => (t ? { pass: 'Pass', high: 'Hoch', trick: 'Trick' }[a] : key(a)), dir = kind === 'keys' ? 'Richtung' : 'Stick', eng = kind === 'keys' ? key('close') : 'Stick sanft';
+  const block = (h, l) => `<section><h3>${h}</h3><dl>${l.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl></section>`;
+  return block('Passen', [[`${n('pass')} tippen`, 'kurzer, schwacher Pass'], [`${n('pass')} halten`, 'fester und weiter, nach 0,7 Sekunden voll'], [`${n('high')} halten`, 'hoher Pass über den Gegner, Halten bestimmt die Weite'], ['Strich im Balken', 'diese Stärke passt zum Mitspieler'], ['Abbrechen', t ? '„Schuss“ oder „Tackling“ antippen' : `${key('shoot')} oder ${key('tackle')} drücken`]])
+    + block('Ball führen', [[eng + (kind === 'pad' ? ` oder ${key('close')}` : ''), 'eng am Fuß, langsam, für enge Haken'], [t ? 'Stick voll' : 'Laufen', 'normales Dribbling'], [t ? 'Sprint' : key('sprint'), 'weite Kontakte, schnell, schwerer zu stoppen']])
+    + block('Tricks', [[`${dir} nach vorn + ${n('trick')}`, 'Übersteiger'], [`${dir} zur Seite + ${n('trick')}`, 'Haken: schneller Richtungswechsel'], [`${dir} zurück + ${n('trick')}`, 'Rückzieher mit der Sohle'], [`eng geführt, nach vorn + ${n('trick')}`, 'Körperfinte'], [`eng geführt, zur Seite + ${n('trick')}`, 'Innen-Außen'], [`ohne Richtung + ${n('trick')}`, 'Lupfer'], ['Achtung', 'im Sprint und unter Druck misslingt ein Trick öfter']])
+    + block('Hohe Bälle annehmen', [['Stehen bleiben', 'die Figur dreht sich zum Ball, der Ring am Boden zeigt, wo er herunterkommt'], ['Höhe entscheidet', 'Brust, Oberschenkel oder Fuß'], [dir, 'nimmt den Ball in diese Richtung mit']]);
+}

@@ -134,6 +134,20 @@ export function solveTap(s, t) {
   return (lo + hi) / 2;
 }
 
+/** Flacher Ball mit Starttempo v: Wann ist er d Meter weit? Rollt er nicht so weit, gilt die Zeit bis zum Stillstand. */
+export function rollTime(v, d) {
+  let s = 0, t = 0; while (s < d && v > 0.3 && t < 6) { s += v * TICK; v -= (ROLL + (ROLL_V + AIR * dragCoefficient(v) * v) * v) * TICK; t += TICK; }
+  return t;
+}
+/** Hoher Ball: Tempo, mit dem er beim Herunterfallen nach d Metern noch in Höhe y ist. rise: Steigung (vy je m/s nach vorn), spin: wie bei solveShot(). Rechnet die echte Flugbahn. */
+export function solveLob(from, d, y, rise, spin) {
+  let lo = 1, hi = 32, t = 0; for (let n = 0; n < 13; n++) {
+    const v = (lo + hi) / 2, q = { x: 0, y: from, z: 0, vx: v, vy: v * rise, vz: 0, ...spin(1, 0) }; t = 0; while ((q.vy > 0 || q.y > y) && t < 4) { glide(q, TICK); t += TICK; }
+    if (q.x < d) lo = v; else hi = v;
+  }
+  return { v: (lo + hi) / 2, vy: (lo + hi) / 2 * rise, t };
+}
+
 /** Rollstrecke planen: Starttempo, mit dem ein flacher Ball nach d Metern noch `arrive` schnell ist, und die Dauer. */
 export function solveRoll(d, arrive, max = 24) {
   let v = arrive, s = 0, t = 0; const dt = TICK;

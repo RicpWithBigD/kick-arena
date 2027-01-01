@@ -23,13 +23,13 @@ import { GOALS } from '../shared/party.js';
 import { Net } from './net.js';
 import { Input, defaultBinds } from './input.js';
 import { Touch, phone, staged, targetFrom } from './touch.js';
-import { shotSpread } from '../shared/kick.js';
+import { shotSpread, findReceiver, powerFor, landing } from '../shared/kick.js';
 import { REASONS, SECOND } from '../shared/referee.js';
 import { sound, unlock, setVolume, crowd, bake, listen, setVenue, background, testSound, debugAudio, health } from './audio.js';
-import { L, FULL, useField, clamp, wrap } from '../shared/core.js';
+import { L, W, FULL, useField, clamp, wrap } from '../shared/core.js';
 import { SHOTS, POSE } from './stage.js';
 import { logo, icon, badge } from './icons.js';
-import { crest, esc, portrait, seats, slots, lobbyLine, levelBar, statsView, report, resultView, rematchLine } from './views.js';
+import { crest, esc, howto, portrait, seats, slots, lobbyLine, levelBar, statsView, report, resultView, rematchLine } from './views.js';
 import { clock, seekTitle, seekLine, offText, foundLine, pips, versusTeam, stakeLine, rankedTag } from './search.js';
 import { MODES, GROUPS, addResult, cleanStats, emptyStats, levelOf } from '../shared/stats.js';
 import { RANKED, emptyProgress, placed, rankCode } from '../shared/progress.js';
@@ -88,7 +88,7 @@ function cast() {
 }
 /** Kulisse der Menüs: gewähltes Stadion, Fans in den eigenen Farben, leerer Platz. */
 function idle() { game = null; director.reset(null); world.stadium.board(null); ground(opt.venue < 0 ? home : opt.venue); world.colors(pickKits(opt.kit, opt.rival < 0 ? null : opt.rival)); }
-function pause(on) { const was = paused, drill = !!game?.drill; $('#pause').classList.toggle('drill', drill); $('#pauseTitle').textContent = drill ? game.drill.name : 'Pause'; paused = on && screen === 'game'; $('#pause').classList.toggle('on', paused); $('#pauseText').textContent = game && !game.solo ? 'Online läuft das Match weiter.' + (lobby?.cup ? ' Verlassen bedeutet Aufgeben: Dein Gegner kommt weiter.' : '') : ''; if (paused) $('#pause .primary').focus(); else chat.moved(); if (was && !paused) input.was = { shoot: 1, pass: 1, tackle: 1, trick: 1 };      // die Taste, die „Weiterspielen“ gewählt hat, löst nicht noch einen Pass aus
+function pause(on) { const was = paused, drill = !!game?.drill; $('#pause').classList.toggle('drill', drill); $('#pauseTitle').textContent = drill ? game.drill.name : 'Pause'; paused = on && screen === 'game'; $('#pause').classList.toggle('on', paused); $('#pauseText').textContent = game && !game.solo ? 'Online läuft das Match weiter.' + (lobby?.cup ? ' Verlassen bedeutet Aufgeben: Dein Gegner kommt weiter.' : '') : ''; if (paused) $('#pause .primary').focus(); else chat.moved(); if (was && !paused) input.was = { shoot: 1, pass: 1, high: 1, tackle: 1, trick: 1 };      // die Taste, die „Weiterspielen“ gewählt hat, löst nicht noch einen Pass aus
   if (was && !paused && drill) drills.resumed(); }
 const teamName = t => (game.car ? (t ? league.foe(game.car) : league.own()) : 0) || getKit(game.kits[t]).name + (t && game.kits[0] >> 1 === game.kits[1] >> 1 ? ' 2' : '');
 /** Teamfarbe für Flächen auf dunklem Grund: Sehr dunkle Trikots zeigen ihre Zweitfarbe. */
@@ -108,7 +108,7 @@ function begin(o) {
   ground(o.mode === 'street' ? 'street' : o.venue); world.setup(o.roster, o.me, o.mode === 'duel', game.kits); show('game'); $('#duel').style.display = o.mode === 'duel' ? 'flex' : 'none'; $('#role').textContent = ''; $('#big').textContent = ''; $('#banner').classList.remove('on'); $('#cardBox').className = '';
   const duo = o.roster.length === 2 && !o.drill && !o.car; for (const t of [0, 1]) { const e = $('#n' + t), c = getKit(game.kits[t]).jersey; e.textContent = duo ? o.roster.find(r => r.team === t).name : teamName(t); e.style.setProperty('--c', css(c)); }
   $('#hud').classList.toggle('drills', !!o.drill); if (o.drill) { $('#keys').style.opacity = 1; return; } drills.leave();
-  refreshKeys(); $('#keys').style.opacity = 1; const tips = +store.get('tips', 0); if (touch.active && o.mode !== 'duel' && tips < 4) { store.set('tips', tips + 1); say('Zielen: „Schuss“ halten, in die gewünschte Richtung ziehen, loslassen.'); } else if (touch.active && innerHeight > innerWidth) say('Quer gehalten siehst du mehr vom Platz.');
+  refreshKeys(); $('#keys').style.opacity = 1; const tips = +store.get('tips', 0); if (touch.active && o.mode !== 'duel' && tips < 4) { store.set('tips', tips + 1); say(['Zielen: „Schuss“ halten, in die gewünschte Richtung ziehen, loslassen.', 'Passen: kurz tippen für einen kurzen Pass, halten für einen festen.', '„Hoch“ hebt den Ball über den Gegner. Halten bestimmt die Weite.', 'Trick: Der Stick entscheidet, welcher. Sanft geführt bleibt der Ball eng am Fuß.'][tips]); } else if (touch.active && innerHeight > innerWidth) say('Quer gehalten siehst du mehr vom Platz.');
   if (o.mode === 'duel') $('#keys').textContent = ''; else caption(duo ? `${$('#n0').textContent} – ${$('#n1').textContent}` : `${teamName(0)} – ${teamName(1)}`, (o.mode === 'street' ? `Wer zuerst ${TARGET} Tore hat, gewinnt · Tore zählen ab der gegnerischen Hälfte` : VENUES[world.venue]) + (o.car ? ` · ${league.title(o.car)}` : o.rated ? ' · Ranglistenspiel' : !o.solo && lobby?.cup ? ` · ${roundName(lobby.cup.r, lobby.cup.of)}` : ''), css(getKit(game.kits[0]).jersey), 2300);
 }
 async function solo(mode) {
@@ -154,7 +154,7 @@ function onEvent([type, who, a, b, c], v) {
     e.className = ''; void e.offsetWidth; e.className = 'on ' + ['', 'yellow', second ? 'red second' : 'red', 'warn'][a]; e.querySelector('b').textContent = ['', 'Gelbe Karte', second ? 'Gelb-Rote Karte' : 'Rote Karte', 'Verwarnung'][a];
     const n = e.querySelector('span'); n.textContent = who === game.me ? `${p.name} (du)` : p.name; n.style.borderColor = css(getKit(game.kits[p.team]).jersey); e.querySelector('em').textContent = why + (a === 2 ? (why ? ' · ' : '') + 'gesperrt bis zum nächsten Tor' : '');
     clearTimeout(onEvent.t); onEvent.t = setTimeout(() => e.classList.remove('on'), a === 2 ? 3600 : 2800);
-  } else sound[type]?.(a, spot);
+  } else if (type === 'trap') sound.touch(0, spot); else if (type === 'slip') { sound.touch(0, spot); if (who === game.me) banner('VERSTOLPERT', 700); } else sound[type]?.(a, spot);
 }
 
 function hud(v, dt) {
@@ -188,9 +188,23 @@ function drillHud(v) {
 
 /** Schusskraft direkt unter der eigenen Figur, dort wo man ohnehin hinschaut. */
 function charge(v, p) {
-  const e = $('#power'), on = input.charge > 0; e.classList.toggle('on', on); if (!on) return;
-  $('#power i').style.width = input.charge * 100 + '%'; const q = p && p.off !== 2 && world.screen(p.x, 0, p.z), w = 60, x = q && q.z < 1 ? clamp(q.x, w + 12, innerWidth - w - (touch.active && innerWidth < innerHeight ? 110 : 12)) : innerWidth / 2, y = q && q.z < 1 ? clamp(q.y + 22, 80, innerHeight - 40) : innerHeight * 0.7;
-  e.style.transform = `translate(${(x - w).toFixed(1)}px, ${y.toFixed(1)}px)`;
+  const e = $('#power'), load = input.load, pw = load ? input.power : input.charge, on = !!load || input.charge > 0; if (touch.load !== (load ? load.k : '') || load) touch.loaded(load?.k, pw); e.classList.toggle('on', on); if (!on) { free = null; return; }
+  const kind = load ? load.k : 'shoot'; if (e.dataset.k !== kind) e.dataset.k = kind; $('#power i').style.width = pw * 100 + '%'; aimMark(v, p, load); const q = p && p.off !== 2 && world.screen(p.x, 0, p.z), w = 60, x = q && q.z < 1 ? clamp(q.x, w + 12, innerWidth - w - (touch.active && innerWidth < innerHeight ? 110 : 12)) : innerWidth / 2, y = q && q.z < 1 ? clamp(q.y + 22, 80, innerHeight - 40) : innerHeight * 0.7;
+  const [bx, by] = clearOf(x, y, w); e.style.transform = `translate(${(bx - w).toFixed(1)}px, ${by.toFixed(1)}px)`;
+}
+/** Strich im Balken: Diese Stärke passt zu dem Mitspieler, zu dem der Pass gerade ginge. */
+function aimMark(v, p, load) {
+  const s = $('#power').style; if (!load || !p) return s.setProperty('--mark', load ? '-9px' : '82%');
+  const list = v.p.map((q, j) => ({ ...q, team: game.roster[j].team })), me = list[game.me], i = input.state, a = i.m ? Math.atan2(i.tx - p.x, i.tz - p.z) : Math.hypot(i.x, i.z) > 0.3 ? Math.atan2(i.x, i.z) : p.ry, q = findReceiver({ p: list }, me, a);
+  s.setProperty('--mark', q ? `${(clamp(powerFor(Math.hypot(q.x - v.b.x, q.z - v.b.z), load.k === 'high') * 100, 2, 97)).toFixed(0)}%` : '-9px');
+}
+/** Der Balken weicht den Knöpfen am Handy aus: quer nach links, hochkant nach oben. */
+let free = null;
+/** Kommt ein hoher Ball im Feld herunter? Schüsse aufs Tor und flache Bälle zeigen keinen Ring. */
+function high(b) { const l = landing({ ...b, wx: 0, wy: 0, wz: 0 }); return l && l.top > 1.3 && l.t > 0.12 && Math.abs(l.x) < L - 0.5 && Math.abs(l.z) < W - 0.3 && Math.hypot(b.vx, b.vz) < 19 ? l : null; }
+function clearOf(x, y, w) {
+  if (!touch.active) return [x, y]; free ||= touch.area(); const r = free; if (!r || x + w + 8 < r.left || y + 20 < r.top) return [x, y];
+  return innerWidth > innerHeight && r.left - w - 8 > w ? [r.left - w - 8, y] : [x, r.top - 24];
 }
 /** Pfeil am Bildrand, solange der Ball nicht zu sehen ist. Weicht am Handy Stick und Knöpfen aus. */
 function pointer(v) {
@@ -235,7 +249,7 @@ function frame(now) {
     }
     $('#hud').classList.toggle('scene', !!shot); $('#replay').classList.toggle('on', !!shot?.slow); if (shot?.slow) { text('#replay small', touch.active ? 'Tippen: weiter' : `${input.label('shoot')}: weiter`); $('#caption').classList.remove('on'); }
     if (game && v && screen === 'game') { hud(v, dt); if (!game) shot = null; }      // beim Abpfiff wechselt hud() zum Ergebnis, dann gilt schon dessen Kamera
-    const shooting = game && v && screen === 'game' && aim && (!v.set || (v.set.sh === game.me && (v.duel || v.ph === 'fk'))); world.showAim(shooting && !paused && !shot ? aim : null);
+    const shooting = game && v && screen === 'game' && aim && (!v.set || (v.set.sh === game.me && (v.duel || v.ph === 'fk'))); world.showAim(shooting && !paused && !shot ? aim : null); world.showDrop(game && v && screen === 'game' && !v.set && v.ph === 'play' && !shot && v.s.ow < 0 && v.b.y > 0.5 ? high(v.b) : null);
     document.body.style.cursor = screen === 'game' && !paused && aim ? 'none' : '';
     world.render(shot?.dt ?? dt, shot?.v ?? v, shot ? { ...shot.cam, slow: shot.slow, net: shot.net } : { ...cameraFor(v), touch: touch.active, wind: input.charge, panX: input.pan.x, panY: input.pan.y }, dt); if (screen === 'lobby') { const w = Math.round(world.stage.px * lobbySize()) + 'px'; if ($('#slots').style.width !== w) $('#slots').style.width = w; } if (screen === 'main') text('#net', net.online ? (net.ping ? `Online · ${net.ping} ms` : 'Online') : 'Server nicht erreichbar, Solo geht immer'); const cp = world.camera.position; listen(cp.x, cp.z, world.look.x - cp.x, world.look.z - cp.z); crowd(world.stadium.mood, !!game && !paused, v ? clamp((Math.abs(v.b.x) - 14) / 13, 0, 1) : 0, v?.ph === 'play');
     if (game && !game.solo && !net.online && !game.dead && !game.lostAt) { game.lostAt = now; say('Verbindung unterbrochen. Verbinde neu …'); }
@@ -455,6 +469,7 @@ function adopt(d) {
 let before = 'main';
 function drawBinds() {
   const c = input.capture, cell = (a, slot, name) => { const on = c && c.action === a && String(c.slot) === String(slot); return `<button data-a="bind:${a}.${slot}" class="${on ? 'on' : ''}" aria-label="${esc(input.rows().find(r => r[0] === a)[1])} ändern">${on ? 'Taste drücken' : esc(name || '–')}</button>`; };
+  $('#howto').innerHTML = howto(touch.active ? 'touch' : input.padType ? 'pad' : 'keys', a => esc(input.label(a)));
   $('#binds').innerHTML = `<b></b><b>Taste</b><b>Zweittaste</b><b>Controller</b>` + input.rows().map(([a, name, k0, k1, pad]) => `<span>${name}</span>${cell(a, 0, k0)}${cell(a, 1, k1)}${pad === null ? '<i>Stick</i>' : cell(a, 'pad', pad)}`).join('');
 }
 function bind(v) {

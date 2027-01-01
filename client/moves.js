@@ -15,11 +15,12 @@ export function pace(v, names, info) {
   return { w: [[names[i], 1 - u], [names[i + 1], u]], rate: v / (step[i] * (1 - u) + step[i + 1] * u) };
 }
 
-/** Einzelaktionen: Clip und wie er abläuft. at: Einstieg, speed: Tempo, fade/out: Ein- und Ausblenden in s, hold: bleibt, solange der Zustand gilt, part: nur Oberkörper, lock: Kopf folgt nicht dem Ball, still: im Lauf nur mit dem Oberkörper, damit die Beine weiterlaufen. Mehrere Einträge: je Figur ein anderer. */
+/** Einzelaktionen: Clip und wie er abläuft. at: Einstieg, speed: Tempo, fade/out: Ein- und Ausblenden in s, hold: bleibt, solange der Zustand gilt, part: nur Oberkörper, lock: Kopf folgt nicht dem Ball, both: linke und rechte Fassung nach s.sd, still: im Lauf nur mit dem Oberkörper, damit die Beine weiterlaufen. Mehrere Einträge: je Figur ein anderer. */
 const full = (clip, fade = 0.22) => ({ clip, fade, hold: 1, lock: 1 }), CHEER = ['cheer0', 'cheer2', 'roar', 'cheer3'].map(c => full(c));
 export const PLAYER = {
   [ACT.SHOOT]: { clip: 'shoot', at: 0.1, fade: 0.05, out: 0.24 }, [ACT.PASS]: { clip: 'pass', at: 0.07, speed: 1.1, fade: 0.05, out: 0.26 },
-  [ACT.TACKLE]: { clip: 'tackle', speed: 1.25, fade: 0.07, out: 0.26, lock: 1 }, [ACT.FALL]: { clip: 'fall', speed: 1.2, fade: 0.08, out: 0.22, lock: 1 }, [ACT.TRICK]: { clip: 'trick', speed: 0.96, fade: 0.08, out: 0.16 }, [ACT.STEPOVER]: { clip: 'stepover', fade: 0.08, out: 0.16 }, [ACT.FLICK]: { clip: 'flick', fade: 0.08, out: 0.16 },
+  [ACT.TACKLE]: { clip: 'tackle', speed: 1.25, fade: 0.07, out: 0.26, lock: 1 }, [ACT.FALL]: { clip: 'fall', speed: 1.2, fade: 0.08, out: 0.22, lock: 1 }, [ACT.TRICK]: { clip: 'trick', both: 1, speed: 0.96, fade: 0.08, out: 0.16 }, [ACT.STEPOVER]: { clip: 'stepover', both: 1, fade: 0.08, out: 0.16 }, [ACT.FLICK]: { clip: 'flick', fade: 0.08, out: 0.16 },
+  [ACT.FEINT]: { clip: 'feint', both: 1, fade: 0.07, out: 0.16 }, [ACT.INOUT]: { clip: 'inout', both: 1, fade: 0.06, out: 0.16 }, [ACT.DRAG]: { clip: 'drag', both: 1, fade: 0.07, out: 0.18 }, [ACT.CHIP]: { clip: 'chip', at: 0.08, fade: 0.05, out: 0.26 },
   [ACT.CHEST]: { clip: 'chest', still: 1, at: 0.05, fade: 0.06, out: 0.2 }, [ACT.THIGH]: { clip: 'thigh', still: 1, at: 0.05, fade: 0.06, out: 0.2 },
   [ACT.HEADER]: { clip: 'header', at: 0.08, speed: 1.15, fade: 0.05, out: 0.2, lock: 1 }, [ACT.CHEER]: CHEER, [ACT.SAD]: [full('ohno', 0.35), full('sad', 0.6), full('squat', 0.5)], [WALL]: { clip: 'wall', fade: 0.3, hold: 1 }, [CARRY]: { clip: 'carry', fade: 0.4, hold: 1 }, [AKIMBO]: { clip: 'akimbo', fade: 0.4, hold: 1 },
   [ACT.JOY_ARMS]: { ...full('cheer1', 0.18), part: 1 }, [ACT.JOY_POINT]: { ...full('finger', 0.22), part: 1, out: 0.32 }, [ACT.SLIDE]: full('slide', 0.12), [ACT.HUG]: full('hug'), [ACT.GLOOM]: { ...full('gloom', 0.5), part: 1 }, [ACT.CHILL]: full('chill', 0.4), [ACT.LASSO]: { ...full('lasso', 0.22), part: 1, out: 0.3 }, [ACT.DRUM]: full('drum', 0.3), [ACT.GROOVE]: full('groove', 0.35), [ACT.LEAP]: full('leap', 0.16), [ACT.CLAP]: full('clap', 0.3),      // jubelnd laufen, Knierutscher, Umarmung, geknickt gehen
@@ -36,7 +37,7 @@ export class Mover {
   constructor(root, bones, clips, info, rest, variant = 0) {
     this.b = bones; this.clips = clips; this.info = info; this.variant = variant; this.mixer = new THREE.AnimationMixer(root); this.act = new Map(); this.layers = []; this.phase = variant * 0.37; this.now = variant * 3.1;
     this.v = 0; this.way = { fwd: 1, back: 0, left: 0, right: 0 }; this.veer = this.lean = this.bank = this.brake = this.wind = this.sv = 0; this.vf = 0; this.ry = this.z = null; this.state = 0; this.own = false; this.headY = this.headX = 0;
-    this.cheer = null; this.keep = ['hips', 'spine', 'chest', 'neck', 'head'].map(n => [bones[n], quat()]); this.hip = vec(); this.fresh = true;
+    this.cheer = null; this.keep = ['hips', 'spine', 'chest', 'neck', 'head', 'legUL', 'legLL', 'footL', 'legUR', 'legLR', 'footR'].map(n => [bones[n], quat()]); this.hip = vec(); this.fresh = true;
     const J = n => vec().setFromMatrixPosition(rest[n].clone().invert()), foot = S => { const f = J('foot' + S), t = J('toe' + S); return [[f.x, 0, -0.045], [t.x, 0, t.z], [t.x, 0.012, t.z + 0.058]].map(p => vec().set(...p).applyMatrix4(rest['foot' + S])); };
     this.sole = { L: foot('L'), R: foot('R') };
     for (const n of ['idle', 'walk']) this.clip(n);
@@ -79,9 +80,10 @@ export class Mover {
     // Aktionen aus dem Spielzustand
     if (s.act !== this.state) {
       const from = this.state; this.state = s.act; let o = s.goalie ? KEEPER[s.act] : PLAYER[s.act], side = ''; if (o === CHEER && this.cheer) o = this.cheer; if (Array.isArray(o)) o = o[this.variant % o.length];
-      if (o?.still && speed > 3) o = { ...o, part: 1 }; if (o?.low) o = { ...o, clip: s.py < 0.3 ? o.low : s.py > 0.85 ? o.high : o.clip }; if (o?.held && from === GK.CLUTCH) o = { ...o, clip: o.held }; if (o?.side) side = -s.dz * sin >= 0 ? 'L' : 'R'; for (const l of this.layers) if (l.o.hold) l.to = 0; if (o) { this.start(o, s.act, side); if (this.sharp) this.layers[this.layers.length - 1].w = 1; }
+      if (o?.still && speed > 3) o = { ...o, part: 1 }; if (o?.low) o = { ...o, clip: s.py < 0.3 ? o.low : s.py > 0.85 ? o.high : o.clip }; if (o?.held && from === GK.CLUTCH) o = { ...o, clip: o.held }; if (o?.side) side = -s.dz * sin >= 0 ? 'L' : 'R'; if (o?.both) side = s.sd < 0 ? 'R' : 'L'; for (const l of this.layers) if (l.o.hold) l.to = 0; if (o) { this.start(o, s.act, side); if (this.sharp) this.layers[this.layers.length - 1].w = 1; }
     } this.sharp = false;
     if (s.own && !this.own && speed < 2.6 && !busy) this.start({ clip: 'touch', fade: 0.07, out: 0.16, max: 0.85 }, 0); this.own = !!s.own;
+    if (s.taps !== this.taps) { if (this.taps !== undefined && speed > 1.2 && !busy && !s.act) this.dab = { S: s.sd > 0 ? 'L' : 'R', t: 0, k: clamp(1.15 - speed * 0.05, 0.6, 1) }; this.taps = s.taps; } if (this.dab && (this.dab.t += dt) > DAB) this.dab = null;      // Ballkontakt im Lauf: der Fuß, der den Ball wirklich trifft, streckt sich nach ihm
     for (const l of this.layers) { if (l.left !== undefined && ((l.left -= dt) <= 0 || speed > SLOW || s.wind)) l.to = 0; const d = this.clips[l.name].duration, sp = l.o.speed ?? 1, loop = this.info[l.name].loop; l.t += dt * sp; if (loop) l.t %= d; else if (!l.o.hold && l.t > d - (l.o.out ?? 0.2) * sp) l.to = 0; l.w = clamp(l.w + (l.to ? dt / l.o.fade : -dt / (l.o.out ?? 0.2)), 0, 1); }
     this.layers = this.layers.filter(l => l.w > 0 || l.to); this.wind += ((s.wind && !busy ? Math.min(1, s.wind * 1.8) : 0) - this.wind) * soft(busy ? 30 : 16);
 
@@ -102,6 +104,7 @@ export class Mover {
     const tilt = Q.a.setFromEuler(Q.e.set(lean * 0.45, 0, -bank, 'ZXY')), yaw = Q.b.setFromAxisAngle(UP, this.veer * rest); b.hips.position.applyQuaternion(tilt); b.hips.quaternion.premultiply(yaw).premultiply(tilt);
     // Oberkörper: dreht gegen die Hüfte, damit Brust und Blick beim Ball bleiben, und nimmt den Rest der Neigung auf
     const p = Q.p.copy(b.hips.quaternion); this.turn(b.spine, p, Q.e.set(lean * 0.35, -this.veer * rest * 0.4, bank * 0.2)); p.multiply(b.spine.quaternion); this.turn(b.chest, p, Q.e.set(lean * 0.3, -this.veer * rest * 0.35, bank * 0.2)); p.multiply(b.chest.quaternion);
+    if (this.dab) { const { S, t, k } = this.dab, e = Math.sin(Math.min(1, t / DAB) * Math.PI) * k * rest, q = b.hips.quaternion; Q.p2 ??= quat(); this.turn(b['legU' + S], Q.p2.copy(q), Q.e.set(-0.34 * e, (S === 'L' ? 1 : -1) * 0.3 * e, 0)); Q.p2.multiply(b['legU' + S].quaternion); this.turn(b['legL' + S], Q.p2, Q.e.set(0.16 * e, 0, 0)); }
     let y = 0, x = 0; const lock = this.layers.some(l => l.o.lock && l.to);
     if (look && !lock) { const f = Q.v.set(0, 0, 1).applyQuaternion(b.head.getWorldQuaternion ? Q.c.copy(p).multiply(b.neck.quaternion).multiply(b.head.quaternion) : p), d = Math.hypot(look.x - s.x, look.z - s.z), a = wrap(Math.atan2(look.x - s.x, look.z - s.z) - s.ry); y = clamp(wrap(clamp(a, -1.25, 1.25) - Math.atan2(f.x, f.z)), -1.1, 1.1); x = clamp(Math.atan2(1.62 - look.y, Math.max(d, 1.2)) * 0.6 + Math.asin(clamp(f.y, -1, 1)) * 0.85, -0.65, 0.5); }
     this.headY += (y - this.headY) * soft(9); this.headX += (x - this.headX) * soft(9); this.turn(b.neck, p, Q.e.set(this.headX * 0.35 - lean * 0.2, this.headY * 0.4, bank * 0.25)); p.multiply(b.neck.quaternion); this.turn(b.head, p, Q.e.set(this.headX * 0.65 - lean * 0.3, this.headY * 0.6, bank * 0.35));
@@ -120,4 +123,4 @@ export class Mover {
 
   dispose() { this.mixer.stopAllAction(); this.mixer.uncacheRoot(this.mixer.getRoot()); }
 }
-const SLOW = 3.6, UP = new THREE.Vector3(0, 1, 0), TQ = quat(), TI = quat(), FQ = quat(), FP = vec(), FV = vec();
+const DAB = 0.16, SLOW = 3.6, UP = new THREE.Vector3(0, 1, 0), TQ = quat(), TI = quat(), FQ = quat(), FP = vec(), FV = vec();

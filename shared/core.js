@@ -45,6 +45,6 @@ export function laneClear(players, a, b, team, r) {
 
 /** Aktionen, die der Client als Animation darstellt. */
 export const ACT = { NONE: 0, SHOOT: 3, PASS: 4, TACKLE: 5, CHEER: 6, FALL: 7, TRICK: 8, HEADER: 9, SAD: 15,
-  JOY_ARMS: 16, JOY_POINT: 17, SLIDE: 18, HUG: 19, GLOOM: 20, STEPOVER: 21, FLICK: 22, CHILL: 23, LASSO: 24, DRUM: 25, GROOVE: 26, LEAP: 27, CLAP: 28, CHEST: 29, THIGH: 30,
+  JOY_ARMS: 16, JOY_POINT: 17, SLIDE: 18, HUG: 19, GLOOM: 20, STEPOVER: 21, FLICK: 22, CHILL: 23, LASSO: 24, DRUM: 25, GROOVE: 26, LEAP: 27, CLAP: 28, CHEST: 29, THIGH: 30, FEINT: 31, INOUT: 32, DRAG: 33, CHIP: 34,
   REF_CARD: 10, REF_WHISTLE: 11, REF_WARN: 12, REF_POINT: 13, REF_POCKET: 14 };
 export const GK = { IDLE: 0, STEP: 1, DIVE: 2, JUMP: 3, HOLD: 4, DOWN: 5, CELEBRATE: 6, GETUP: 7, SAD: 8, CLUTCH: 9, BLOCK: 10 };      // CLUTCH: liegt mit dem Ball im Arm, BLOCK: wehrt im Stehen ab

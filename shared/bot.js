@@ -1,8 +1,9 @@
 // Bot-KI für Feldspieler. Bots geben dieselben Eingaben wie Menschen und haben keine Sonderrechte.
 import { L, W, GW, clamp, wrap, laneClear, attackDir } from './core.js';
-import { canKick, pass } from './kick.js';
+import { canKick, pass, lob } from './kick.js';
 import { flyBall, collideArena, solveRoll } from './ball.js';
 import { inZone } from './street.js';
+import { TRICKS } from './player.js';
 
 // Schwierigkeit: Denkpause, Zielfehler, Zweikampfhäufigkeit, Tempo
 export const LEVELS = [
@@ -43,6 +44,12 @@ function passMargin(foes, a, q) {
   return safe;
 }
 
+/** Dasselbe für einen hohen Pass: Unterwegs erreicht ihn niemand, es zählt nur, wer zuerst am Landepunkt ist. */
+function lobMargin(foes, a, q) {
+  const d = dist(a, q), t = 0.9 + d * 0.035, to = { x: q.x + (q.vx || 0) * t * 0.85, z: q.z + (q.vz || 0) * t * 0.85 }; if (d < 9) return -1;
+  return Math.min(...foes.map(o => Math.max(0, dist(o, to) - 1.2) / 6.5 + 0.1), 2) - Math.max(0, dist(q, to) - 0.6) / 6.5 - (foes.some(o => dist(o, a) < 1.5) ? 0.15 : 0) - 0.1;
+}
+
 function go(p, x, z, sprint, lv, near = 0.35) {
   const dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz), k = d < near ? 0 : Math.min(1, d / 1.1) * lv.pace;
   p.i.x = d ? dx / d * k : 0; p.i.z = d ? dz / d * k : 0; p.i.s = sprint && d > 2.5 ? 1 : 0;
@@ -73,17 +80,17 @@ function withBall(m, p, dt, lv, mates, foes) {
   if (a.t <= 0) {
     a.t = lv.think * (0.7 + r() * 0.6);
     const keeper = m.g[p.team ? 0 : 1], open = goalChance(foes, p, p.team), chance = m.street ? (inZone(p.team, b.x, b.z) ? open + Math.min(0.5, a.hold * 0.1) : 0) : open * clamp(Math.max(...gaps(m, p, keeper)) / 0.16, 0.3, 1), ready = a.hold > 0.3 && canKick(m, p) && Math.abs(wrap(Math.atan2(goal.x - p.x, -p.z) - p.ry)) < 1.3;
-    let best = null, value = 0, square = 0;
+    let best = null, value = 0, square = 0, high = false;
     if (mates.length && a.hold > 0.25 && canKick(m, p)) for (const q of mates) {
       const dq = dist(p, q); if (dq < 4 || dq > 26) continue;
-      const safe = passMargin(foes, p, q); if (safe < 0.04) continue;
+      let safe = passMargin(foes, p, q), up = false; if (safe < 0.04) { safe = lobMargin(foes, p, q) * 0.7; up = true; if (safe < 0.34) continue; }      // flach zugestellt: über den Gegner
       const theirs = m.street && !inZone(q.team, q.x, q.z) ? 0 : goalChance(foes, q, q.team), space = Math.min(...foes.map(o => dist(o, q)), 10);
       const v = Math.min(safe, 0.6) * 0.8 + space * 0.06 + (d - dist(q, goal)) * 0.05 + (theirs - chance) * 1.4 + (near < 2.6 ? 0.55 : 0);
-      if (v > value) { value = v; best = q; square = theirs; }
+      if (v > value) { value = v; best = q; square = theirs; high = up; }
     }
-    if (best && square > chance + 0.15 && value > 0.7) { pass(m, p, p.i, best); a.hold = 0; return; }      // Mitspieler steht deutlich besser: querlegen statt selbst schießen
+    if (best && square > chance + 0.15 && value > 0.7) { (high ? lob : pass)(m, p, p.i, best); a.hold = 0; return; }      // Mitspieler steht deutlich besser: querlegen statt selbst schießen
     if (ready && chance > 0.38 + r() * 0.34) { aimAtGoal(m, p, lv, clamp(0.5 + d / 42 + r() * 0.2, 0.45, 0.95)); if (d > 9 && r() < 0.3) p.i.fs = -Math.sign(p.i.tz) * dir; else p.i.fs = 0; a.hold = 0; return; }
-    if (best && value > 0.8 + r() * 0.45) { pass(m, p, p.i, best); a.hold = 0; return; }
+    if (best && value > 0.8 + r() * 0.45) { (high ? lob : pass)(m, p, p.i, best); a.hold = 0; return; }
     // Dribbelrichtung: vorwärts, aber um Gegner und Banden herum
     const want = Math.atan2(goal.x - p.x, -p.z * 0.9);
     const old = a.h; let top = -1e9;
@@ -97,19 +104,33 @@ function withBall(m, p, dt, lv, mates, foes) {
       if (s > top) { top = s; a.h = h; }
     }
     const front = foes.find(o => dist(o, p) < 1.9 && Math.abs(wrap(Math.atan2(o.x - p.x, o.z - p.z) - p.ry)) < 0.8);
-    if (front && p.trkcd <= 0 && r() < 0.16 * lv.tackle) p.i.k++;
+    if (front && p.trkcd <= 0 && r() < 0.16 * lv.tackle) { p.i.k++; a.trick = { h: p.ry + side(p, front) * [0.5, 0.5, 1.1, 1.1, 2.7][Math.floor(r() * 5)], c: r() < 0.5 ? 1 : 0, t: m.time + 0.05 }; }      // jede Technik kommt vor, immer vom Gegner weg
   }
+  if (a.trick?.t > m.time) { p.i.x = Math.sin(a.trick.h); p.i.z = Math.cos(a.trick.h); p.i.s = 0; p.i.c = a.trick.c; return; }
   const h = a.h ?? Math.atan2(dir, 0), pace = near < 3 ? 1 : 0.92;
-  p.i.x = Math.sin(h) * pace * lv.pace; p.i.z = Math.cos(h) * pace * lv.pace; p.i.s = p.st > 0.3 && near < 5 && lv.sprint > 0.5 ? 1 : 0;
+  p.i.x = Math.sin(h) * pace * lv.pace; p.i.z = Math.cos(h) * pace * lv.pace; p.i.s = p.st > 0.3 && near < 5 && lv.sprint > 0.5 ? 1 : 0; p.i.c = 0;
+}
+/** Seite, auf der der Gegner nicht steht: 1 links, -1 rechts der Blickrichtung */
+const side = (p, o) => { const a = wrap(Math.atan2(o.x + o.vx * 0.3 - p.x, o.z + o.vz * 0.3 - p.z) - p.ry); return a ? -Math.sign(a) : p.team ? -1 : 1; };
+
+/**
+ * Dribbling-Techniken wirken auf Bots wie auf Menschen: Wer hereinfällt, verteidigt noch kurz gegen den alten Laufweg und bei Finten gegen die vorgetäuschte Seite.
+ * Ob er hereinfällt, entscheidet sich einmal je Technik. Gute Bots lesen sie öfter. Liefert den Ballführenden, wie ihn der Bot gerade sieht.
+ */
+function fooled(m, p, q, lv) {
+  const a = p.ai, on = q.trk > 0;
+  if (on && !a.saw && dist(p, q) < 5) { const s = [1, 5, 6].includes(q.tt) ? -q.ts : 0, h = q.th + s * Math.PI / 2; a.fool = m.rng() < 0.85 - lv.tackle * 0.12 ? { t: m.time, end: m.time + TRICKS[q.tt].time + 0.22, x: q.x, z: q.z, vx: q.vx + (s ? Math.sin(h) * 2.2 : 0), vz: q.vz + (s ? Math.cos(h) * 2.2 : 0) } : null; }
+  a.saw = on; const f = a.fool; if (!f || m.time > f.end) return q;
+  const t = m.time - f.t; return { ...q, ghost: 1, x: f.x + f.vx * t, z: f.z + f.vz * t, vx: f.vx, vz: f.vz };
 }
 
 export function thinkBot(m, p, dt) {
   const lv = LEVELS[m.level], a = p.ai, me = m.p.indexOf(p), b = m.b, dir = p.team ? -1 : 1, own = { x: -dir * L, z: 0 };
   const mates = m.p.filter(q => q !== p && q.team === p.team && !q.off), foes = m.p.filter(q => q.team !== p.team && !q.off);
-  p.i.rq = 0;
+  p.i.rq = p.i.c = 0;
   if (b.own === me) return withBall(m, p, dt, lv, mates, foes);
   a.hold = 0; a.h = undefined;
-  const carrier = b.own >= 0 ? m.p[b.own] : null, held = m.g.find(g => g.hold > 0);
+  let carrier = b.own >= 0 ? m.p[b.own] : null; const held = m.g.find(g => g.hold > 0);
   const mine = intercept(m, p);
   // Nur ein Spieler pro Team geht zum Ball; der Vorsprung verhindert ständiges Wechseln.
   // Auf der Straße rückt der zweite Mann nicht von selbst auf: Steht der menschliche Mitspieler nur herum, holt der Bot den Ball, sonst liegt er ewig.
@@ -118,13 +139,14 @@ export function thinkBot(m, p, dt) {
 
   if (held || (carrier && carrier.team === p.team)) return support(m, p, lv, mates, foes, held);
   if (first && !carrier) return go(p, mine.x, mine.z, lv.sprint > 0.4 && p.st > 0.15, lv, 0.1);
+  if (first) carrier = fooled(m, p, carrier, lv);
   if (first) {                                               // Ballführenden stellen: zwischen Ball und eigenes Tor
     const d = dist(p, b), gx = own.x - carrier.x, gz = own.z - carrier.z, gl = Math.hypot(gx, gz) || 1;
     const goalSide = dist(p, own) < dist(carrier, own);
     const gap = goalSide ? (d < 2.4 ? 0.8 : 1.8) : 3.2;       // überspielt: erst tief zurück, dann stellen
     go(p, carrier.x + carrier.vx * 0.45 + gx / gl * gap, carrier.z + carrier.vz * 0.45 + gz / gl * gap, p.st > 0.2 && (d > 4 || !goalSide), lv, 0.1);
     const face = Math.abs(wrap(Math.atan2(b.x - p.x, b.z - p.z) - p.ry));
-    if (d < 1.7 && d < dist(p, carrier) + 0.15 && face < 0.8 && p.tkcd <= 0 && m.rng() < lv.tackle * dt) p.i.t++;
+    if (d < 1.7 && d < dist(p, carrier) + 0.15 && face < 0.8 && !carrier.ghost && p.tkcd <= 0 && m.rng() < lv.tackle * dt) p.i.t++;
     return;
   }
   // Absichern: freien Gegner decken, sonst Raum vor dem Tor schließen

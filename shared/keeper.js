@@ -119,7 +119,7 @@ function perceive(m, g, threat) {
 const inWay = (b, g, q) => { const x = g.x - b.x, z = g.z - b.z, l = x * x + z * z || 1, f = ((q.x - b.x) * x + (q.z - b.z) * z) / l; return f > 0.05 && f < 0.95 && Math.hypot(b.x + x * f - q.x, b.z + z * f - q.z) < 0.45; };
 
 function humanKeeper(m, g, dt) {
-  const i = m.p[g.human].i, presses = i.sh + i.p + i.t + i.k, sx = g.t ? 1 : -1;
+  const i = m.p[g.human].i, presses = i.sh + i.p + i.t + i.k + i.hp, sx = g.t ? 1 : -1;
   g.mx = 0; g.vz += clamp(i.z * 4.8 - g.vz, -30 * dt, 30 * dt);
   g.z = clamp(g.z + g.vz * dt, -GW + 0.2, GW - 0.2); g.x = sx * (L - 0.6);
   g.act = Math.abs(g.vz) > 0.4 ? GK.STEP : GK.IDLE; g.y = 0;
