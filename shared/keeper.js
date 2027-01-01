@@ -101,6 +101,7 @@ export function stepKeeper(m, g, dt) {
   const rival = Math.min(...m.p.filter(p => p.team !== g.t && !p.off).map(time), 99);
   const inBox = Math.abs(bx) < 8.5 && Math.abs(b.z) < 8.5;
   if (inBox && !carrier && b.y < 1.5 && Math.hypot(b.vx, b.vz) < 9 && time(g) < rival * 0.9) return walk(g, b.x, b.z, 6.4, dt);      // herauslaufen
+  if (foe && inBox && b.y < 1 && time(g) < 2.6 && time(carrier) > 0.85) return walk(g, b.x, b.z, 6.4, dt);      // zu weit vorgelegt: zupacken, bevor der Angreifer wieder am Ball ist
   const alone = foe && d < 9 && laneClear(m.p, b, { x: line, z: 0 }, carrier.team, 1.2);
   const out = alone ? clamp(d * 0.42, 1, 3.4) : clamp(d * 0.17, 0.9, 2.2);      // je weiter der Ball, desto weiter vor dem Tor: verkürzt den Winkel, nah bleibt er auf der Linie
   walk(g, line + bx / d * out, clamp(b.z / d * out * 1.15, -GW + 0.4, GW - 0.4), alone ? 5.4 : foe && d < 16 ? 3.6 : 4.6, dt);      // droht ein Schuss: kleine Schritte, damit er jederzeit abspringen kann

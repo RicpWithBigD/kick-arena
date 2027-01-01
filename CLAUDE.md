@@ -43,6 +43,8 @@ Aktueller Stand, offene Punkte und Fahrplan: `docs/STATUS.md` (nach jeder Phase 
 - Flugbahnen nur mit `flyBall()`/`solveShot()`/`solveRoll()` (`shared/ball.js`) vorhersagen, nie mit eigenen Formeln. Drall steht in `wx/wy/wz`; wer den Ball neu setzt, nutzt `stopBall()`, `placeBall()` oder `rollSpin()`.
 - Bots müssen spiegelgleich entscheiden: beim Vergleichen von Möglichkeiten nichts überschreiben, was in die Bewertung eingeht, und Links/Rechts mit der Angriffsrichtung spiegeln (Spiegelprobe in `test/physics.test.js`).
 - Körperkontakt (`separate()`) erst für alle Paare berechnen, dann anwenden; sonst zählt wieder die Reihenfolge.
+- Ballkontrolle (`shared/kick.js`): Ein Spieler bewegt den Ball nur durch einzelne Kontakte (`receive()`, `cushion()`, `carry()`), nie durch Ziehen oder Setzen in jedem Schritt. Dazwischen rollt er frei nach `flyBall()`. Stoßtempo nur über `solveTap()`, Schwere der Annahme nur in `roughness()`, erlaubter Abstand nur in `leash()`. `tap` ist die Pause bis zum nächsten Kontakt und verhindert doppelte. Nach Änderungen `test/ball.test.js`, `npm run balance` und `tools/drillbots.js`.
+- Antritt, Bremsen und Halt in Kurven stehen nur in `thrust()` (`shared/player.js`). Der erste Schritt muss sofort reagieren (Test vorhanden).
 - Tricks: Dauer, Pause und Bewegung stehen nur in `TRICKS`, Tempo nur in `dribble()` (`shared/player.js`). Kein Trick darf schneller sein als ein Sprint mit Ball oder danach nachschieben (Test vorhanden).
 - Aktionen (`sh`, `p`, `t`, `k`) sind hochzählende Zähler, keine An/Aus-Werte.
 - Im Duell schießen beide auf das rechte Tor: `attackDir(m, p)` statt Teamfarbe verwenden.

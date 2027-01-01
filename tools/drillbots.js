@@ -25,8 +25,9 @@ function think(m, s, tick) {
   }
   if (def.kind === 'run') {
     const q = d.gates[d.gate]; if (!q) { if (m.shot && m.time - m.shot.t < 0.6) return; if (b.own === 0 || Math.hypot(b.x - me.x, b.z - me.z) < 1.3) { go(L, 0); if (Math.cos(me.ry - Math.PI / 2) > 0.6 && since > 0.1 && (!s.fired || now - s.fired > 1.2)) { s.fired = now; i.sh++; Object.assign(i, { tx: L, tz: s.err[0], ty: 0.8, pw: 0.55 }); } } else go(b.x, b.z); return; }
-    const mx = (q[0] + q[2]) / 2, mz = (q[1] + q[3]) / 2, nx = d.gates[d.gate + 1], far = Math.hypot(b.x - me.x, b.z - me.z) > 1.1; if (far) return go(b.x, b.z, s.pace);
-    const near = Math.hypot(mx - me.x, mz - me.z); if (near < 0.7 && nx) go((nx[0] + nx[2]) / 2, (nx[1] + nx[3]) / 2, s.pace); else go(mx + (def.id === 'drib1' ? 0.4 : 0), mz, s.pace * (near < 2 ? 0.85 : 1)); return;
+    const mx = (q[0] + q[2]) / 2, mz = (q[1] + q[3]) / 2, far = Math.hypot(b.x - me.x, b.z - me.z) > 1.1; if (far) return go(b.x, b.z, s.pace);
+    const pq = d.gates[d.gate - 1], fx = pq ? (pq[0] + pq[2]) / 2 : def.from[0], fz = pq ? (pq[1] + pq[3]) / 2 : def.from[1] * d.flip, lx = mx - fx, lz = mz - fz, ll = Math.hypot(lx, lz) || 1;      // erst abdrehen, wenn der Ball durch das Tor ist
+    const near = Math.hypot(mx - me.x, mz - me.z); if (Math.hypot(mx + lx / ll * 0.8 - me.x, mz + lz / ll * 0.8 - me.z) < 0.5) s.back = now + 1.5; const o = now < (s.back || 0) ? -1.6 : 0.8; go(mx + lx / ll * o, mz + lz / ll * o, s.pace * (near < 2 ? 0.85 : 1)); return;      // vorbei: noch einmal anlaufen
   }
   if (d.st !== 'go' || since < s.rt + 0.5) return;
   const near = Math.hypot(b.x - me.x, b.z - me.z);

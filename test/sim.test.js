@@ -33,7 +33,7 @@ test('Fairness: Reihenfolge und Farbe geben keinen Vorteil', () => {
 });
 
 test('Torquote: nah gefährlicher als fern', () => {
-  const near = shotRate(9, 0.8, 200), far = shotRate(24, 0.8, 200);
+  const near = shotRate(9, 0.8, 600), far = shotRate(24, 0.8, 200);
   assert.ok(near > 0.5, `nah ${near}`); assert.ok(far < 0.45, `fern ${far}`); assert.ok(near > far + 0.2);
 });
 

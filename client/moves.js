@@ -15,11 +15,12 @@ export function pace(v, names, info) {
   return { w: [[names[i], 1 - u], [names[i + 1], u]], rate: v / (step[i] * (1 - u) + step[i + 1] * u) };
 }
 
-/** Einzelaktionen: Clip und wie er abläuft. at: Einstieg, speed: Tempo, fade/out: Ein- und Ausblenden in s, hold: bleibt, solange der Zustand gilt, part: nur Oberkörper, lock: Kopf folgt nicht dem Ball. Mehrere Einträge: je Figur ein anderer. */
+/** Einzelaktionen: Clip und wie er abläuft. at: Einstieg, speed: Tempo, fade/out: Ein- und Ausblenden in s, hold: bleibt, solange der Zustand gilt, part: nur Oberkörper, lock: Kopf folgt nicht dem Ball, still: im Lauf nur mit dem Oberkörper, damit die Beine weiterlaufen. Mehrere Einträge: je Figur ein anderer. */
 const full = (clip, fade = 0.22) => ({ clip, fade, hold: 1, lock: 1 }), CHEER = ['cheer0', 'cheer2', 'roar', 'cheer3'].map(c => full(c));
 export const PLAYER = {
   [ACT.SHOOT]: { clip: 'shoot', at: 0.1, fade: 0.05, out: 0.24 }, [ACT.PASS]: { clip: 'pass', at: 0.07, speed: 1.1, fade: 0.05, out: 0.26 },
   [ACT.TACKLE]: { clip: 'tackle', speed: 1.25, fade: 0.07, out: 0.26, lock: 1 }, [ACT.FALL]: { clip: 'fall', speed: 1.2, fade: 0.08, out: 0.22, lock: 1 }, [ACT.TRICK]: { clip: 'trick', speed: 0.96, fade: 0.08, out: 0.16 }, [ACT.STEPOVER]: { clip: 'stepover', fade: 0.08, out: 0.16 }, [ACT.FLICK]: { clip: 'flick', fade: 0.08, out: 0.16 },
+  [ACT.CHEST]: { clip: 'chest', still: 1, at: 0.05, fade: 0.06, out: 0.2 }, [ACT.THIGH]: { clip: 'thigh', still: 1, at: 0.05, fade: 0.06, out: 0.2 },
   [ACT.HEADER]: { clip: 'header', at: 0.08, speed: 1.15, fade: 0.05, out: 0.2, lock: 1 }, [ACT.CHEER]: CHEER, [ACT.SAD]: [full('ohno', 0.35), full('sad', 0.6), full('squat', 0.5)], [WALL]: { clip: 'wall', fade: 0.3, hold: 1 }, [CARRY]: { clip: 'carry', fade: 0.4, hold: 1 }, [AKIMBO]: { clip: 'akimbo', fade: 0.4, hold: 1 },
   [ACT.JOY_ARMS]: { ...full('cheer1', 0.18), part: 1 }, [ACT.JOY_POINT]: { ...full('finger', 0.22), part: 1, out: 0.32 }, [ACT.SLIDE]: full('slide', 0.12), [ACT.HUG]: full('hug'), [ACT.GLOOM]: { ...full('gloom', 0.5), part: 1 }, [ACT.CHILL]: full('chill', 0.4), [ACT.LASSO]: { ...full('lasso', 0.22), part: 1, out: 0.3 }, [ACT.DRUM]: full('drum', 0.3), [ACT.GROOVE]: full('groove', 0.35), [ACT.LEAP]: full('leap', 0.16), [ACT.CLAP]: full('clap', 0.3),      // jubelnd laufen, Knierutscher, Umarmung, geknickt gehen
   [ACT.REF_CARD]: { clip: 'card', part: 1, fade: 0.16, hold: 1 }, [ACT.REF_WHISTLE]: { clip: 'whistle', part: 1, fade: 0.14, hold: 1 }, [ACT.REF_WARN]: { clip: 'warn', part: 1, fade: 0.2, hold: 1 }, [ACT.REF_POINT]: { clip: 'point', part: 1, fade: 0.2, hold: 1 }, [ACT.REF_POCKET]: { clip: 'pocket', part: 1, fade: 0.2, hold: 1 },
@@ -78,7 +79,7 @@ export class Mover {
     // Aktionen aus dem Spielzustand
     if (s.act !== this.state) {
       const from = this.state; this.state = s.act; let o = s.goalie ? KEEPER[s.act] : PLAYER[s.act], side = ''; if (o === CHEER && this.cheer) o = this.cheer; if (Array.isArray(o)) o = o[this.variant % o.length];
-      if (o?.low) o = { ...o, clip: s.py < 0.3 ? o.low : s.py > 0.85 ? o.high : o.clip }; if (o?.held && from === GK.CLUTCH) o = { ...o, clip: o.held }; if (o?.side) side = -s.dz * sin >= 0 ? 'L' : 'R'; for (const l of this.layers) if (l.o.hold) l.to = 0; if (o) { this.start(o, s.act, side); if (this.sharp) this.layers[this.layers.length - 1].w = 1; }
+      if (o?.still && speed > 3) o = { ...o, part: 1 }; if (o?.low) o = { ...o, clip: s.py < 0.3 ? o.low : s.py > 0.85 ? o.high : o.clip }; if (o?.held && from === GK.CLUTCH) o = { ...o, clip: o.held }; if (o?.side) side = -s.dz * sin >= 0 ? 'L' : 'R'; for (const l of this.layers) if (l.o.hold) l.to = 0; if (o) { this.start(o, s.act, side); if (this.sharp) this.layers[this.layers.length - 1].w = 1; }
     } this.sharp = false;
     if (s.own && !this.own && speed < 2.6 && !busy) this.start({ clip: 'touch', fade: 0.07, out: 0.16, max: 0.85 }, 0); this.own = !!s.own;
     for (const l of this.layers) { if (l.left !== undefined && ((l.left -= dt) <= 0 || speed > SLOW || s.wind)) l.to = 0; const d = this.clips[l.name].duration, sp = l.o.speed ?? 1, loop = this.info[l.name].loop; l.t += dt * sp; if (loop) l.t %= d; else if (!l.o.hold && l.t > d - (l.o.out ?? 0.2) * sp) l.to = 0; l.w = clamp(l.w + (l.to ? dt / l.o.fade : -dt / (l.o.out ?? 0.2)), 0, 1); }

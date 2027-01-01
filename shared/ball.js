@@ -125,6 +125,15 @@ export function solveShot(b, tx, ty, tz, speed, spin, lift = null) {
   return { yaw, vy, t };
 }
 
+/** Kurzer Stoß beim Dribbeln: Tempo, mit dem ein flacher Ball nach t Sekunden s Meter weit ist. Er rutscht erst und rollt dann (TAP_SPIN), deshalb wird er schnell langsamer. */
+export const TAP_SPIN = 0.4;
+export function tapSpin(b) { rollSpin(b); b.wx *= TAP_SPIN; b.wz *= TAP_SPIN; }
+export function solveTap(s, t) {
+  let lo = 0, hi = s / t + 6;
+  for (let n = 0; n < 9; n++) { const v = (lo + hi) / 2, q = { x: 0, y: BR, z: 0, vx: v, vy: 0, vz: 0, wx: 0, wy: 0, wz: 0 }; tapSpin(q); for (let k = 0; k < t; k += TICK * 2) flyBall(q, TICK * 2); if (q.x < s) lo = v; else hi = v; }
+  return (lo + hi) / 2;
+}
+
 /** Rollstrecke planen: Starttempo, mit dem ein flacher Ball nach d Metern noch `arrive` schnell ist, und die Dauer. */
 export function solveRoll(d, arrive, max = 24) {
   let v = arrive, s = 0, t = 0; const dt = TICK;

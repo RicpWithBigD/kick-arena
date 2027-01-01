@@ -19,13 +19,13 @@ export function cleanInput(d) {
 export function createPlayer(r) {
   return { team: r.team ? 1 : 0, name: r.name, peer: r.peer, bot: r.bot ? 1 : 0, show: r.look?.[5] ? 1 : 0,      // show: hat einen eigenen Jubel gewählt, zählt nur nach einem Tor (party.js)
     x: 0, z: 0, ry: 0, vx: 0, vz: 0, st: 1, tired: 0, has: 0,
-    stun: 0, tk: 0, tkcd: 0, tkHit: 0, tkD: 0, trk: 0, trkcd: 0, tt: 0, tdx: 0, tdz: 0, tv: 0,
+    stun: 0, tk: 0, tkcd: 0, tkHit: 0, tkD: 0, trk: 0, trkcd: 0, tt: 0, tdx: 0, tdz: 0, tv: 0, tap: 0, way: null,
     kcd: 0, act: 0, actT: 0, want: null, last: { sh: 0, p: 0, t: 0, k: 0 }, i: emptyInput(), queue: [], ack: 0, idle: 0, low: 99, lowT: 0, mark: null,
     skip: 0, off: 0, back: 0, fc: 0, wn: 0, yc: 0, rc: 0, ai: {}, fp: null };      // fp: Beobachtung der Eingaben, nur online (fair.js)
 }
 
 export function resetPlayer(p, x, z, ry) {
-  Object.assign(p, { x, z, ry, vx: 0, vz: 0, stun: 0, tk: 0, trk: 0, act: 0, actT: 0, kcd: 0, want: null, has: 0, ai: {} });
+  Object.assign(p, { x, z, ry, vx: 0, vz: 0, stun: 0, tk: 0, trk: 0, act: 0, actT: 0, kcd: 0, tap: 0, way: null, want: null, has: 0, ai: {} });
 }
 
 const approach = (p, tx, tz, step) => {
@@ -33,7 +33,7 @@ const approach = (p, tx, tz, step) => {
   if (d <= step) { p.vx = tx; p.vz = tz; } else { p.vx += dx / d * step; p.vz += dz / d * step; }
 };
 
-const FAST = 8.7, CARRY = 0.94;                              // Vollsprint in m/s und Anteil, der mit Ball am Fuß bleibt
+export const FAST = 8.7, JOG = 6.3, CARRY = 0.94;                              // Vollsprint in m/s und Anteil, der mit Ball am Fuß bleibt
 /** Tricks leben von der Täuschung, nicht vom Tempo: Jeder nimmt den Schwung mit, den der Spieler hat, und keiner ist schneller als ein Sprint mit Ball. Der Vorteil: Während des Tricks greift keine Grätsche.
  *  time: Dauer in s, cd: Pause bis zum nächsten, ab Beginn, act: Bewegung. Ausgeführt in dribble(). */
 export const TRICKS = { 1: { time: 0.5, cd: 1.25, act: ACT.STEPOVER }, 2: { time: 0.46, cd: 1.2, act: ACT.TRICK }, 3: { time: 0.44, cd: 1.2, act: ACT.FLICK } };
@@ -46,7 +46,13 @@ function dribble(p) {
 }
 const STEER = 2.6;                                           // so schnell lässt sich die Richtung im Trick noch ändern (rad/s)
 
-const PUSH = 27, PUSH_FADE = 14;                             // Antritt in m/s² aus dem Stand und Verlust bis zum vollen Sprint
+// Antritt in m/s² aus dem Stand, Verlust bis zum vollen Sprint und weniger Halt beim Bremsen und Drehen aus hohem Tempo.
+const PUSH = 28, PUSH_FADE = 17, SLIP = 8;
+/** Die ersten Schritte sind explosiv, die letzten m/s bis zum Sprint dauern. Aus dem Lauf bremst und dreht man knackig, aus dem Sprint braucht es einen Schritt mehr. */
+function thrust(p, ix, iz) {
+  const v = Math.hypot(p.vx, p.vz), to = p.vx * ix + p.vz * iz, along = v > 0.1 ? Math.max(0, to / v / (Math.hypot(ix, iz) || 1)) : 1;
+  return PUSH - PUSH_FADE * clamp(to / FAST, 0, 1) - SLIP * clamp((v - 4.5) / 4.2, 0, 1) * (1 - along);
+}
 /** Ein Bewegungsschritt. Liefert 'tackle' / 'trick', wenn eine solche Aktion gerade beginnt. */
 export function stepPlayer(p, i, dt, frozen = false) {
   let started = '';
@@ -71,7 +77,7 @@ export function stepPlayer(p, i, dt, frozen = false) {
   if (p.st <= 0.02) p.tired = 1; else if (p.st > 0.2) p.tired = 0;
   const sprint = i.s && move > 0.1 && !p.tired && !frozen;
   p.st = clamp(p.st + (sprint ? -dt / 6.5 : dt / (move > 0.1 ? 11 : 7)), 0, 1);
-  let speed = (sprint ? FAST : 6.3) * (p.has ? CARRY : 1), accel = PUSH;
+  let speed = (sprint ? FAST : JOG) * (p.has ? CARRY : 1), accel = PUSH;
   if (p.stun > 0) { p.stun -= dt; ix = iz = 0; accel = 14; }
   else if (p.tk > 0) { p.tk -= dt; ix = p.tdx; iz = p.tdz; speed = 10.8; accel = 70; }
   else if (p.trk > 0) {
@@ -79,8 +85,7 @@ export function stepPlayer(p, i, dt, frozen = false) {
     [speed, accel] = dribble(p); p.trk -= dt; ix = p.tdx; iz = p.tdz;
   }
   else if (p.tkcd > 0.6) { speed *= 0.45; }                                               // nach dem Grätschen erst wieder aufstehen
-  // Beschleunigen fällt mit dem Tempo schwerer, Bremsen und Umdrehen nicht: Aus dem Sprint braucht ein Haken spürbar Zeit.
-  if (accel === PUSH) accel -= PUSH_FADE * clamp((p.vx * ix + p.vz * iz) / 8.7, 0, 1);
+  if (accel === PUSH) accel = thrust(p, ix, iz);
   approach(p, ix * speed, iz * speed, accel * dt);
   p.x += p.vx * dt; p.z += p.vz * dt;
   if (!p.off) {
@@ -88,7 +93,7 @@ export function stepPlayer(p, i, dt, frozen = false) {
     if (Math.abs(p.x) > bx) { p.x = Math.sign(p.x) * bx; p.vx = 0; }
     if (Math.abs(p.z) > bz) { p.z = Math.sign(p.z) * bz; p.vz = 0; }
   }
-  if (move > 0.1 && p.stun <= 0 && p.tk <= 0) p.ry = wrap(p.ry + wrap(Math.atan2(ix, iz) - p.ry) * Math.min(1, dt * (14 - 4 * Math.min(1, Math.hypot(p.vx, p.vz) / 8.7))));
+  if (move > 0.1 && p.stun <= 0 && p.tk <= 0) p.ry = wrap(p.ry + wrap(Math.atan2(ix, iz) - p.ry) * Math.min(1, dt * (14 - 5 * Math.min(1, Math.hypot(p.vx, p.vz) / FAST))));
   return started;
 }
 
