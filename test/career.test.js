@@ -8,8 +8,12 @@ import { WebSocket } from 'ws';
 import { createApp } from '../server/app.js';
 import { KITS } from '../shared/kits.js';
 import { LEVELS } from '../shared/bot.js';
+import { TALLY, cleanStats } from '../shared/stats.js';
+import { cleanReport, makeReport } from '../shared/report.js';
+import { dossier } from '../client/result.js';
+import { rivals } from '../client/views.js';
 import { applyCareer, applyResult, cleanProgress, emptyProgress } from '../shared/progress.js';
-import { BOTTOM, CLUBS, DAYS, DIVS, GOALS, TEAMS, begin, careerView, cleanCareer, emptyCareer, fixture, levelFor, moveOf, pairs, playDay, prize, running, standing, table } from '../shared/career.js';
+import { BOTTOM, CLUBS, DAYS, DIVS, GOALS, TEAMS, begin, careerView, cleanCareer, emptyCareer, fixture, levelFor, moveOf, named, pairs, playDay, prize, running, standing, table } from '../shared/career.js';
 
 import { dayGain, dayView, goalsView, headView, homeView, navLine, pastView, planView, tableView, tabsView } from '../client/career.js';
 
@@ -83,4 +87,12 @@ test('Online: Fälschungen, Verlassen und zweites Gerät', async t => {
 test('Online: Leitung weg über die Frist hinaus zählt als Niederlage, Serverabsturz im Spiel zählt nicht', async t => {
   const dataDir = mkdtempSync(path.join(tmpdir(), 'ka-')); t.after(() => rmSync(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })); const one = await setup(t, { dataDir, graceMs: 150 }), a = await one.client('Anna'); a.send('career', { a: 'new', mode: '1' }); await until(() => a.got.me.car['1'].n, 'Saison'); await one.kick(a); a.ws.terminate(); await new Promise(r => setTimeout(r, 900));
   const b = await one.client('', a.key); await until(() => b.got.me.car['1'].res.length === 1, 'Niederlage'); { const f = fixture(0), g = b.got.me.car['1'].res[0][f.at]; assert.ok(f.home ? g[0] < g[1] : g[1] < g[0]); } const s = JSON.stringify(b.got.me.car); await one.kick(b); await one.close(); const two = await setup(t, { dataDir }), c = await two.client('', a.key); assert.equal(JSON.stringify(c.got.me.car), s); const r = await two.kick(c); assert.equal(r.car.day, 1);
+});
+
+test('Historie und Berichte nennen den Verein, auch bei Einträgen von früher, und bleiben lesbar', () => {
+  const p = emptyProgress(), car = p.car['1']; begin(car, 6); const scs = [[3, 1], [0, 2], [2, 1]], want = []; scs.forEach((sc, d) => { const foe = car.foes[fixture(d).foe - 1], r = { id: 'm' + d, t: 5e12 + d, mode: '1', team: 0, sc, w: sc[0] > sc[1] ? 1 : 0, ot: 0, xk: 0.6, why: 'car', bots: 1, st: {}, vs: ['Davi'], car: { mode: '1', n: 1, day: d, ...(d ? { foe } : {}) } }, last = applyResult(p, r); applyCareer(p, r, last); want.unshift(foe); });
+  const stored = cleanStats(JSON.parse(JSON.stringify(p))).hist, before = JSON.stringify(stored); assert.deepEqual(stored.map(h => h.club), [want[0], want[1], undefined], 'neue Einträge merken sich den Verein, alte bleiben, wie sie sind'); const l = named(stored, careerView(p.car)); assert.deepEqual(l.map(h => h.club), want); assert.equal(JSON.stringify(stored), before, 'nur Anzeige');
+  assert.equal(rivals(l[2]), CLUBS[want[2]][0]); assert.equal(rivals(stored[2]), 'Davi'); assert.equal(rivals({ car: 1, club: 999, vs: ['<b>'] }), '&#60;b&#62;'); assert.deepEqual(named([{ ...stored[2], sc: [9, 0] }], careerView(p.car)).map(h => h.club), [undefined], 'im Zweifel der alte Name'); assert.deepEqual(named(stored.map(h => ({ ...h, club: undefined })), null).map(h => h.club), [undefined, undefined, undefined]); const gone = { 1: { ...careerView(p.car)['1'], foes: [], res: [] } }; assert.equal(named(stored, gone)[2].club, undefined);
+  const roster = [{ name: 'Anna', team: 0 }, { name: 'Davi', team: 1, bot: 1 }], st = TALLY.map(() => 0), make = club => cleanReport(JSON.parse(JSON.stringify(makeReport({ id: 'm1', t: 1, mode: '1', kind: 'car', roster, kits: [0, 4], sc: [2, 1], end: { pl: [st, st], goals: [], saves: [0, 0], poss: [1, 1, 1] }, me: 0, club })))); assert.deepEqual(dossier(make(want[0])).teams.map(t => t.name), ['Anna', CLUBS[want[0]][0]]); assert.equal(make().club, undefined); assert.deepEqual(dossier(make()).teams.map(t => t.name), ['Anna', 'Davi'], 'Bericht von früher'); assert.deepEqual(dossier({ ...make(), club: 999 }).teams.map(t => t.name), ['Anna', 'Davi']);
+  const duo = { ...make(want[0]) }; duo.pl = [duo.pl[0], { ...duo.pl[0], n: 'Bo' }, duo.pl[1], duo.pl[1]]; assert.deepEqual(dossier(duo).teams.map(t => t.name), ['Team Anna', CLUBS[want[0]][0]]);
 });

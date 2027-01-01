@@ -280,7 +280,7 @@ export class Rooms {
       if (!why) {
         const q = this.worth(r, e, w, !e.left && mates.some(o => o.left)); fresh = q.fresh; if (fresh && w && metToday(e.foes, 'neu', now) >= FRESH_PER_DAY) why = 'fresh'; else rk = { foe: q.foe, d: q.d };
       }
-      const res = { t: now, id: r.id, mode: kindOf(r.mode), bots: foes.length ? 0 : 1, sc, w, left: e.left, ff: ff ? 1 : 0, sec, ot: m.ot ? 1 : 0, xk: r.xk, fresh, rk, why, foes: [...foes.map(o => short(o.pid)), ...(foes.some(o => e.net && o.net === e.net) ? [HOME] : [])], ...this.minutes(r, e, w, ff), fk: m.goals.filter(g => g[1] === e.j && !g[4] && g[5] === 2 && g[3] >= (e.from || 0)).length, ...(r.cup ? { cup: 1 } : {}), ...(r.car ? { car: { mode: r.car.mode, n: r.car.n, day: r.car.day } } : {}), st: Object.fromEntries(Object.entries(m.tally[e.j]).map(([k, v]) => [k, v - (e.base?.[k] || 0)])), vs: r.roster.filter(q => q.team !== e.team).map(q => q.name) };
+      const res = { t: now, id: r.id, mode: kindOf(r.mode), bots: foes.length ? 0 : 1, sc, w, left: e.left, ff: ff ? 1 : 0, sec, ot: m.ot ? 1 : 0, xk: r.xk, fresh, rk, why, foes: [...foes.map(o => short(o.pid)), ...(foes.some(o => e.net && o.net === e.net) ? [HOME] : [])], ...this.minutes(r, e, w, ff), fk: m.goals.filter(g => g[1] === e.j && !g[4] && g[5] === 2 && g[3] >= (e.from || 0)).length, ...(r.cup ? { cup: 1 } : {}), ...(r.car ? { car: { mode: r.car.mode, n: r.car.n, day: r.car.day, foe: r.car.foe } } : {}), st: Object.fromEntries(Object.entries(m.tally[e.j]).map(([k, v]) => [k, v - (e.base?.[k] || 0)])), vs: r.roster.filter(q => q.team !== e.team).map(q => q.name) };
       book.push({ pid: e.pid, name: e.name, look: e.look, res });
     }
     this.guard.review(r, news); this.recall(r, Date.now()); if (!book.length) return; const who = r.log.filter(e => book.some(b => b.pid === e.pid));
@@ -289,7 +289,7 @@ export class Rooms {
 
   /** Spielbericht und Note für das Profil. Wer vorzeitig geht, bekommt keinen: Seine Zahlen wären nur ein Ausschnitt. */
   minutes(r, e, w, ff) {
-    if (e.left) return {}; const m = r.match, rep = makeReport({ id: r.id, t: this.clock(), mode: kindOf(r.mode), kind: r.ranked ? 'rank' : r.cup ? 'cup' : r.car ? 'car' : !r.log.some(o => o.team !== e.team) ? 'bots' : r.quick ? 'quick' : 'lobby', roster: r.roster, kits: r.kits, sc: m.sc, win: w ? e.team : 1 - e.team, ot: m.ot, ff, end: summary(m), res: m.duel?.res, me: e.j }), [rt, mvp] = verdict(rep, e.j); return { rep, rt, mvp };
+    if (e.left) return {}; const m = r.match, rep = makeReport({ id: r.id, t: this.clock(), mode: kindOf(r.mode), kind: r.ranked ? 'rank' : r.cup ? 'cup' : r.car ? 'car' : !r.log.some(o => o.team !== e.team) ? 'bots' : r.quick ? 'quick' : 'lobby', roster: r.roster, kits: r.kits, sc: m.sc, win: w ? e.team : 1 - e.team, ot: m.ot, ff, end: summary(m), res: m.duel?.res, me: e.j, club: r.car?.foe }), [rt, mvp] = verdict(rep, e.j); return { rep, rt, mvp };
   }
 
   /** Wer dabei war, bleibt nach dem Match kurz bekannt, damit eine Meldung vom Ergebnis aus den Richtigen trifft. */

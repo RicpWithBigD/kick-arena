@@ -3,6 +3,7 @@
 import { esc, portrait, crest, MODE } from './views.js';
 import { icon } from './icons.js';
 import { getKit } from '../shared/kits.js';
+import { clubName } from '../shared/career.js';
 import { analyse } from '../shared/report.js';
 import { BASE } from '../shared/rating.js';
 import { GOALS } from '../shared/party.js';
@@ -14,8 +15,9 @@ const time = s => `${Math.floor(s / 60)}:${String(Math.round(s) % 60).padStart(2
 /** Farbstufe einer Note. Die Zahl steht immer dabei, die Farbe ist nur Zugabe. */
 const mark = (v, big = '') => `<b class="mr-v${big} ${v >= 8 ? 'top' : v >= 6.5 ? 'good' : v >= 5 ? 'fair' : 'low'}">${de(v)}</b>`;
 
-/** Bericht für die Anzeige vorbereiten. names: eigene Teamnamen (Karriere) · tint: Trikotnummer -> lesbare Farbe */
+/** Bericht für die Anzeige vorbereiten. names: eigene Teamnamen, sonst stehen Vereine der Karriere im Bericht · tint: Trikotnummer -> lesbare Farbe */
 export function dossier(rep, { names = null, tint = () => '#8fb6ff' } = {}) {
+  const club = clubName(rep.club), own = rep.pl[rep.me]; if (!names && club && own) { names = [0, 1].map(() => club); names[own.t] = rep.pl.length > 2 ? `Team ${own.n}` : own.n; }
   const a = analyse(rep), duo = rep.pl.length === 2, kit = t => getKit(rep.kits[t]).name + (t && rep.kits[0] >> 1 === rep.kits[1] >> 1 ? ' 2' : ''), teams = [0, 1].map(t => ({ name: names?.[t] || (duo ? rep.pl.find(p => p.t === t)?.n : '') || kit(t), color: tint(rep.kits[t]) })), mine = a.players[rep.me], won = mine && rep.w >= 0 ? mine.team === rep.w : null;
   const duel = rep.mode === 'duel', street = rep.mode === 'street';
   return { rep, a, teams, duel, street, won, mine: mine || null, title: rep.w < 0 ? 'Unentschieden' : won === null ? `${teams[rep.w].name} gewinnt` : won ? 'Sieg' : 'Niederlage', note: rep.ff ? 'Gegner hat aufgegeben' : duel ? (rep.du?.[0].length > 5 ? 'Entschieden im Sudden Death' : 'Freistoß-Duell') : rep.ot ? 'Entschieden durch Golden Goal' : street ? 'Straßenkick' : 'Endstand' };

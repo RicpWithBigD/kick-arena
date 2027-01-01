@@ -2,6 +2,7 @@
 import { icon } from './icons.js';
 import { avatar, emblem } from './crests.js';
 import { levelOf, total } from '../shared/stats.js';
+import { clubName } from '../shared/career.js';
 import { rankByCode, titleName } from '../shared/progress.js';
 
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -36,7 +37,9 @@ export function lobbyLine(d, me) {
 export const winRate = s => (s.n ? Math.round(s.w / s.n * 100) + ' %' : '–');
 export function levelBar(xp) { const l = levelOf(xp); return `<div class="xp"><span>Stufe ${l.lv}</span><i><u style="width:${Math.round(l.at / l.need * 100)}%"></u></i><small>${l.at} / ${l.need} XP</small></div>`; }
 export function ago(t, now = Date.now()) { const m = Math.floor((now - t) / 60000), h = Math.floor(m / 60), d = Math.floor(h / 24); return m < 1 ? 'gerade eben' : m < 60 ? `vor ${m} min` : h < 24 ? `vor ${h} Std.` : d < 7 ? `vor ${many(d, 'Tag', 'Tagen')}` : new Date(t).toLocaleDateString('de-DE', { day: 'numeric', month: 'short' }); }
-const row = h => `<li class="${h.w ? 'won' : 'lost'}${h.id ? ' open' : ''}">${h.id ? `<button data-a="report:${esc(h.id)}" aria-label="Spielbericht öffnen"></button>` : ''}<b>${h.w ? 'Sieg' : h.left ? 'Verlassen' : 'Niederlage'}</b><strong>${h.sc[0]} : ${h.sc[1]}</strong><span>${MODE[h.mode]}${h.vs.length ? ' · gegen ' + h.vs.map(esc).join(' & ') : ''}<small>${[ago(h.t), h.bots ? 'mit Bots' : '', h.g ? many(h.g, 'Tor', 'Tore') : '', h.a ? many(h.a, 'Vorlage', 'Vorlagen') : ''].filter(Boolean).join(' · ')}</small></span><em>${h.rt ? `<i class="rt" title="Note">${(h.rt / 10).toFixed(1).replace('.', ',')}${h.mvp ? ' MVP' : ''}</i>` : ''}${h.d ? `<b class="${h.d < 0 ? 'down' : 'up'}">${h.d < 0 ? '−' : '+'}${Math.abs(h.d)}</b>` : ''}${h.xp ? `${h.xp} XP` : ''}</em></li>`;
+/** Gegner eines Eintrags: in der Karriere der Verein, sonst die Namen */
+export const rivals = h => (h.car && clubName(h.club) ? [clubName(h.club)] : h.vs).map(esc).join(' & ');
+const row = h => `<li class="${h.w ? 'won' : 'lost'}${h.id ? ' open' : ''}">${h.id ? `<button data-a="report:${esc(h.id)}" aria-label="Spielbericht öffnen"></button>` : ''}<b>${h.w ? 'Sieg' : h.left ? 'Verlassen' : 'Niederlage'}</b><strong>${h.sc[0]} : ${h.sc[1]}</strong><span>${MODE[h.mode]}${rivals(h) ? ' · gegen ' + rivals(h) : ''}<small>${[ago(h.t), h.bots ? 'mit Bots' : '', h.g ? many(h.g, 'Tor', 'Tore') : '', h.a ? many(h.a, 'Vorlage', 'Vorlagen') : ''].filter(Boolean).join(' · ')}</small></span><em>${h.rt ? `<i class="rt" title="Note">${(h.rt / 10).toFixed(1).replace('.', ',')}${h.mvp ? ' MVP' : ''}</i>` : ''}${h.d ? `<b class="${h.d < 0 ? 'down' : 'up'}">${h.d < 0 ? '−' : '+'}${Math.abs(h.d)}</b>` : ''}${h.xp ? `${h.xp} XP` : ''}</em></li>`;
 /** s: Statistik (shared/stats.js) · groups: welche Modi · empty: Text, solange nichts gespielt wurde · form: Entwicklung (formView in result.js) */
 export function statsView(s, groups, empty, form = '') {
   const t = total(s, groups); if (!t.n) return `<p class="empty">${empty}</p>`;

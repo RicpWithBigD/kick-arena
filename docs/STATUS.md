@@ -38,7 +38,8 @@ Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 97 %** (Schätz
   - Historie im Profil: letzte Spiele mit Note, Verlauf, 20 gespeicherte Berichte zum Wiederöffnen
   - Jedes gültige Tor wird automatisch wiederholt (gemeinsam überspringbar). Nach dem Spiel Abspieler mit Pause, Zeitleiste, Spulen, Zeitlupe und vier Kameras. Die Szenen kommen vom Server, höchstens 14 je Match, nie gespeichert
   - Gemessen am 01.01.2027: Rechenzeit je Spielschritt 17,6 statt 17,1 µs; PC 145 Bilder/s im Abspieler; Handy-Nachbildung (Prozessor auf ein Viertel gebremst) 36 bis 48 Bilder/s; Speicher nach 12-mal Öffnen gleich (62,8 statt 62,5 MB)
-  - Offen: echte Handys, echte Controller, echte Spieler. Gespeicherte Karriereberichte nennen den Namen der Gegenspieler statt des Vereins
+  - Historie und Berichte der Karriere nennen den Verein. Ältere Ligaspiele der laufenden Saison bekommen ihn beim Anzeigen aus dem Spielplan, gespeicherte Daten bleiben unverändert; Spiele aus früheren Saisons behalten den Namen des Gegenspielers
+  - Offen: echte Handys, echte Controller, echte Spieler
 - Ballkontrolle und Passspiel 1.1 (fertig auf `feature/ballkontrolle-1.1`, noch nicht online):
   - Passstärke über die Haltezeit (voll nach 0,7 s, Loslassen spielt ab, Antippen bleibt sofort): 5 bis 23 m/s, rollt 7 bis über 39 m. Balken an der Figur, am Handy zusätzlich Ring um den Knopf, Strich zeigt die passende Kraft
   - Hoher Pass mit eigener Taste (V, L2/LT, Knopf „Hoch“): 2 bis 7 m hoch, 6 bis 36 m weit, 1,2 bis 2,2 s in der Luft. Ring am Boden zeigt den Landepunkt

@@ -86,6 +86,17 @@ export function standing(res) {
 /** 1 Aufstieg, -1 Abstieg, 0 bleibt. Aus Liga 1 geht es nicht höher, aus der untersten nicht tiefer. */
 export const moveOf = (place, div) => (place <= UP && div > 1 ? 1 : place > TEAMS - DOWN && div < BOTTOM ? -1 : 0);
 
+// ---------- Vereine in der Historie ----------
+export const clubName = i => (Number.isInteger(i) && CLUBS[i]?.[0]) || '';
+/** Historie für die Anzeige. Einträge von früher kennen ihren Verein nicht. Solange die Saison im Profil steht, lässt er sich aus dem Spielplan ablesen: Das jüngste Ligaspiel gehört zum letzten Spieltag und so weiter.
+ *  Passt ein Ergebnis nicht, bleibt es ab dort beim Namen des Gegenspielers. Ändert keine gespeicherten Daten. */
+export function named(hist, car) {
+  const at = {}; return hist.map(h => {
+    const c = h.car && car?.[h.mode]; if (!c) return h; const d = at[h.mode] = (at[h.mode] ?? c.res.length) - 1, day = d >= 0 && c.foes.length ? c.res[d] : null; if (!day) return h;
+    const f = fixture(d), [x, y] = f.home ? day[f.at] : [day[f.at][1], day[f.at][0]], club = c.foes[f.foe - 1]; if ((h.club ?? club) !== club || (!h.left && (x !== h.sc[0] || y !== h.sc[1]))) { at[h.mode] = 0; return h; } return { ...h, club };
+  });
+}
+
 // ---------- Ablauf ----------
 /** Neue Saison beginnen. seed kommt vom Server. Liefert false, solange noch eine läuft. */
 export function begin(c, seed) {

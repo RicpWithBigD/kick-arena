@@ -11,6 +11,7 @@ import { PRIZE, allowed, fitKit, fitLook, passOf } from '../shared/season.js';
 import { createPass } from './pass.js';
 import { createShop } from './shop.js';
 import { createDrills } from './drills.js';
+import { named } from '../shared/career.js';
 import { createLeague } from './league.js';
 import { wearing } from './season.js';
 import { avatar, emblem, shirt } from './crests.js';
@@ -29,7 +30,7 @@ import { sound, unlock, setVolume, crowd, bake, listen, setVenue, background, te
 import { L, W, FULL, useField, clamp, wrap } from '../shared/core.js';
 import { SHOTS, POSE } from './stage.js';
 import { logo, icon, badge } from './icons.js';
-import { crest, esc, howto, portrait, seats, slots, lobbyLine, levelBar, statsView, rematchLine } from './views.js';
+import { crest, esc, howto, portrait, seats, slots, lobbyLine, levelBar, statsView, rivals, rematchLine } from './views.js';
 import { dossier, tabsOf, tabBar, bodyView, formView } from './result.js';
 import { createTheatre } from './theatre.js';
 import { clock, seekTitle, seekLine, offText, foundLine, pips, versusTeam, stakeLine, rankedTag } from './search.js';
@@ -128,7 +129,7 @@ const playerName = () => { if (!$('#name').value.trim()) setTimeout(() => pals.h
 /** Abpfiff: Spielbericht aus dem Endstand bauen. Online steht er schon im Profil auf dem Server, Solo wird hier auf dem Gerät gezählt. */
 function finish(s) {
   const { roster, kits, solo: alone, me: own, clips } = game, mode = game.mode === 'duel' || game.mode === 'street' ? game.mode : roster.length > 2 ? '2' : '1';
-  const rep = makeReport({ id: alone ? 's' + Date.now().toString(36) : '', t: Date.now(), mode, kind: alone ? 'solo' : lobby?.ranked ? 'rank' : lobby?.cup ? 'cup' : game.car ? 'car' : 'quick', roster, kits, sc: s.sc, ot: s.ot, end: s.s, res: s.d?.res, me: own }), r = dossier(rep, { names: game.car ? [teamName(0), teamName(1)] : null, tint });
+  const rep = makeReport({ id: alone ? 's' + Date.now().toString(36) : '', t: Date.now(), mode, kind: alone ? 'solo' : lobby?.ranked ? 'rank' : lobby?.cup ? 'cup' : game.car ? 'car' : 'quick', roster, kits, sc: s.sc, ot: s.ot, end: s.s, res: s.d?.res, me: own, club: game.car?.foe }), r = dossier(rep, { tint });
   const folk = alone ? [] : roster.flatMap((q, j) => (j === own || q.bot ? [] : [{ peer: q.peer, name: q.name, look: q.look, rk: q.rk ?? -1, same: q.team === roster[own]?.team ? 1 : 0 }]));      // wen man nach dem Match melden kann
   res = { ...r, at: performance.now(), tab: 'sum', pick: own, folk, solo: alone, mode, ranked: !alone && !!lobby?.ranked, cup: (!alone && lobby?.cup) || null, car: game.car || null, clips: [...clips], roster, kits, ground: game.mode === 'street' ? 'street' : world.venue };
   if (alone) { const team = roster[own].team, [rt, mvp] = verdict(rep, own); addResult(soloStats, { t: rep.t, mode, bots: 0, sc: [s.sc[team], s.sc[1 - team]], w: r.won ? 1 : 0, left: 0, st: readTally(s.s.pl[own]), vs: roster.filter(q => q.team !== team).map(q => q.name), rep, rt, mvp }); soloStats.hist[0].xp = 0; store.set('solo', JSON.stringify(soloStats)); }
@@ -297,9 +298,9 @@ const net = new Net({
   },
   hi(d) { const have = store.get('key', ''); if (d.key && have !== d.key && /^[0-9a-f]{48}$/.test(have)) return void setTimeout(() => net.renew());      // zwei Tabs beim ersten Besuch: Der zuerst gespeicherte Schlüssel gilt, sonst hätte dieser Tab eine ID, die morgen niemand mehr hat.
     if (d.key) store.set('key', d.key); pals.hello(); chat.hello(); }, reported: d => fair.on.reported(d), care: d => fair.on.care(d), chats: d => chat.on.chats(d), msg: d => chat.on.msg(d), sent: d => chat.on.sent(d), chatno: d => chat.on.chatno(d), thread: d => chat.on.thread(d), chatat: d => chat.on.chatat(d), social: d => pals.on.social(d), pals: d => pals.on.pals(d), invites: d => pals.on.invites(d), group: d => pals.on.group(d), found: d => pals.on.found(d), card: d => pals.on.card(d),
-  clip: d => { if (game && !game.solo) game.clip(d); else if (res && !res.past && !res.solo && !res.clips.some(c => c.n === d.n)) { res.clips.push(d); drawResult(); } }, report: d => { if (d.none) return say('Zu diesem Spiel gibt es keinen Bericht mehr.'); if (screen === 'profile') openReport(cleanReport(d)); },
+  clip: d => { if (game && !game.solo) game.clip(d); else if (res && !res.past && !res.solo && !res.clips.some(c => c.n === d.n)) { res.clips.push(d); drawResult(); } }, report: d => { if (d.none) return say('Zu diesem Spiel gibt es keinen Bericht mehr.'); if (screen !== 'profile') return; const rep = cleanReport(d), club = profile?.hist?.find(h => h.id === rep?.id)?.club; openReport(rep && club >= 0 ? { ...rep, club } : rep); },
   train: d => drills.on(d), career: d => league.on(d), season: d => pass.on(d), shop: d => shop.on(d), gear(d) { if (d.at > opt.eq) { opt.eq = d.at; store.set('eq', d.at); } }, me(d) {
-    pass.clock(d); profile = d; adopt(d); confirm(d); if (d.last?.cup) { prize = d.last; if (screen === 'cup') drawCup(); } else if (d.last) gained = d.last; myLv = levelOf(d.xp).lv; store.set('xp', d.xp); myOwn = d.own || {}; store.set('own', JSON.stringify(myOwn)); const fit = fitLook(opt.look, myLv, myOwn), k = fitKit(opt.kit, myOwn); if (fit !== opt.look || k !== opt.kit) { opt.look = fit; opt.kit = k; store.set('look', JSON.stringify(fit)); store.set('kit', k); }
+    pass.clock(d); profile = d; if (d.hist) d.hist = named(d.hist, d.car); adopt(d); confirm(d); if (d.last?.cup) { prize = d.last; if (screen === 'cup') drawCup(); } else if (d.last) gained = d.last; myLv = levelOf(d.xp).lv; store.set('xp', d.xp); myOwn = d.own || {}; store.set('own', JSON.stringify(myOwn)); const fit = fitLook(opt.look, myLv, myOwn), k = fitKit(opt.kit, myOwn); if (fit !== opt.look || k !== opt.kit) { opt.look = fit; opt.kit = k; store.set('look', JSON.stringify(fit)); store.set('kit', k); }
     if (!$('#name').value && d.name) { $('#name').value = d.name; store.set('name', d.name); pals.hello(); } if (screen === 'season') pass.draw(); else if (screen === 'train') drills.draw(); else if (screen === 'career') league.draw(); else if (screen === 'drillEnd') { /* Ergebnis bleibt stehen */ } else if (screen === 'shop') shop.draw(); else if (screen !== 'game') draw(screen); },
   top(d) { if (d.mode === ladder.mode) { ladder.data = d; if (screen === 'rank') drawRank(); } },
   link(d) { $('#linkOut').innerHTML = `<b>${esc(d.code)}</b> gilt 10 Minuten`; },
@@ -416,7 +417,7 @@ function drawMain() {
   const name = $('#name').value.trim() || 'Dein Profil'; pass.nav(); shop.nav(); $('#carNav small').textContent = league.nav();
   $('#chip').innerHTML = `<span class="ava">${portrait({ look: opt.look })}</span><b>${esc(name)}${crest({ look: opt.look })}</b>${levelBar(profile?.xp || 0)}${(c => (c < 0 ? '' : badge(c)))(Math.max(-1, ...RANKED.map(m => rankCode(profile?.r[m]))))}`; faces('#chip');
   { const e = $('#cupNav'), on = inCup(mycup); e.classList.toggle('hot', on); e.querySelector('small').textContent = !on ? 'K.-o.-Cups für Freunde und alle' : mycup.st === 'join' ? `Angemeldet: ${mycup.name}` : `${roundName(mycup.me.r, mycup.rounds.length)}: ${mycup.name}`; } pals.drawNav();
-  const on = profile?.hist?.length, h = on ? profile.hist : soloStats.hist, l = h[0]; $('#form').innerHTML = !l ? '' : `<p>${on ? 'Letzte Online-Spiele' : 'Letzte Solo-Spiele'}</p><div class="run">${h.slice(0, 5).map(r => `<i class="${r.w ? 'w' : ''}">${r.w ? 'S' : 'N'}</i>`).join('')}</div><strong>${l.sc[0]} : ${l.sc[1]}</strong><p>${l.w ? 'Sieg' : 'Niederlage'}${l.vs.length ? ' gegen ' + l.vs.map(esc).join(' & ') : ''}</p>`;
+  const on = profile?.hist?.length, h = on ? profile.hist : soloStats.hist, l = h[0]; $('#form').innerHTML = !l ? '' : `<p>${on ? 'Letzte Online-Spiele' : 'Letzte Solo-Spiele'}</p><div class="run">${h.slice(0, 5).map(r => `<i class="${r.w ? 'w' : ''}">${r.w ? 'S' : 'N'}</i>`).join('')}</div><strong>${l.sc[0]} : ${l.sc[1]}</strong><p>${l.w ? 'Sieg' : 'Niederlage'}${rivals(l) ? ' gegen ' + rivals(l) : ''}</p>`;
 }
 function drawPlay() {
   loadStreet().catch(() => {}); $('#play').dataset.vs = opt.bots; mark('against', opt.bots); drawLevel(); $('#playHint span').textContent = pals.size > 2 ? 'Zu dritt oder viert spielt eure Gruppe in einer privaten Lobby. In der Rangliste spielt ihr zu zweit.' : pals.size > 1 ? (pals.leads ? 'Ihr seid zu zweit in der Gruppe: „2 gegen 2“ startet die Suche für euch beide.' : 'Du bist in einer Gruppe. Die Suche startet, wer sie leitet.') : 'Gegner mit ähnlich vielen Punkten werden automatisch gesucht. Je länger es dauert, desto größer darf der Unterschied sein.';
