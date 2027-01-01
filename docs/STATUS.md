@@ -31,6 +31,14 @@ Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 97 %** (Schätz
 - Neun Trikots (neu: „Splitter“ mit eigenem Kristallmuster) mit Heim- und Auswärtsfassung, Rückennummer 1 bis 99, Vorschau in 3D. Ähnliche Teams weichen automatisch aus, Torwarte, Schiedsrichter und Fans passen sich an
 - Klang: aufgenommenes Publikum mit Sprechchören und Klatschen, Trillerpfeife, Stadionhall, Richtung und Entfernung, getrennte Regler. Pegel gemessen, aber noch nicht von Menschen angehört
 - Vier Stadien (Flutlicht-Arena, Abendrot, Stadtpark, Regennacht) mit eigenem Licht, Himmel und Klang; in der privaten Lobby wählt der Host, in der Schnellsuche der Zufall
+- Match Experience 1.3 (fertig auf `feature/match-experience-1.3`, baut auf Ballkontrolle 1.1 auf, noch nicht online):
+  - Zählwerk: Schüsse (aufs Tor, daneben, geblockt), Pässe nur bei Ankunft beim Mitspieler, Vorlagen, Dribblings, Zweikämpfe, Paraden, Ballverluste, Ballbesitz ohne freie Bälle. Unklares zählt nicht
+  - Noten 1,0 bis 10,0 mit sichtbaren Gründen, MVP mit 3D-Figur, Auszeichnungen nur bei echter Leistung
+  - Ergebnisbildschirm mit sieben Ansichten (Überblick, Teams, Spieler, Noten, MVP, Gewinn, Torszenen) für alle Modi, Maus, Tastatur, Controller, Handy
+  - Historie im Profil: letzte Spiele mit Note, Verlauf, 20 gespeicherte Berichte zum Wiederöffnen
+  - Jedes gültige Tor wird automatisch wiederholt (gemeinsam überspringbar). Nach dem Spiel Abspieler mit Pause, Zeitleiste, Spulen, Zeitlupe und vier Kameras. Die Szenen kommen vom Server, höchstens 14 je Match, nie gespeichert
+  - Gemessen am 01.01.2027: Rechenzeit je Spielschritt 17,6 statt 17,1 µs; PC 145 Bilder/s im Abspieler; Handy-Nachbildung (Prozessor auf ein Viertel gebremst) 36 bis 48 Bilder/s; Speicher nach 12-mal Öffnen gleich (62,8 statt 62,5 MB)
+  - Offen: echte Handys, echte Controller, echte Spieler. Gespeicherte Karriereberichte nennen den Namen der Gegenspieler statt des Vereins
 - Ballkontrolle und Passspiel 1.1 (fertig auf `feature/ballkontrolle-1.1`, noch nicht online):
   - Passstärke über die Haltezeit (voll nach 0,7 s, Loslassen spielt ab, Antippen bleibt sofort): 5 bis 23 m/s, rollt 7 bis über 39 m. Balken an der Figur, am Handy zusätzlich Ring um den Knopf, Strich zeigt die passende Kraft
   - Hoher Pass mit eigener Taste (V, L2/LT, Knopf „Hoch“): 2 bis 7 m hoch, 6 bis 36 m weit, 1,2 bis 2,2 s in der Luft. Ring am Boden zeigt den Landepunkt

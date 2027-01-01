@@ -130,9 +130,11 @@ function finish(s) {
   const { roster, kits, solo: alone, me: own, clips } = game, mode = game.mode === 'duel' || game.mode === 'street' ? game.mode : roster.length > 2 ? '2' : '1';
   const rep = makeReport({ id: alone ? 's' + Date.now().toString(36) : '', t: Date.now(), mode, kind: alone ? 'solo' : lobby?.ranked ? 'rank' : lobby?.cup ? 'cup' : game.car ? 'car' : 'quick', roster, kits, sc: s.sc, ot: s.ot, end: s.s, res: s.d?.res, me: own }), r = dossier(rep, { names: game.car ? [teamName(0), teamName(1)] : null, tint });
   const folk = alone ? [] : roster.flatMap((q, j) => (j === own || q.bot ? [] : [{ peer: q.peer, name: q.name, look: q.look, rk: q.rk ?? -1, same: q.team === roster[own]?.team ? 1 : 0 }]));      // wen man nach dem Match melden kann
-  res = { ...r, tab: 'sum', pick: own, folk, solo: alone, mode, ranked: !alone && !!lobby?.ranked, cup: (!alone && lobby?.cup) || null, car: game.car || null, clips: [...clips], roster, kits, ground: game.mode === 'street' ? 'street' : world.venue };
+  res = { ...r, at: performance.now(), tab: 'sum', pick: own, folk, solo: alone, mode, ranked: !alone && !!lobby?.ranked, cup: (!alone && lobby?.cup) || null, car: game.car || null, clips: [...clips], roster, kits, ground: game.mode === 'street' ? 'street' : world.venue };
   if (alone) { const team = roster[own].team, [rt, mvp] = verdict(rep, own); addResult(soloStats, { t: rep.t, mode, bots: 0, sc: [s.sc[team], s.sc[1 - team]], w: r.won ? 1 : 0, left: 0, st: readTally(s.s.pl[own]), vs: roster.filter(q => q.team !== team).map(q => q.name), rep, rt, mvp }); soloStats.hist[0].xp = 0; store.set('solo', JSON.stringify(soloStats)); }
-  idle(); show('result'); if (rep.w >= 0) world.stage.confetti([r.teams[rep.w].color]);
+  if (!alone) setTimeout(() => { if (screen === 'result') drawResult(); }, 8000);      // kommt keine Buchung (zum Beispiel nicht mitgespielt), soll die Seite nicht ewig warten
+  if (!alone && gained) confirm(profile);      // meist war der Server schneller als die Schlussszene
+  idle(); show('result'); if (res.rep.w >= 0) world.stage.confetti([res.teams[res.rep.w].color]);
 }
 /** Der Server hat gebucht. Gab der Gegner auf, ist es ein Sieg, egal wie es steht: Dann gilt sein Urteil, nicht der Spielstand. */
 function confirm(d) {
@@ -438,9 +440,9 @@ function drawProfile() {
   $('#keepHint').textContent = !soloTab && profile && !profile.keep ? 'Testbetrieb: Der Server hat noch keinen dauerhaften Speicher. Beim nächsten Update des Spiels beginnt die Online-Statistik neu.' : ''; for (const [id, on] of [['#wipeBtn', !soloTab], ['#wipeSoloBtn', soloTab]]) $(id).style.display = on ? '' : 'none';
 }
 function drawResult() {
-  const r = res; if (!r) return; const got = !r.past && !r.solo ? gained : null, key = [r.tab, r.pick, r.clips.length, got ? 1 : 0].join(); $('#resTeam').textContent = `${r.note} · ${r.rep.sc.join(' : ')}`; $('#resTitle').textContent = r.title; $('#resTitle').classList.toggle('won', !!r.won);
+  const r = res; if (!r) return; const got = !r.past && !r.solo ? gained : null, late = performance.now() > r.at + 7900, key = [r.tab, r.pick, r.clips.length, got ? 1 : 0, late].join(); $('#resTeam').textContent = `${r.note} · ${r.rep.sc.join(' : ')}`; $('#resTitle').textContent = r.title; $('#resTitle').classList.toggle('won', !!r.won);
   if (drawResult.of !== r || drawResult.key !== key) {
-    const fresh = drawResult.of !== r || drawResult.tab !== r.tab, gain = r.solo ? '<p class="empty">Gezählt in deiner Solo-Statistik auf diesem Gerät. XP, Münzen und Rangpunkte gibt es nur online.</p>' : got ? gainView(got, profile) : '<p class="empty">Der Server verbucht das Spiel gerade …</p>'; Object.assign(drawResult, { of: r, key, tab: r.tab });
+    const fresh = drawResult.of !== r || drawResult.tab !== r.tab, gain = r.solo ? '<p class="empty">Gezählt in deiner Solo-Statistik auf diesem Gerät. XP, Münzen und Rangpunkte gibt es nur online.</p>' : got ? gainView(got, profile) : late ? '<p class="empty">Für dieses Spiel hat der Server nichts gutgeschrieben.</p>' : '<p class="empty">Der Server verbucht das Spiel gerade …</p>'; Object.assign(drawResult, { of: r, key, tab: r.tab });
     $('#resTabs').innerHTML = tabBar(r); const e = $('#resBody'), at = e.scrollTop; e.innerHTML = bodyView(r, got, gain); faces('#resBody'); e.scrollTop = fresh ? 0 : at; e.classList.toggle('still', !fresh); const t = $('#resTabs .on'), bar = $('#resTabs'); if (t) bar.scrollTo({ left: t.offsetLeft - bar.offsetLeft - (bar.clientWidth - t.offsetWidth) / 2, behavior: fresh && !calm.matches ? 'smooth' : 'auto' });
     if (r.tab === 'gain' && fresh && !calm.matches) { e.querySelectorAll('.gains u').forEach(u => u.animate([{ width: 0 }, { width: u.style.width }], { duration: 900, easing: 'cubic-bezier(.2,.8,.2,1)' })); e.querySelectorAll('.badge, .lvup').forEach(b => b.animate([{ transform: 'scale(1.5)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 420, delay: 250, fill: 'backwards', easing: 'cubic-bezier(.2,.9,.3,1)' })); }
   }
@@ -585,4 +587,4 @@ addEventListener('gamepadconnected', () => { document.body.classList.add('pad');
 setTimeout(async () => {
   try { await Promise.all([loadFigures(phone, [opt.look]), loadTextures(phone)]); world = new World($('#c'), opt.quality, +store.get('tier', 1)); world.onTier = i => store.set('tier', i); idle(); show('main'); net.connect(); await world.prepare().catch(e => { console.warn('Vorbereitung', e); world.cold = 0; world.reflect(); }); invited(); last = performance.now(); requestAnimationFrame(frame); $('#load').classList.add('off'); bake(); loadRest(); } catch (e) { console.error(e); $('#loadText').textContent = 'Die 3D-Grafik konnte nicht gestartet werden: ' + e.message; }
 }, 30);
-if (new URLSearchParams(location.search).has('debug')) window.KA = { get world() { return world; }, get game() { return game; }, net, input, solo, opt, sound, debugAudio };
+if (new URLSearchParams(location.search).has('debug')) window.KA = { get world() { return world; }, get game() { return game; }, director, net, input, solo, opt, sound, debugAudio };
