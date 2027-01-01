@@ -101,11 +101,11 @@ export function pass(m, p, i, target = null) {
 }
 
 const CHIN = 0.95;                                           // in dieser Höhe kommt ein hoher Pass beim Empfänger an: Brust, kurz danach Oberschenkel
-/** Hoher Pass: Kurze steigen steil, weite flacher. Die Stärke bestimmt die Weite, höchstens 3 m daneben gleicht die Hilfe zum Mitspieler fast aus, die Flugbahn rechnet solveLob() mit der echten Ballphysik. */
+/** Hoher Pass: Kurze steigen steil, weite flacher. Die Stärke bestimmt die Weite, bis 4 m daneben (ein Fünftel der Kraft) gleicht die Hilfe zum Mitspieler aus, die Flugbahn rechnet solveLob() mit der echten Ballphysik. */
 export function lob(m, p, i, target = null, fit = false) {
   const b = m.b, r = m.rng, angle = heading(p, i), q = target || mateFor(m, p, angle), hit = strike(0, -14), plan = d => solveLob(b.y, d, CHIN, 1.2 - 0.6 * powerFor(d, true), hit);
-  const to = q ? lead(b, q, d => 0.9 + d * 0.035) : { yaw: angle, d: 14 }, power = fit ? -1 : strength(p, i, target), auto = power < 0, want = lobReach(Math.max(0, power)), d = auto ? clamp(to.d, 5, lobReach(1)) : q ? want + clamp(to.d - want, -3, 3) * 0.8 : want, pw = powerFor(d, true), k = plan(d);
-  const e = strikeError(m, p, angle, pw) * 1.25 + 0.006, yaw = to.yaw + r.gauss() * e, f = (1 + r.gauss() * e * 0.9) * (Math.abs(wrap(to.yaw - p.ry)) < 1.9 ? 1 : 0.85), s = Math.sin(yaw), c = Math.cos(yaw);
+  const to = q ? lead(b, q, d => 0.9 + d * 0.035) : { yaw: angle, d: 14 }, power = fit ? -1 : strength(p, i, target), auto = power < 0, want = lobReach(Math.max(0, power)), d = auto ? clamp(to.d, 5, lobReach(1)) : q ? want + clamp(to.d - want, -L * 0.18, L * 0.18) : want, pw = powerFor(d, true), k = plan(d);
+  const e = strikeError(m, p, angle, pw) * 0.9, yaw = to.yaw + r.gauss() * e, f = (1 + r.gauss() * e * 0.9) * (Math.abs(wrap(to.yaw - p.ry)) < 1.9 ? 1 : 0.85), s = Math.sin(yaw), c = Math.cos(yaw);
   release(m, p, s * k.v * f, k.vy * f, c * k.v * f, 'lob', hit(s, c));
 }
 
@@ -187,7 +187,7 @@ const THIGH = 0.62, CHEST = 1.05, NECK = 1.6, TORSO = 0.45;               // ab 
  * Kommt der Ball von hinten, prallt er vom Rücken ab.
  */
 function cushion(m, p, d) {
-  const b = m.b, w = intent(p), chest = b.y > CHEST, behind = Math.abs(wrap(Math.atan2(b.x - p.x, b.z - p.z) - p.ry)) > 2.1, r = behind ? 0.4 : roughness(m, p, d) * 0.65, [rx, rz] = rebound(b, p, r), out = behind ? 0 : w.go ? (w.sprint ? 1.6 : 1.2) : 0.3;
+  const b = m.b, w = intent(p), chest = b.y > CHEST, behind = Math.abs(wrap(Math.atan2(b.x - p.x, b.z - p.z) - p.ry)) > 2.1, r = behind ? 0.4 : roughness(m, p, d) * 0.65, [rx, rz] = rebound(b, p, r), out = behind ? 0 : w.go ? (w.sprint ? 1.6 : 1.2) * clamp(1.1 - Math.hypot(p.vx, p.vz) / 7, 0.1, 1) : 0.3;
   push(m, b, [p.vx * 0.9 + w.x * out + rx, p.vz * 0.9 + w.z * out + rz], 0.04 + r * 0.5); b.vy = behind ? 0 : chest ? 0.4 : 1.1; b.wx = b.wy = b.wz = 0; p.taps++;
   p.tap = 0.24; p.soft = 0.7; p.way = null; if (!p.act && !behind) { p.act = chest ? ACT.CHEST : ACT.THIGH; p.actT = 0.36; m.emit('trap', m.p.indexOf(p), chest ? 2 : 1); }
 }

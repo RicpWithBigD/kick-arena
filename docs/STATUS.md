@@ -31,13 +31,22 @@ Geschätzter Gesamtfortschritt zum hochwertigen Zielspiel: **ca. 97 %** (Schätz
 - Neun Trikots (neu: „Splitter“ mit eigenem Kristallmuster) mit Heim- und Auswärtsfassung, Rückennummer 1 bis 99, Vorschau in 3D. Ähnliche Teams weichen automatisch aus, Torwarte, Schiedsrichter und Fans passen sich an
 - Klang: aufgenommenes Publikum mit Sprechchören und Klatschen, Trillerpfeife, Stadionhall, Richtung und Entfernung, getrennte Regler. Pegel gemessen, aber noch nicht von Menschen angehört
 - Vier Stadien (Flutlicht-Arena, Abendrot, Stadtpark, Regennacht) mit eigenem Licht, Himmel und Klang; in der privaten Lobby wählt der Host, in der Schnellsuche der Zufall
-- Ballkontrolle 1.0 (fertig auf `feature/ballkontrolle-1.0`, noch nicht online):
+- Ballkontrolle und Passspiel 1.1 (fertig auf `feature/ballkontrolle-1.1`, noch nicht online):
+  - Passstärke über die Haltezeit (voll nach 0,7 s, Loslassen spielt ab, Antippen bleibt sofort): 5 bis 23 m/s, rollt 7 bis über 39 m. Balken an der Figur, am Handy zusätzlich Ring um den Knopf, Strich zeigt die passende Kraft
+  - Hoher Pass mit eigener Taste (V, L2/LT, Knopf „Hoch“): 2 bis 7 m hoch, 6 bis 36 m weit, 1,2 bis 2,2 s in der Luft. Ring am Boden zeigt den Landepunkt
+  - Brust (ab 1,05 m) und Oberschenkel (ab 0,62 m) lösen nur aus, wenn der Ball den Körper wirklich erreicht; danach Schuss, Pass oder Technik möglich, Mitnahme in jede Richtung
+  - Enge Führung (X, Stick drücken oder sanft bewegen), normales Dribbling, Sprint: 0,62 / 0,81 / 1,05 m Ballabstand, Füße abwechselnd
+  - Techniken: Übersteiger, Haken, Rückzieher, Körperfinte, Innen-Außen, dazu Lupfer. Misslingen langsam 3 bis 7 %, im Sprint 19 bis 30 %
+  - Bots spielen hoch, nehmen hoch an, nutzen Techniken und fallen auf sie herein. Steht jemand still vor dem Ball, gehen sie um ihn herum (vorher Stillstand)
+  - Freies Training mit drei Themen zum Ausprobieren: Passstärke, Hohe Bälle, Techniken
+  - Offen: Spielgefühl mit echten Spielern, Handys und Controllern
+- Ballkontrolle 1.0 (enthalten in 1.1, `feature/ballkontrolle-1.0`, noch nicht online):
   - Ball wird mit einzelnen Kontakten geführt statt am Fuß gehalten: Gehen etwa 0,7 m, Lauf 0,8 m, Sprint 0,8 bis 1,15 m Abstand
   - Annahme nach Tempo, Höhe, Lauf, Körperhaltung, Reichweite und Gegnerdruck; die Eingabe bestimmt die Richtung. Ab etwa 15 m/s springt der Ball weg
   - Hohe Bälle mit Brust oder Oberschenkel (zwei eigene Bewegungen)
   - Im Sprint geht der Ball an einen Gegner direkt im Laufweg verloren (35 %, vorher 0 %), im Lauf nicht
   - Torwart greift zu, wenn der Ball im Strafraum zu weit vorgelegt ist
-  - Offen: Spielgefühl mit echten Spielern und Handys. 1 gegen 1 der Bots etwas torreicher (7,4 bis 8,3 statt 6,4 bis 6,7 Tore). Bei 568×320 Punkten liegt die Schusskraft-Leiste teils über dem Passknopf (schon vorher so)
+  - Offen: Spielgefühl mit echten Spielern und Handys. 1 gegen 1 der Bots etwas torreicher (7,4 bis 8,3 statt 6,4 bis 6,7 Tore).
 - Gameplay 1.1 (online seit 01.01.2027, Stand `57ab6ed`):
   - Eigener Sprintknopf am Handy, „Fordern“ heißt „Anfordern“
   - Tricks ohne Tempo-Schub: Übersteiger, Haken und Lupfer mit eigenen Bewegungen, höchstens so schnell wie ein Sprint mit Ball (vorher 10,4 m/s)

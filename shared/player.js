@@ -52,8 +52,8 @@ export const trickTime = p => p.trk > 0 ? 1 - p.trk / TRICKS[p.tt].time : 1;
 /** Geht eine Grätsche gerade ins Leere? */
 export const dodging = p => { if (p.trk <= 0) return false; const u = trickTime(p), [a, b] = TRICKS[p.tt].safe; return u >= a && u <= b; };
 /** Welche Technik? Richtung des Sticks gegenüber der Laufrichtung, dazu die enge Ballführung:
- *  nach vorn Übersteiger (eng: Körperfinte) · zur Seite Haken (eng: Innen-Außen) · zurück Rückzieher · ohne Richtung Lupfer (eng: Körperfinte) */
-export function chooseTrick(rel, close) { if (rel === null) return close ? 5 : 3; const a = Math.abs(rel); return a >= 2.3 ? 4 : a >= 0.7 ? (close ? 6 : 2) : close ? 5 : 1; }
+ *  nach vorn, auch schräg (Tastatur: zwei Tasten, 0,79) Übersteiger (eng: Körperfinte) · zur Seite Haken (eng: Innen-Außen) · zurück Rückzieher · ohne Richtung Lupfer (eng: Körperfinte) */
+export function chooseTrick(rel, close) { if (rel === null) return close ? 5 : 3; const a = Math.abs(rel); return a >= 2.3 ? 4 : a >= 0.85 ? (close ? 6 : 2) : close ? 5 : 1; }
 function startTrick(p, i) {
   const v = p.tv = Math.hypot(p.vx, p.vz), head = p.th = v > 2 ? Math.atan2(p.vx, p.vz) : p.ry, rel = Math.hypot(i.x, i.z) > 0.3 ? wrap(Math.atan2(i.x, i.z) - head) : null, tt = p.tt = chooseTrick(rel, i.c);
   p.ts = rel !== null && Math.abs(rel) > 0.12 ? Math.sign(rel) : -p.ts;      // Seite, zu der es am Ende geht: 1 links, -1 rechts. Ohne Vorgabe abwechselnd

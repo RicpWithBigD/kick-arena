@@ -61,7 +61,7 @@ test('Stehende Figur atmet ruhig: kein Zittern, Füße bleiben stehen', () => {
 });
 
 test('Jeder Spielzustand hat eine Bewegung und jeder Clip bewegt das gemeinsame Skelett', () => {
-  for (const o of [...Object.values(PLAYER), ...Object.values(KEEPER)].flat()) for (const k of o.side ? ['L', 'R'] : ['']) assert.ok(D.clips[o.clip + k] && D.info[o.clip + k], o.clip + k);
+  for (const o of [...Object.values(PLAYER), ...Object.values(KEEPER)].flat()) for (const k of o.side || o.both ? ['L', 'R'] : ['']) assert.ok(D.clips[o.clip + k] && D.info[o.clip + k], o.clip + k);
   for (const a of Object.values(ACT)) if (a) assert.ok(PLAYER[a], `ACT ${a}`);
   for (const a of Object.values(GK)) assert.ok(KEEPER[a] || [GK.IDLE, GK.STEP].includes(a), `GK ${a}`);
   for (const n of ['ohno', 'clap', 'protest', 'cheer2']) assert.ok(D.clips[n], n);

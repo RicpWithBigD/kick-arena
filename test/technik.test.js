@@ -77,7 +77,7 @@ function trick(way, c, { seed = 1, s = 0, foe = null, m = game(seed) } = {}) {
 }
 const MOVES = { Übersteiger: [0, 0], Haken: [1.4, 0], Rückzieher: [Math.PI, 0], Körperfinte: [0.1, 1], 'Innen-Außen': [0.9, 1] };
 test('Techniken: Stickrichtung und enge Führung wählen sechs verschiedene aus, jede mit eigener Bewegung', () => {
-  assert.deepEqual([chooseTrick(0, 0), chooseTrick(1.4, 0), chooseTrick(-1.4, 0), chooseTrick(3, 0), chooseTrick(3, 1), chooseTrick(0, 1), chooseTrick(1, 1), chooseTrick(null, 0), chooseTrick(null, 1)], [1, 2, 2, 4, 4, 5, 6, 3, 5]);
+  assert.deepEqual([chooseTrick(Math.PI / 4, 0), chooseTrick(0, 0), chooseTrick(1.4, 0), chooseTrick(-1.4, 0), chooseTrick(3, 0), chooseTrick(3, 1), chooseTrick(0, 1), chooseTrick(1, 1), chooseTrick(null, 0), chooseTrick(null, 1)], [1, 1, 2, 2, 4, 4, 5, 6, 3, 5]);
   const seen = Object.entries(MOVES).map(([name, [w, c]]) => { const r = trick(w, c); assert.equal(TRICKS[r.tt].name, name); assert.equal(r.act, TRICKS[r.tt].act); return r.act; }); assert.equal(new Set(seen).size, 5);
 });
 test('Techniken unterscheiden sich in Laufweg und Ballkontakten, nicht nur im Aussehen', () => {

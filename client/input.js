@@ -144,7 +144,7 @@ export class Input {
   /** Flacher und hoher Pass: Drücken lädt, Loslassen spielt ab. Schuss, Tackling oder der andere Pass brechen ab, ebenso jede Unterbrechung des Spiels. */
   loading(now, active, dt, s) {
     for (const k of ['pass', 'high']) if (now[k] && !this.was[k] && active) this.load = { k, t: 0 };
-    const l = this.load; if (!l) return; if (!active || (now.shoot && !this.was.shoot) || (now.tackle && !this.was.tackle)) { this.load = null; return; }
+    const l = this.load; if (!l) return; if (!active || (now[l.k] && this.was[l.k] && ((now.shoot && !this.was.shoot) || (now.tackle && !this.was.tackle)))) { this.load = null; return; }
     if (now[l.k]) { l.t = Math.min(PASS_TIME, l.t + dt); return; }
     s.pp = this.power; s[l.k === 'pass' ? 'p' : 'hp']++; this.load = null;
   }

@@ -32,10 +32,10 @@ test('Namen: unsichtbare Zeichen, Schreibrichtung und Nachahmungen der Moderatio
 // ---------- Eingaben ----------
 /** Spielt mit der echten Steuerung aus dem Browser: unregelmäßige Bilder, zufällige Schüsse und eine Leitung, die stockt und Pakete bündelt. */
 function honest(seed, { fps = 60, gap = 0, delay = 4 } = {}) {
-  let r = seed; const rnd = () => (r = (r * 16807) % 2147483647) / 2147483647, m = playing(seed), inp = Object.assign(Object.create(Input.prototype), { keys: {}, hits: {}, mouse: { x: 0, y: 0, used: 0 }, pan: { x: 0, y: 0 }, held: {}, binds: { keys: { up: ['W'], down: [], left: [], right: ['D'], sprint: [], shoot: ['S'], pass: ['P'], tackle: [], trick: [], curve: [], ask: [] }, pad: {} } });
+  let r = seed; const rnd = () => (r = (r * 16807) % 2147483647) / 2147483647, m = playing(seed), inp = Object.assign(Object.create(Input.prototype), { keys: {}, hits: {}, mouse: { x: 0, y: 0, used: 0 }, pan: { x: 0, y: 0 }, held: {}, binds: { keys: { up: ['W'], down: [], left: [], right: ['D'], sprint: [], shoot: ['S'], pass: ['P'], high: ['H'], close: [], tackle: [], trick: [], curve: [], ask: [] }, pad: {} } });
   inp.reset(); let n = 0, acc = 0, hold = 0, lag = 0; const line = [];
   for (let k = 0, next = 0; k < 60 * 60; k++) {
-    if (k >= next) { const dt = (0.7 + rnd() * 0.6) / fps; next += Math.max(1, Math.round(dt * 60)); hold -= dt; if (hold < -0.05 - rnd() * 0.4) hold = rnd() * 1.4; inp.keys = { W: rnd() < 0.7 ? 1 : 0, D: rnd() < 0.5 ? 1 : 0, S: hold > 0 ? 1 : 0, P: rnd() < 0.05 ? 1 : 0 }; const f = Math.min(0.1, dt); inp.read(f, [0, 1], m.ph === 'play', () => null); acc += f; while (acc >= 1 / 60) { acc -= 1 / 60; line.push([k + delay + (rnd() * delay | 0), { ...inp.state, n: ++n, vt: Math.max(0, m.time - 0.1) }]); } }
+    if (k >= next) { const dt = (0.7 + rnd() * 0.6) / fps; next += Math.max(1, Math.round(dt * 60)); hold -= dt; if (hold < -0.05 - rnd() * 0.4) hold = rnd() * 1.4; inp.keys = { W: rnd() < 0.7 ? 1 : 0, D: rnd() < 0.5 ? 1 : 0, S: hold > 0 ? 1 : 0, P: rnd() < 0.6 ? 1 : 0, H: rnd() < 0.3 ? 1 : 0 }; const f = Math.min(0.1, dt); inp.read(f, [0, 1], m.ph === 'play', () => null); acc += f; while (acc >= 1 / 60) { acc -= 1 / 60; line.push([k + delay + (rnd() * delay | 0), { ...inp.state, n: ++n, vt: Math.max(0, m.time - 0.1) }]); } }
     if (gap && k % 400 === 399) lag = k + gap; const l = []; while (k > lag && line.length && line[0][0] <= k) l.push(line.shift()[1]); if (l.length) queueInput(m, 0, l); stepMatch(m); m.events = [];
   }
   return m.p[0].fp;

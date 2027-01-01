@@ -144,7 +144,9 @@ export function thinkBot(m, p, dt) {
     const d = dist(p, b), gx = own.x - carrier.x, gz = own.z - carrier.z, gl = Math.hypot(gx, gz) || 1;
     const goalSide = dist(p, own) < dist(carrier, own);
     const gap = goalSide ? (d < 2.4 ? 0.8 : 1.8) : 3.2;       // überspielt: erst tief zurück, dann stellen
-    go(p, carrier.x + carrier.vx * 0.45 + gx / gl * gap, carrier.z + carrier.vz * 0.45 + gz / gl * gap, p.st > 0.2 && (d > 4 || !goalSide), lv, 0.1);
+    const far = dist(p, carrier), slow = Math.hypot(carrier.vx, carrier.vz) < 1 && d < 2.6 && d >= far + 0.1, at = Math.atan2(p.x - carrier.x, p.z - carrier.z), to = at + clamp(wrap(Math.atan2(b.x - carrier.x, b.z - carrier.z) - at), -0.9, 0.9);
+    if (slow) go(p, carrier.x + Math.sin(to) * 1.15, carrier.z + Math.cos(to) * 1.15, false, lv, 0.1);      // er steht und schirmt den Ball ab: um ihn herumgehen, sonst warten beide ewig
+    else go(p, carrier.x + carrier.vx * 0.45 + gx / gl * gap, carrier.z + carrier.vz * 0.45 + gz / gl * gap, p.st > 0.2 && (d > 4 || !goalSide), lv, 0.1);
     const face = Math.abs(wrap(Math.atan2(b.x - p.x, b.z - p.z) - p.ry));
     if (d < 1.7 && d < dist(p, carrier) + 0.15 && face < 0.8 && !carrier.ghost && p.tkcd <= 0 && m.rng() < lv.tackle * dt) p.i.t++;
     return;
